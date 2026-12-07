@@ -1,0 +1,3 @@
+# Vorberechnete Kartendaten (npm run data:*) – nicht in Diffs und Sprachstatistik
+public/data/** linguist-generated=true -diff
+public/brouter/*.brf linguist-generated=true
