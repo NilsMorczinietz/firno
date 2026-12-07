@@ -1,6 +1,7 @@
 // Weather & snow: Open-Meteo (model), DWD warnings via Bright Sky, measuring stations (avalanche.report).
 
-import { getJSON } from '../lib/net';
+import { getJSON, NetError } from '../lib/net';
+import { metnoForecast } from './metno';
 import { driftReview, type DriftReview, type PastHour } from '../lib/drift';
 
 const OM = 'https://api.open-meteo.com/v1/forecast';
@@ -32,6 +33,8 @@ export interface Forecast {
   /** Freezing level (m a.s.l.) for every model hour (3 days back, 6 days ahead), t = epoch ms */
   freezing: { t: number; v: number | null }[];
   series: SeriesHour[];
+  /** From the backup service (MET Norway): no past hours and no snow depth – the 72-h review is unknown */
+  backup?: boolean;
 }
 
 type OMResp = {
@@ -103,8 +106,16 @@ function url(lat: string, lon: string, elev?: string, extra = false) {
 }
 
 export async function forecastAt(lat: number, lon: number, elevation?: number | null, signal?: AbortSignal): Promise<Forecast> {
-  const r = await getJSON<OMResp>(url(lat.toFixed(4), lon.toFixed(4), elevation != null ? String(Math.round(elevation)) : undefined, true), { ttl: 10 * 60_000, persist: true, staleOk: 3 * 3600_000, signal, source: 'Wetterdienst (Open-Meteo)' });
-  return mapResp(r);
+  try {
+    const r = await getJSON<OMResp>(url(lat.toFixed(4), lon.toFixed(4), elevation != null ? String(Math.round(elevation)) : undefined, true), { ttl: 10 * 60_000, persist: true, staleOk: 3 * 3600_000, signal, source: 'Wetterdienst (Open-Meteo)' });
+    return mapResp(r);
+  } catch (e) {
+    // Open-Meteo down or rate-limited and nothing stored: fall back to MET Norway (less data, see metno.ts)
+    if (e instanceof NetError && (e.kind === 'aborted' || e.kind === 'notfound')) throw e;
+    try {
+      return { ...mapResp(await metnoForecast(lat, lon, elevation, signal)), backup: true };
+    } catch { throw e; }
+  }
 }
 
 export interface WeatherSpot { id: string; name: string; lat: number; lon: number; ele: number; kind: 'gipfel' | 'tal' }

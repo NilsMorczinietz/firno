@@ -10,7 +10,7 @@ describe('rate limits', () => {
     const err = await getJSON('https://limited.example/a', { source: 'Wetterdienst' }).catch((e: NetError) => e) as NetError;
     expect(err).toBeInstanceOf(NetError);
     expect(err.status).toBe(429);
-    expect(err.message).toContain('In einer Minute');
+    expect(err.message).toContain('in einer Minute');
     // further requests to the same host are not sent during the pause
     const again = await getJSON('https://limited.example/b', { source: 'Wetterdienst' }).catch((e: NetError) => e) as NetError;
     expect(again.status).toBe(429);
@@ -20,7 +20,7 @@ describe('rate limits', () => {
   it('daily limit names the reset time', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ reason: 'Daily API request limit exceeded. Please try again tomorrow.' }), { status: 429 })));
     const err = await getJSON('https://daily.example/x', { source: 'Wetterdienst' }).catch((e: NetError) => e) as NetError;
-    expect(err.message).toMatch(/Tageskontingent.*Ab \d\d:\d\d Uhr/);
+    expect(err.message).toMatch(/Tageslimit.*ab \d\d:\d\d Uhr/);
   });
 });
 

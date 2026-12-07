@@ -258,6 +258,7 @@ const SOURCES: [string, string, string, string][] = [
   ['Klettersteige & Alpinwege', 'OpenStreetMap-Mitwirkende (Klettersteige, Drahtseil-Sicherungen, SAC-Skala; eigene Vektorkacheln)', 'ODbL', 'https://www.openstreetmap.org/copyright'],
   ['Pisten & Loipen', 'OpenStreetMap-Mitwirkende (gebündelt)', 'ODbL', 'https://www.openstreetmap.org/copyright'],
   ['Wetter', 'Open-Meteo.com (DWD ICON, ECMWF u. a.)', 'CC BY 4.0', 'https://open-meteo.com'],
+  ['Wetter (Ersatzdienst)', 'MET Norway (Locationforecast)', 'CC BY 4.0', 'https://api.met.no'],
   ['Wetterwarnungen Deutschland', 'Deutscher Wetterdienst via Bright Sky', 'DWD-Nutzungsbedingungen', 'https://brightsky.dev'],
   ['Wetterwarnungen Österreich', 'GeoSphere Austria', 'CC BY 4.0', 'https://warnungen.zamg.at'],
   ['Lawinenlageberichte', 'Lawinenwarndienste Bayern, Österreich, Südtirol (EAWS) · avalanche.report', 'CC BY 4.0', 'https://avalanche.report'],

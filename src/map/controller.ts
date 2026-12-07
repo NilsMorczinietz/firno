@@ -285,7 +285,7 @@ async function ensureLayerData() {
       const list = await loadIncidents();
       incidents.clear(); for (const i of list) incidents.set(i.id, i);
       setData('incidents', { type: 'FeatureCollection', features: list.map((i) => point(i.lon, i.lat, { id: i.id, age: ageDays(i.time), sz: SIZE_IDX[i.size ?? ''] ?? 1, label: shortDay(i.time) })) });
-      if (!list.length) toast({ kind: 'info', text: 'In dieser Saison wurden in Tirol noch keine Lawinenabgänge veröffentlicht.' });
+      if (!list.length) toast({ kind: 'info', text: 'Diese Saison noch keine Lawinenabgänge gemeldet.' });
     } catch (e) { incidentsLoaded = false; toast({ kind: 'error', text: friendlyError(e) }); }
     busy(['incidents'], false);
   }
@@ -295,7 +295,7 @@ async function ensureLayerData() {
       const list = await loadProfiles();
       profiles.clear(); for (const p of list) profiles.set(p.id, p);
       setData('profiles', { type: 'FeatureCollection', features: list.map((p) => point(p.lon, p.lat, { id: p.id, age: ageDays(p.time), crit: p.critical ? 1 : 0, label: shortDay(p.time) })) });
-      if (!list.length) toast({ kind: 'info', text: 'In den letzten drei Wochen wurden keine Schneeprofile veröffentlicht.' });
+      if (!list.length) toast({ kind: 'info', text: 'Keine Schneeprofile der letzten 3 Wochen.' });
     } catch (e) { profilesLoaded = false; toast({ kind: 'error', text: friendlyError(e) }); }
     busy(['profiles'], false);
   }
@@ -681,7 +681,7 @@ function legPopup(i: number, at: { lat: number; lon: number }): HTMLElement {
   box.append(el('div', 'pop-kicker', `Abschnitt ${i + 1} von ${p.legs.length}`), el('div', 'pop-title', free ? 'Gerade Linie (freihand)' : 'Folgt Wegen'));
   const ins = el('button', 'btn sm pop-wide', 'Ankerpunkt hier einfügen') as HTMLButtonElement;
   ins.type = 'button';
-  ins.addEventListener('click', () => { popup?.remove(); if (insertWaypoint(i, at) != null) toast({ kind: 'info', text: 'Ankerpunkt eingefügt – zum Anpassen der Route verschieben.' }); });
+  ins.addEventListener('click', () => { popup?.remove(); if (insertWaypoint(i, at) != null) toast({ kind: 'info', text: 'Ankerpunkt eingefügt – zum Anpassen ziehen.' }); });
   if (p.routing === 'straight') { box.append(el('div', 'pop-text', 'Wegführung „Gerade“ ist für die ganze Route gewählt.'), ins); return box; }
   const seg = el('div', 'pop-seg');
   const opt = (label: string, val: boolean) => {
@@ -710,7 +710,7 @@ function onClick(e: MapMouseEvent) {
     const pts = selectedLine();
     if (pts) {
       const n = nearestAlong(pts, selCum, ll);
-      if (n.dist > 300) { toast({ kind: 'warn', text: 'Bitte näher an die Tour tippen, um eine Stelle zu markieren.' }); return; }
+      if (n.dist > 300) { toast({ kind: 'warn', text: 'Näher an die Tour tippen.' }); return; }
       const p = pts[n.i];
       s.openDialog({ type: 'marker', d: n.d, lat: p.lat, lon: p.lon, ele: p.ele });
       s.setMarkMode(false);

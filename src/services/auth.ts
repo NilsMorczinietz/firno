@@ -68,7 +68,7 @@ function listen(f: Awaited<ReturnType<typeof fb>>) {
     if (!u) {
       s.setUser(null);
       if (wasSignedIn && !leaving) {
-        toast({ kind: 'info', text: 'Du bist nicht mehr angemeldet.', action: { label: 'Anmelden', run: () => useApp.getState().openDialog({ type: 'auth' }) } });
+        toast({ kind: 'info', text: 'Du bist abgemeldet.', action: { label: 'Anmelden', run: () => useApp.getState().openDialog({ type: 'auth' }) } });
       }
       leaving = false;
       return;

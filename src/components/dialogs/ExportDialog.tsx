@@ -98,7 +98,7 @@ export function ExportDialog({ source }: { source: 'track' | 'plan' | 'share' })
       const url = URL.createObjectURL(blob);
       const info = `${r.canvas.width} × ${r.canvas.height} px${PAPERS.find((p) => p.id === paper)?.mm ? ` · ${r.effectiveDpi} dpi` : ''}${r.scaleN ? ` · Maßstab ca. 1:${(Math.round(r.scaleN / 500) * 500).toLocaleString('de-DE')}` : ''} · ${(blob.size / 1024 / 1024).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB`;
       setPreview({ url, blob, name: `${file}.${format}`, info });
-      if (r.reduced) toast({ kind: 'warn', text: 'Dein Gerät schafft diese Auflösung nicht ganz – die Karte wurde etwas reduziert.' });
+      if (r.reduced) toast({ kind: 'warn', text: 'Auflösung etwas reduziert (Gerätelimit).' });
     } catch (e) {
       setErr(friendlyError(e, 'Die Karte konnte nicht erzeugt werden. Bitte kleineres Format oder geringere Auflösung wählen.'));
     }

@@ -63,7 +63,7 @@ export function PlanDayCard({ t }: { t: TrackDoc }) {
       {open && (
         <div style={{ display: 'grid', gap: 8 }}>
           <SafetyDetails sc={sc} date={t.date} />
-          {canEdit && <p className="small muted" style={{ margin: 0 }}>Kritische Stellen sind rot auf der Karte. Mit „markieren“ werden sie als Gefahrenstellen in der Tour gespeichert.</p>}
+          {canEdit && <p className="small muted" style={{ margin: 0 }}>Kritische Stellen: rot auf der Karte · „Markieren“ speichert sie in der Tour.</p>}
         </div>
       )}
     </div>

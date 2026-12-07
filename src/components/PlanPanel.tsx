@@ -69,7 +69,7 @@ function PlanEditor() {
     onClick: () => {
       const spots = list.map(spotOf).filter((x): x is AvoidSpot => !!x);
       if (p.routing !== 'winter') useApp.getState().setPlan({ routing: 'winter' });
-      void rerouteAvoiding(spots).then(() => toast({ kind: 'info', text: 'Route neu berechnet. Prüfe das Ergebnis – nicht jede Stelle lässt sich auf Wegen umgehen.' }));
+      void rerouteAvoiding(spots).then(() => toast({ kind: 'info', text: 'Route neu berechnet – bitte prüfen.' }));
     },
   } : undefined);
   const winterHint = p.routing === 'hiking-mountain' && !p.imported && p.waypoints.length > 1 ? { label: 'Winter-Wegführung nutzen', icon: <Snowflake size={14} />, onClick: () => setRouting('winter') } : undefined;
@@ -120,7 +120,7 @@ function PlanEditor() {
       } else {
         const id = await createTrack(uid, { ...meta, notes: asCopy ? savedTrack?.notes ?? '' : '', plan }, reduced);
         s.setPlan({ savedId: id, savedOwner: null, dirty: false, name: meta.name });
-        toast({ kind: 'success', text: asCopy ? `Kopie „${meta.name}“ gespeichert – du bearbeitest jetzt die Kopie.` : 'Plan gespeichert – zu finden unter „Planen“ → „Meine Pläne“.' });
+        toast({ kind: 'success', text: asCopy ? `Kopie gespeichert – du bearbeitest jetzt die Kopie.` : 'Plan gespeichert.' });
       }
     } catch (e) { toast({ kind: 'error', text: friendlyError(e, 'Plan konnte nicht gespeichert werden.') }); }
     setSaving(false);

@@ -62,7 +62,7 @@ export function EmergencyDialog({ lat, lon }: { lat?: number; lon?: number }) {
   const swiss = country === 'CH' || country === 'LI';
   const coordText = `${formatCoord(p.lat, p.lon)} (${formatDMS(p.lat, p.lon)}, ${swiss ? `LV95 ${formatLV95(p.lat, p.lon)}` : `UTM ${toUTM(p.lat, p.lon)}`})`;
   const copy = async () => {
-    try { await navigator.clipboard.writeText(coordText); toast({ kind: 'success', text: 'Koordinaten kopiert.' }); } catch { toast({ kind: 'error', text: 'Kopieren nicht möglich – bitte Koordinaten markieren und kopieren.' }); }
+    try { await navigator.clipboard.writeText(coordText); toast({ kind: 'success', text: 'Koordinaten kopiert.' }); } catch { toast({ kind: 'error', text: 'Kopieren nicht möglich.' }); }
   };
   const share = async () => {
     const text = `NOTFALL – mein Standort: ${coordText} https://www.openstreetmap.org/?mlat=${p.lat.toFixed(5)}&mlon=${p.lon.toFixed(5)}#map=15/${p.lat.toFixed(5)}/${p.lon.toFixed(5)}`;

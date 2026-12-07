@@ -28,13 +28,13 @@ function limitPause(source: string | undefined, reason: string): { until: number
   const who = source ?? 'Der Dienst';
   if (/daily/i.test(reason)) {
     const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
-    return { until: next, message: `${who}: Das Tageskontingent für deine Internetverbindung ist aufgebraucht. Ab ${new Date(next).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr gibt es wieder neue Daten.` };
+    return { until: next, message: `${who}: Tageslimit erreicht – wieder ab ${new Date(next).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.` };
   }
   if (/hourly/i.test(reason)) {
     const next = new Date(now); next.setMinutes(60, 0, 0);
-    return { until: next.getTime(), message: `${who} bekommt gerade zu viele Anfragen. Ab ${next.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr gibt es wieder neue Daten.` };
+    return { until: next.getTime(), message: `${who} überlastet – wieder ab ${next.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.` };
   }
-  return { until: Date.now() + 65_000, message: `${who} bekommt gerade zu viele Anfragen. In einer Minute geht es wieder.` };
+  return { until: Date.now() + 65_000, message: `${who} überlastet – in einer Minute wieder.` };
 }
 
 // ---------- Persistent response cache ----------
@@ -66,7 +66,7 @@ async function writeStored(url: string, v: unknown) {
 async function doFetch(url: string, o: FetchOpts): Promise<Response> {
   // Offline without a service worker: abort right away; with a service worker the last response may come from the cache
   if (typeof navigator !== 'undefined' && navigator.onLine === false && !navigator.serviceWorker?.controller) {
-    throw new NetError('Keine Internetverbindung. Bitte Verbindung prüfen und erneut versuchen.', 'offline', undefined, o.source);
+    throw new NetError('Keine Internetverbindung.', 'offline', undefined, o.source);
   }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort('timeout'), o.timeout ?? 15000);
@@ -82,15 +82,15 @@ async function doFetch(url: string, o: FetchOpts): Promise<Response> {
       cooldown.set(new URL(url).host, pause);
       throw new NetError(pause.message, 'http', 429, o.source);
     }
-    if (!res.ok) throw new NetError(`${o.source ?? 'Der Dienst'} antwortet gerade nicht (Fehler ${res.status}). Bitte später erneut versuchen.`, 'http', res.status, o.source);
+    if (!res.ok) throw new NetError(`${o.source ?? 'Der Dienst'} antwortet nicht (Fehler ${res.status}).`, 'http', res.status, o.source);
     return res;
   } catch (e) {
     if (e instanceof NetError) throw e;
     if (ctrl.signal.aborted) {
       if (o.signal?.aborted) throw new NetError('Abgebrochen', 'aborted', undefined, o.source);
-      throw new NetError(`${o.source ?? 'Der Dienst'} braucht zu lange. Bitte erneut versuchen.`, 'timeout', undefined, o.source);
+      throw new NetError(`${o.source ?? 'Der Dienst'} antwortet zu langsam.`, 'timeout', undefined, o.source);
     }
-    throw new NetError(`${o.source ?? 'Der Dienst'} ist nicht erreichbar. Bitte Verbindung prüfen.`, 'offline', undefined, o.source);
+    throw new NetError(`${o.source ?? 'Der Dienst'} nicht erreichbar.`, 'offline', undefined, o.source);
   } finally {
     clearTimeout(timer);
     o.signal?.removeEventListener('abort', onAbort);
@@ -129,7 +129,7 @@ async function load<T>(url: string, o: FetchOpts): Promise<T> {
   try {
     const res = await doFetch(url, o);
     let v: T;
-    try { v = (await res.json()) as T; } catch { throw new NetError(`${o.source ?? 'Der Dienst'} hat ungültige Daten geliefert.`, 'parse', undefined, o.source); }
+    try { v = (await res.json()) as T; } catch { throw new NetError(`${o.source ?? 'Der Dienst'}: ungültige Daten.`, 'parse', undefined, o.source); }
     if (o.persist) void writeStored(url, v);
     return remember(v);
   } catch (e) {
@@ -153,15 +153,15 @@ export const isAuthError = (e: unknown) => {
 };
 
 /** For display: turn any error into a friendly German sentence. */
-export function friendlyError(e: unknown, fallback = 'Etwas ist schiefgelaufen. Bitte erneut versuchen.'): string {
+export function friendlyError(e: unknown, fallback = 'Das hat nicht geklappt. Bitte erneut versuchen.'): string {
   if (!e) return fallback;
   if (e instanceof NetError) return e.message;
   const code = (e as { code?: string }).code;
   if (code && FIREBASE_MESSAGES[code]) return FIREBASE_MESSAGES[code];
   if (code?.startsWith('auth/')) return 'Anmeldung fehlgeschlagen. Bitte Eingaben prüfen und erneut versuchen.';
-  if (code === 'unauthenticated' || (code === 'permission-denied' && !signedInNow())) return 'Bitte melde dich an, um das zu tun.';
+  if (code === 'unauthenticated' || (code === 'permission-denied' && !signedInNow())) return 'Bitte anmelden.';
   // Signed in and still denied (after authed() refreshed the token): the tour is gone or no longer shared with you.
-  if (code === 'permission-denied') return 'Das ist nicht (mehr) möglich – die Tour wurde vielleicht gelöscht oder die Freigabe beendet.';
+  if (code === 'permission-denied') return 'Nicht möglich – Tour gelöscht oder Freigabe beendet?';
   const msg = (e as Error).message;
   if (msg && /[äöüß]|\b(der|die|das|bitte|nicht)\b/i.test(msg)) return msg; // already German
   return fallback;

@@ -47,7 +47,7 @@ export function AuthDialog({ mode: initial = 'login', reason }: { mode?: 'login'
     setBusy(true);
     try {
       if (mode === 'login') { await signInEmail(email, pw); toast({ kind: 'success', text: 'Willkommen zurück!' }); close(); }
-      else if (mode === 'register') { await register(name, email, pw); toast({ kind: 'success', text: 'Konto erstellt. Wir haben dir eine E-Mail zur Bestätigung geschickt.' }); close(); }
+      else if (mode === 'register') { await register(name, email, pw); toast({ kind: 'success', text: 'Konto erstellt – bitte E-Mail bestätigen.' }); close(); }
       else { await resetPassword(email); setSent(true); }
     } catch (er) { setErr(friendlyError(er)); }
     setBusy(false);
