@@ -34,6 +34,7 @@ Windy-Webcams und Mapillary (API-Schlüssel), Social-Media-Bilder (keine offenen
 | Neuschnee-Vorhersage | DWD GeoServer WMS `Icon-eu_reg00625_fd_sl_TOTSNOW` | wie oben, `dim_reference_time` = Modelllauf | Summe fester Niederschlag (mm ≈ cm) bis +120 h |
 | Satellit aktuell | NASA GIBS WMTS | `gibs.earthdata.nasa.gov/wmts/epsg3857/best/{HLS_S30…,HLS_L30…,VIIRS_NOAA20_CorrectedReflectance_TrueColor}/default/{Datum}/…/{z}/{y}/{x}` | frei; leere Tage = 334-Byte-PNG bzw. schwarzes JPEG → Verfügbarkeit per Probekachel |
 | Webcams | foto-webcam.eu (Standorte gebündelt) | `public/data/webcams.geojson`, Skript `scripts/fetch-webcams.mjs`; Bild `…/current/400.jpg` erst beim Antippen | Rechte bei den Betreibern, Quelle verlinkt |
+| Panoramakameras | Panomax (öffentliche Kameraliste, viele 360°) | `api.panomax.com/1.0/instances/lists/public` (CORS offen) → mit in `public/data/webcams.geojson` (`src: 'pmx'`); Bild `live-image.panomax.com/cams/{id}/recent_reduced.jpg` erst beim Antippen | Rechte bei Panomax/Kamerabetreibern; nur angezeigt und verlinkt |
 | Trinkwasser | OpenMapTiles `poi` (class `drinking_water`) | aus den OpenFreeMap-Vektorkacheln | ODbL |
 | Lawinenregionen | EAWS regions (gebündelt) | `public/data/avalanche-regions.geojson` (DE-BY, ganz AT, CH, IT-32-BZ; 332 Regionen) | CC0; Quelle ohne CORS → im Projekt abgelegt (`npm run data:emergency -- regions`) |
 | Staatsgrenzen | Natural Earth 10m (vereinfacht) | `public/data/countries.geojson` (`… -- countries`) | gemeinfrei; Notrufnummern außerhalb der Lawinenregionen |

@@ -127,30 +127,50 @@ export function profilePopup(p: SnowProfile): HTMLElement {
 
 const DIRS = ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'];
 
-/** Webcam: aktuelles Bild (erst beim Antippen geladen), Blickrichtung, Link zur Quelle. */
+/** Webcam: aktuelles Bild (erst beim Antippen geladen), Blickrichtung, Link zur Quelle.
+ *  Panomax-Kameras liefern breite Panoramen (oft 360°) → waagerecht verschiebbarer Bildstreifen. */
 export function webcamPopup(pr: Record<string, unknown>): HTMLElement {
   const box = el('div', 'pop pop-wide');
-  const dir = pr.dir != null && pr.dir !== '' ? DIRS[Math.round(Number(pr.dir) / 45) % 8] : null;
-  box.append(el('div', 'pop-kicker', ['Webcam', pr.ele ? `${nf.format(Number(pr.ele))} m` : null, dir ? `Blick nach ${dir}` : null].filter(Boolean).join(' · ')), el('div', 'pop-title', String(pr.n ?? 'Webcam')));
+  const pmx = pr.src === 'pmx';
+  const fov = Number(pr.fov) || 0;
+  const dir = !pmx && pr.dir != null && pr.dir !== '' ? DIRS[Math.round(Number(pr.dir) / 45) % 8] : null;
+  const kind = pmx ? (fov >= 360 ? '360°-Panorama' : fov ? `Panorama ${fov}°` : 'Panorama') : 'Webcam';
+  box.append(el('div', 'pop-kicker', [kind, pr.ele ? `${nf.format(Number(pr.ele))} m` : null, dir ? `Blick nach ${dir}` : null].filter(Boolean).join(' · ')), el('div', 'pop-title', String(pr.n ?? 'Webcam')));
   const link = String(pr.link ?? '');
   if (Number(pr.off) === 1) box.append(el('div', 'pop-flag', 'Diese Kamera ist derzeit offline.'));
   else if (pr.img) {
-    const a = el('a', 'cam-img') as HTMLAnchorElement;
-    a.href = link; a.target = '_blank'; a.rel = 'noopener';
+    const frame = el(pmx ? 'div' : 'a', pmx ? 'cam-img cam-pano' : 'cam-img');
+    if (!pmx) { const a = frame as HTMLAnchorElement; a.href = link; a.target = '_blank'; a.rel = 'noopener'; }
     const img = document.createElement('img');
     img.alt = `Aktuelles Bild der Webcam ${String(pr.n ?? '')}`;
     img.decoding = 'async';
-    img.onload = () => a.classList.add('loaded');
-    img.onerror = () => { a.classList.add('loaded'); a.replaceChildren(el('span', 'muted small', 'Bild gerade nicht verfügbar')); };
+    img.draggable = false;
+    img.onload = () => {
+      frame.classList.add('loaded');
+      if (pmx) frame.scrollLeft = (frame.scrollWidth - frame.clientWidth) / 2; // Mitte des Panoramas zeigen
+    };
+    img.onerror = () => { frame.classList.add('loaded'); frame.replaceChildren(el('span', 'muted small', 'Bild gerade nicht verfügbar')); };
     img.src = `${String(pr.img)}?t=${Math.floor(Date.now() / 600_000)}`; // alle 10 min neu
-    a.append(img);
-    box.append(a);
+    frame.append(img);
+    if (pmx) dragScroll(frame);
+    box.append(frame);
+    if (pmx) box.append(el('div', 'pop-note', 'Zum Umschauen waagerecht ziehen'));
   }
   if (link) {
-    const l = el('a', 'pop-link-sm', 'Bilderverlauf auf foto-webcam.eu ↗') as HTMLAnchorElement;
+    const l = el('a', 'pop-link-sm', pmx ? 'Panorama mit Zeitraffer auf panomax.com ↗' : 'Bilderverlauf auf foto-webcam.eu ↗') as HTMLAnchorElement;
     l.href = link; l.target = '_blank'; l.rel = 'noopener';
     box.append(l);
   }
-  box.append(el('div', 'pop-note', 'Bild: foto-webcam.eu – Rechte bei den Kamerabetreibern'));
+  box.append(el('div', 'pop-note', `Bild: ${pmx ? 'Panomax' : 'foto-webcam.eu'} – Rechte bei den Kamerabetreibern`));
   return box;
+}
+
+/** Mit der Maus ziehen = waagerecht scrollen (Touch scrollt ohnehin nativ). */
+function dragScroll(node: HTMLElement) {
+  let x0 = 0, s0 = 0, on = false;
+  node.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') return; on = true; x0 = e.clientX; s0 = node.scrollLeft; node.setPointerCapture(e.pointerId); node.classList.add('dragging'); });
+  node.addEventListener('pointermove', (e) => { if (on) node.scrollLeft = s0 - (e.clientX - x0); });
+  const end = () => { on = false; node.classList.remove('dragging'); };
+  node.addEventListener('pointerup', end);
+  node.addEventListener('pointercancel', end);
 }

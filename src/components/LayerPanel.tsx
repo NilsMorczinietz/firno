@@ -255,7 +255,7 @@ export function LayerPanel() {
         { id: 'radar', label: 'Niederschlagsradar', icon: <CloudRain size={18} />, extra: <WxControl id="radar" />,
           help: <><p>Radarbild des Deutschen Wetterdienstes: wo es gerade regnet oder schneit, alle 5 Minuten neu. Regler nach rechts = Vorhersage für die nächsten 2 Stunden, ▶ spielt die letzten 2 Stunden ab.</p><p>Deckt Deutschland und die Grenzregionen ab (in Tirol bis etwa zum Inntal). In den Bergen kann das Radar Niederschlag hinter Gipfeln unterschätzen.</p></> },
         { id: 'webcams', label: 'Webcams', icon: <Camera size={18} />,
-          help: <><p>Hochauflösende Webcams von foto-webcam.eu – Gipfel, Hütten und Täler. Antippen zeigt das aktuelle Bild und das Blickfeld auf der Karte; der Link führt zum Bilderverlauf.</p><p>Ideal, um Schneelage, Wolken und Spuren am Tourentag zu prüfen.</p></> },
+          help: <><p>Hochauflösende Webcams von foto-webcam.eu und Panoramakameras von Panomax (viele mit 360°-Rundumblick) – Gipfel, Hütten und Täler. Antippen zeigt das aktuelle Bild und das Blickfeld auf der Karte; Panoramen lassen sich waagerecht verschieben, der Link führt zum Bilderverlauf.</p><p>Ideal, um Schneelage, Wolken und Spuren am Tourentag zu prüfen.</p></> },
         { id: 'snowFc', label: 'Neuschnee-Vorhersage', icon: <CloudSnow size={18} />, extra: <WxControl id="snowFc" />,
           help: <><p>Summe des festen Niederschlags aus dem Wettermodell ICON-EU (DWD, ca. 7 km), bis zu 5 Tage voraus. 1 mm Wasser ergibt grob 1 cm Neuschnee (bei Pulverschnee mehr).</p><p>Viel Neuschnee mit Wind = Triebschnee und erhöhte Lawinengefahr – den Lawinenbericht beachten.</p></> },
       ]} />

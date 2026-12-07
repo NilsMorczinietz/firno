@@ -228,7 +228,7 @@ export function DatenschutzPage() {
           <li>Open-Meteo (Wetter), Bright Sky / Deutscher Wetterdienst (Warnungen)</li>
           <li>avalanche.report / EAWS (Lawinenlageberichte, Schneestationen, Lawinenabgänge, Schneeprofile)</li>
           <li>GeoSphere Austria (Messstationen), Deutscher Wetterdienst – maps.dwd.de (Niederschlagsradar, Neuschnee-Vorhersage), NASA GIBS (aktuelle Satellitenbilder)</li>
-          <li>foto-webcam.eu (Webcam-Bild, erst beim Antippen einer Webcam)</li>
+          <li>foto-webcam.eu und Panomax (Webcam-Bild, erst beim Antippen einer Webcam)</li>
           <li>Photon by Komoot (Ortssuche), BRouter (Routenberechnung)</li>
         </ul>
         <p>Schriften werden lokal ausgeliefert, nicht von Google Fonts.</p>
@@ -267,6 +267,7 @@ const SOURCES: [string, string, string, string][] = [
   ['Niederschlagsradar & Neuschnee-Vorhersage', 'Deutscher Wetterdienst (Radarkomposit, ICON-EU) – maps.dwd.de', 'DWD-Nutzungsbedingungen (Quellenangabe)', 'https://maps.dwd.de'],
   ['Satellitenbilder aktuell', 'NASA EOSDIS GIBS – HLS (Landsat/Sentinel-2), VIIRS NOAA-20', 'frei, Quellenangabe', 'https://earthdata.nasa.gov/gibs'],
   ['Webcams', 'foto-webcam.eu (Rechte bei den Kamerabetreibern)', 'Bilder nur verlinkt/angezeigt', 'https://www.foto-webcam.eu'],
+  ['Panoramakameras', 'Panomax (Rechte bei den Kamerabetreibern)', 'Bilder nur verlinkt/angezeigt', 'https://www.panomax.com'],
   ['Trinkwasser', 'OpenStreetMap-Mitwirkende', 'ODbL', 'https://www.openstreetmap.org/copyright'],
   ['Lawinen-Mikroregionen', 'EAWS / eaws-regions', 'CC0', 'https://gitlab.com/eaws/eaws-regions'],
   ['Ortssuche', 'Photon by Komoot', 'Apache 2.0 / ODbL', 'https://photon.komoot.io'],

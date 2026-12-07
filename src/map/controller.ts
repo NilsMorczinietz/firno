@@ -678,12 +678,14 @@ function onClick(e: MapMouseEvent) {
 function viewCone([lon, lat]: [number, number], dir: number, fov: number, rKm: number): GeoJSON.Feature {
   const pts: [number, number][] = [[lon, lat]];
   const kx = 111.32 * Math.cos((lat * Math.PI) / 180), ky = 110.57;
-  const half = Math.min(170, Math.max(10, fov)) / 2;
+  const full = fov >= 360;
+  if (full) pts.length = 0; // 360°: ganzer Kreis ohne Mittelpunkt
+  const half = full ? 180 : Math.min(170, Math.max(10, fov)) / 2;
   for (let a = dir - half; a <= dir + half + 0.01; a += 4) {
     const r = (a * Math.PI) / 180;
     pts.push([lon + (Math.sin(r) * rKm) / kx, lat + (Math.cos(r) * rKm) / ky]);
   }
-  pts.push([lon, lat]);
+  pts.push(full ? pts[0] : [lon, lat]);
   return { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [pts] } };
 }
 
