@@ -225,7 +225,6 @@ export function TrackDetail() {
         )}
         <div className="small muted">{t.kind === 'plan' ? `Geplant für ${dateLong(t.date)}` : dateLong(t.date)}{t.kind !== 'plan' && t.stats.startTime ? ` · ${clock(t.stats.startTime)}–${clock(t.stats.endTime)} Uhr` : ''}{timingText(timing)}</div>
         <div className="detail-actions">
-          {t.kind === 'plan' && <button type="button" className="btn plan sm" onClick={() => editSavedPlan(t)}><Route size={16} /> {inPlanner ? 'Weiter bearbeiten' : 'Route bearbeiten'}</button>}
           <button type="button" className="btn primary sm" onClick={() => s.openDialog({ type: 'export', source: 'track' })}><Download size={16} /> Exportieren</button>
           <button type="button" className="btn primary sm" onClick={() => s.openDialog({ type: 'share' })}><Share2 size={16} /> {t.shareId ? 'Geteilt' : 'Teilen'}</button>
         </div>
