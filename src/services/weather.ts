@@ -103,7 +103,7 @@ function url(lat: string, lon: string, elev?: string, extra = false) {
 }
 
 export async function forecastAt(lat: number, lon: number, elevation?: number | null, signal?: AbortSignal): Promise<Forecast> {
-  const r = await getJSON<OMResp>(url(lat.toFixed(4), lon.toFixed(4), elevation != null ? String(Math.round(elevation)) : undefined, true), { ttl: 10 * 60_000, signal, source: 'Wetterdienst (Open-Meteo)' });
+  const r = await getJSON<OMResp>(url(lat.toFixed(4), lon.toFixed(4), elevation != null ? String(Math.round(elevation)) : undefined, true), { ttl: 10 * 60_000, persist: true, staleOk: 3 * 3600_000, signal, source: 'Wetterdienst (Open-Meteo)' });
   return mapResp(r);
 }
 
@@ -158,13 +158,24 @@ export const SPOTS: WeatherSpot[] = [
   S('kronplatz', 'Kronplatz', 46.7383, 11.9556, 2275, 'gipfel'), S('corvara', 'Corvara', 46.5497, 11.8742, 1568, 'tal'),
 ];
 
-export async function forecastSpots(spots: WeatherSpot[], signal?: AbortSignal): Promise<Map<string, Forecast>> {
-  const r = await getJSON<OMResp[] | OMResp>(
-    url(spots.map((s) => s.lat).join(','), spots.map((s) => s.lon).join(','), spots.map((s) => s.ele).join(',')),
-    { ttl: 15 * 60_000, signal, source: 'Wetterdienst (Open-Meteo)' },
+/** What a weather tile on the map shows – requested with as few variables as possible: Open-Meteo counts every location
+ *  and every block of 10 variables as a separate call against the per-connection limit. */
+export interface SpotWeather { now: { temp: number; code: number; isDay: boolean; snowDepth: number | null; wind: number; gust: number }; newSnow24: number }
+
+export async function forecastSpots(spots: WeatherSpot[], signal?: AbortSignal): Promise<Map<string, SpotWeather>> {
+  type R = { current: Record<string, number>; hourly: { time: string[]; snowfall: (number | null)[] } };
+  const r = await getJSON<R[] | R>(
+    `${OM}?latitude=${spots.map((s) => s.lat).join(',')}&longitude=${spots.map((s) => s.lon).join(',')}&elevation=${spots.map((s) => s.ele).join(',')}`
+    + `&current=temperature_2m,weather_code,wind_speed_10m,wind_gusts_10m,snow_depth,is_day&hourly=snowfall&past_days=1&forecast_days=1&timezone=${encodeURIComponent(TZ)}&wind_speed_unit=kmh`,
+    { ttl: 15 * 60_000, persist: true, staleOk: 3 * 3600_000, signal, source: 'Wetterdienst (Open-Meteo)' },
   );
   const arr = Array.isArray(r) ? r : [r];
-  return new Map(arr.map((x, i) => [spots[i].id, mapResp(x)]));
+  const now = Date.now();
+  return new Map(arr.map((x, i) => {
+    const c = x.current;
+    const newSnow24 = x.hourly.time.reduce((sum, t, k) => { const ms = new Date(t).getTime(); return ms <= now && ms > now - 24 * 3600_000 ? sum + (x.hourly.snowfall[k] ?? 0) : sum; }, 0);
+    return [spots[i].id, { now: { temp: c.temperature_2m, code: c.weather_code, isDay: c.is_day === 1, snowDepth: c.snow_depth ?? null, wind: c.wind_speed_10m, gust: c.wind_gusts_10m }, newSnow24 }];
+  }));
 }
 
 /** Historical weather on the tour day (for analysis in the browser if the Function hasn't added anything yet). */
@@ -173,7 +184,7 @@ export async function historicDay(lat: number, lon: number, date: string, elevat
   const base = old ? 'https://archive-api.open-meteo.com/v1/archive' : 'https://api.open-meteo.com/v1/forecast';
   const r = await getJSON<{ daily: Record<string, (number | null)[]> }>(
     `${base}?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}${elevation != null ? `&elevation=${Math.round(elevation)}` : ''}&start_date=${date}&end_date=${date}&daily=weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,precipitation_sum,wind_speed_10m_max&timezone=${encodeURIComponent(TZ)}`,
-    { ttl: 24 * 3600_000, source: 'Wetterarchiv (Open-Meteo)' },
+    { ttl: 24 * 3600_000, persist: true, staleOk: 365 * 86400_000, source: 'Wetterarchiv (Open-Meteo)' },
   );
   const d = r.daily;
   return { code: d.weather_code?.[0] ?? null, tmax: d.temperature_2m_max?.[0] ?? null, tmin: d.temperature_2m_min?.[0] ?? null, snow: d.snowfall_sum?.[0] ?? null, precip: d.precipitation_sum?.[0] ?? null, wind: d.wind_speed_10m_max?.[0] ?? null };
@@ -411,7 +422,7 @@ export async function weatherClimate(lat: number, lon: number, elevation: number
     try {
       const r = await getJSON<{ daily: Record<string, (number | null)[]> & { time: string[] }; hourly: { time: string[]; snow_depth: (number | null)[] } }>(
         `https://archive-api.open-meteo.com/v1/archive?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&elevation=${Math.round(elevation)}&start_date=${iso(c - 7 * 86400_000)}&end_date=${iso(c + 7 * 86400_000)}&daily=temperature_2m_max,temperature_2m_min,snowfall_sum,sunshine_duration&hourly=snow_depth&timezone=${encodeURIComponent(TZ)}`,
-        { ttl: 30 * 86400_000, source: 'Wetterarchiv (Open-Meteo)' },
+        { ttl: 30 * 86400_000, persist: true, staleOk: 365 * 86400_000, source: 'Wetterarchiv (Open-Meteo)' },
       );
       const noon = r.hourly.time.findIndex((t) => t.startsWith(iso(c)) && t.endsWith('12:00'));
       return { d: r.daily, snow: noon >= 0 ? r.hourly.snow_depth[noon] : null };

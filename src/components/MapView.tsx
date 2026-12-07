@@ -4,11 +4,11 @@ import { initMap } from '../map/controller';
 import { useApp } from '../store/app';
 import { createRoot, type Root } from 'react-dom/client';
 import { Snowflake, Wind } from 'lucide-react';
-import { SPOTS, forecastSpots, type Forecast } from '../services/weather';
+import { SPOTS, forecastSpots, type SpotWeather } from '../services/weather';
 import { Spinner, WxIcon } from './ui';
 
 /** Content of a weather tile – line icons instead of emojis, laid out like the data tiles of the reference. */
-function SpotCard({ name, ele, f, compact }: { name: string; ele: number; f: Forecast; compact: boolean }) {
+function SpotCard({ name, ele, f, compact }: { name: string; ele: number; f: SpotWeather; compact: boolean }) {
   const t = `${Math.round(f.now.temp)}°`;
   if (compact) return <><span className="sn1">{name}</span><WxIcon code={f.now.code} isDay={f.now.isDay} size={14} /><b>{t}</b></>;
   const depth = f.now.snowDepth != null ? `${Math.round(f.now.snowDepth * 100)} cm` : '–';
@@ -24,7 +24,7 @@ function SpotCard({ name, ele, f, compact }: { name: string; ele: number; f: For
 
 function WeatherSpots({ map }: { map: MLMap }) {
   const on = useApp((s) => s.layers.weatherSpots);
-  const [data, setData] = useState<Map<string, Forecast> | null>(null);
+  const [data, setData] = useState<Map<string, SpotWeather> | null>(null);
   // Rendering depends only roughly on zoom – rebuild markers only when the zoom step changes (not on every zoom)
   const modeOf = (z: number) => (z < 8.3 ? 'off' : z < 9.5 ? 'gipfel' : z < 10.3 ? 'compact' : 'full');
   const [mode, setMode] = useState(() => modeOf(map.getZoom()));

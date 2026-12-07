@@ -11,7 +11,57 @@ export class NetError extends Error {
 
 const memo = new Map<string, { t: number; v: unknown }>();
 
-export interface FetchOpts { timeout?: number; signal?: AbortSignal; ttl?: number; source?: string; init?: RequestInit }
+export interface FetchOpts {
+  timeout?: number; signal?: AbortSignal; ttl?: number; source?: string; init?: RequestInit;
+  /** Keep the response in the browser's Cache Storage (survives reloads; fresh for `ttl`) */
+  persist?: boolean;
+  /** How old a stored response may be when the service fails or limits requests (ms) – shown instead of an error */
+  staleOk?: number;
+}
+
+// ---------- Rate limits (HTTP 429) ----------
+/** Host → time until which no further requests are sent (after a 429). */
+const cooldown = new Map<string, { until: number; message: string }>();
+/** Open-Meteo answers 429 with a reason ("Minutely/Hourly/Daily API request limit exceeded"): pause accordingly. */
+function limitPause(source: string | undefined, reason: string): { until: number; message: string } {
+  const now = new Date();
+  const who = source ?? 'Der Dienst';
+  if (/daily/i.test(reason)) {
+    const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+    return { until: next, message: `${who}: Das Tageskontingent für deine Internetverbindung ist aufgebraucht. Ab ${new Date(next).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr gibt es wieder neue Daten.` };
+  }
+  if (/hourly/i.test(reason)) {
+    const next = new Date(now); next.setMinutes(60, 0, 0);
+    return { until: next.getTime(), message: `${who} bekommt gerade zu viele Anfragen. Ab ${next.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr gibt es wieder neue Daten.` };
+  }
+  return { until: Date.now() + 65_000, message: `${who} bekommt gerade zu viele Anfragen. In einer Minute geht es wieder.` };
+}
+
+// ---------- Persistent response cache ----------
+const STORE = 'firno-api-v1';
+const hasStore = () => typeof caches !== 'undefined' && typeof window !== 'undefined' && window.isSecureContext;
+async function readStored<T>(url: string): Promise<{ t: number; v: T } | null> {
+  if (!hasStore()) return null;
+  try {
+    const res = await (await caches.open(STORE)).match(url);
+    if (!res) return null;
+    return { t: Number(res.headers.get('x-firno-time')) || 0, v: (await res.json()) as T };
+  } catch { return null; }
+}
+async function writeStored(url: string, v: unknown) {
+  if (!hasStore()) return;
+  try {
+    const c = await caches.open(STORE);
+    await c.put(url, new Response(JSON.stringify(v), { headers: { 'content-type': 'application/json', 'x-firno-time': String(Date.now()) } }));
+    // Now and then drop entries older than 30 days (every map click stores a forecast)
+    if (Math.random() < 0.03) {
+      for (const req of await c.keys()) {
+        const r = await c.match(req);
+        if (!r || Date.now() - (Number(r.headers.get('x-firno-time')) || 0) > 30 * 86400_000) await c.delete(req);
+      }
+    }
+  } catch { /* quota or private mode – the memory cache still works */ }
+}
 
 async function doFetch(url: string, o: FetchOpts): Promise<Response> {
   // Offline without a service worker: abort right away; with a service worker the last response may come from the cache
@@ -25,6 +75,13 @@ async function doFetch(url: string, o: FetchOpts): Promise<Response> {
   try {
     const res = await fetch(url, { ...o.init, signal: ctrl.signal });
     if (res.status === 404) throw new NetError(`${o.source ?? 'Daten'}: nicht gefunden.`, 'notfound', 404, o.source);
+    if (res.status === 429) {
+      let reason = '';
+      try { reason = String(((await res.json()) as { reason?: string }).reason ?? ''); } catch { /* no JSON body */ }
+      const pause = limitPause(o.source, reason);
+      cooldown.set(new URL(url).host, pause);
+      throw new NetError(pause.message, 'http', 429, o.source);
+    }
     if (!res.ok) throw new NetError(`${o.source ?? 'Der Dienst'} antwortet gerade nicht (Fehler ${res.status}). Bitte später erneut versuchen.`, 'http', res.status, o.source);
     return res;
   } catch (e) {
@@ -40,19 +97,46 @@ async function doFetch(url: string, o: FetchOpts): Promise<Response> {
   }
 }
 
+const inflight = new Map<string, Promise<unknown>>();
+
 export async function getJSON<T>(url: string, o: FetchOpts = {}): Promise<T> {
   if (o.ttl) {
     const hit = memo.get(url);
     if (hit && Date.now() - hit.t < o.ttl) return hit.v as T;
   }
-  const res = await doFetch(url, o);
-  let v: T;
-  try { v = (await res.json()) as T; } catch { throw new NetError(`${o.source ?? 'Der Dienst'} hat ungültige Daten geliefert.`, 'parse', undefined, o.source); }
-  if (o.ttl) {
-    memo.set(url, { t: Date.now(), v });
-    if (memo.size > 300) memo.delete(memo.keys().next().value!);
+  // The same request already running (e.g. two panels asking for the same summit) → share it
+  const running = !o.signal && inflight.get(url);
+  if (running) return running as Promise<T>;
+  const job = load<T>(url, o);
+  if (!o.signal) { inflight.set(url, job); void job.finally(() => inflight.delete(url)).catch(() => {}); }
+  return job;
+}
+
+async function load<T>(url: string, o: FetchOpts): Promise<T> {
+  const remember = (v: T, t = Date.now()) => {
+    if (o.ttl) { memo.set(url, { t, v }); if (memo.size > 300) memo.delete(memo.keys().next().value!); }
+    return v;
+  };
+  const stored = o.persist ? await readStored<T>(url) : null;
+  if (stored && o.ttl && Date.now() - stored.t < o.ttl) return remember(stored.v, stored.t);
+  const usable = stored && Date.now() - stored.t < (o.staleOk ?? 0) ? stored : null;
+  // Paused after a 429: don't ask again before the limit is reset
+  const pause = cooldown.get(new URL(url).host);
+  if (pause && Date.now() < pause.until) {
+    if (usable) return usable.v;
+    throw new NetError(pause.message, 'http', 429, o.source);
   }
-  return v;
+  try {
+    const res = await doFetch(url, o);
+    let v: T;
+    try { v = (await res.json()) as T; } catch { throw new NetError(`${o.source ?? 'Der Dienst'} hat ungültige Daten geliefert.`, 'parse', undefined, o.source); }
+    if (o.persist) void writeStored(url, v);
+    return remember(v);
+  } catch (e) {
+    // Service down, limited or offline: the last stored answer is better than an error
+    if (usable && e instanceof NetError && e.kind !== 'aborted' && e.kind !== 'notfound') return usable.v;
+    throw e;
+  }
 }
 
 export async function getText(url: string, o: FetchOpts = {}): Promise<string> {
