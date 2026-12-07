@@ -334,7 +334,6 @@ function PlanEditor() {
         { icon: <Upload />, label: 'GPX laden', onClick: () => fileRef.current?.click() },
       ]} />
       <input ref={fileRef} type="file" accept=".gpx,application/gpx+xml" hidden onChange={(e) => { void loadGpx(e.target.files?.[0]); e.target.value = ''; }} />
-      {idle && <p className="small muted" style={{ margin: '-4px 0 0' }}>Punkte auf die Karte tippen oder eine GPX-Datei laden – firno schätzt Gehzeit und Ankunft und prüft Lawinenlage, steile Hänge und Wetter.</p>}
 
       {!p.imported && !idle && (
         <div>
