@@ -17,7 +17,7 @@ import { incidentPopup, profilePopup, webcamPopup } from './popups';
 import { emergencyData, EMERGENCY_KINDS, type EmergencyKind } from '../services/places';
 import { snowStations } from '../services/weather';
 import { MARKER_TYPES } from '../services/db';
-import { planPoints, addWaypoint, moveWaypoint, removeWaypoint, setLegFree } from '../services/planner';
+import { planPoints, addWaypoint, moveWaypoint, removeWaypoint, setLegFree, insertWaypoint } from '../services/planner';
 import { friendlyError, getJSON } from '../lib/net';
 import { slopeStops, slopeColor } from '../lib/slope';
 import { toast } from '../store/app';
@@ -672,12 +672,15 @@ function showPopup(lngLat: [number, number], content: HTMLElement, maxWidth = '2
 }
 
 /** Popup for one leg of the planned route: follow paths or draw it as a straight line. */
-function legPopup(i: number): HTMLElement {
+function legPopup(i: number, at: { lat: number; lon: number }): HTMLElement {
   const p = useApp.getState().plan;
   const free = !!p.free[i] || p.routing === 'straight';
   const box = el('div', 'pop');
   box.append(el('div', 'pop-kicker', `Abschnitt ${i + 1} von ${p.legs.length}`), el('div', 'pop-title', free ? 'Gerade Linie (freihand)' : 'Folgt Wegen'));
-  if (p.routing === 'straight') { box.append(el('div', 'pop-text', 'Wegführung „Gerade“ ist für die ganze Route gewählt.')); return box; }
+  const ins = el('button', 'btn sm pop-wide', 'Ankerpunkt hier einfügen') as HTMLButtonElement;
+  ins.type = 'button';
+  ins.addEventListener('click', () => { popup?.remove(); if (insertWaypoint(i, at) != null) toast({ kind: 'info', text: 'Ankerpunkt eingefügt – zum Anpassen der Route verschieben.' }); });
+  if (p.routing === 'straight') { box.append(el('div', 'pop-text', 'Wegführung „Gerade“ ist für die ganze Route gewählt.'), ins); return box; }
   const seg = el('div', 'pop-seg');
   const opt = (label: string, val: boolean) => {
     const b = el('button', `btn sm${val === free ? ' on' : ''}`, label) as HTMLButtonElement;
@@ -686,15 +689,21 @@ function legPopup(i: number): HTMLElement {
     return b;
   };
   seg.append(opt('Am Weg', false), opt('Gerade', true));
-  box.append(seg, el('div', 'pop-note', 'Gerade für Abschnitte ohne Weg, z. B. über freie Hänge. Beim Zeichnen: Umschalt-Klick.'));
+  box.append(seg, ins, el('div', 'pop-note', 'Gerade für Abschnitte ohne Weg, z. B. über freie Hänge. Beim Zeichnen: Umschalt-Klick; Klick auf die Route fügt einen Ankerpunkt ein.'));
   return box;
 }
 
 function onClick(e: MapMouseEvent) {
   const s = useApp.getState();
   const ll = { lat: e.lngLat.lat, lon: e.lngLat.lng };
-  // Shift-click: draw this leg freehand (straight), regardless of the snap setting
-  if (s.tab === 'plan' && s.plan.drawing && !s.plan.imported) { addWaypoint(ll, e.originalEvent.shiftKey ? true : undefined); return; }
+  if (s.tab === 'plan' && s.plan.drawing && !s.plan.imported) {
+    // Click on the route itself: insert an anchor point there (drag it to reshape the route)
+    const onRoute = map!.getLayer('plan-hit') ? map!.queryRenderedFeatures(e.point, { layers: ['plan-hit'] })[0] : undefined;
+    if (onRoute?.properties?.i != null && !e.originalEvent.shiftKey && insertWaypoint(Number(onRoute.properties.i), ll) != null) return;
+    // Shift-click: draw this leg freehand (straight), regardless of the snap setting
+    addWaypoint(ll, e.originalEvent.shiftKey ? true : undefined);
+    return;
+  }
   if (s.markMode) {
     const pts = selectedLine();
     if (pts) {
@@ -712,7 +721,7 @@ function onClick(e: MapMouseEvent) {
     const lp = f.layer.id;
     const pr = f.properties as Record<string, string | number>;
     if (lp === 'mytracks-hit') { s.select(String(pr.id)); return; }
-    if (lp === 'plan-hit') { if (s.tab === 'plan' && !s.plan.imported && pr.i != null) showPopup([e.lngLat.lng, e.lngLat.lat], legPopup(Number(pr.i))); return; }
+    if (lp === 'plan-hit') { if (s.tab === 'plan' && !s.plan.imported && pr.i != null) showPopup([e.lngLat.lng, e.lngLat.lat], legPopup(Number(pr.i), ll)); return; }
     if (lp === 'via-ferrata-hit') { showPopup([e.lngLat.lng, e.lngLat.lat], viaFerrataPopup(pr)); return; }
     const c = (f.geometry as GeoJSON.Point).coordinates as [number, number];
     if (lp === 'emergency' || lp === 'aed') {
@@ -918,7 +927,7 @@ export function initMap(container: HTMLElement): MLMap {
   });
   for (const l of INTERACTIVE) {
     map.on('mouseenter', l, () => { map!.getCanvas().style.cursor = 'pointer'; });
-    map.on('mouseleave', l, () => { map!.getCanvas().style.cursor = ''; });
+    map.on('mouseleave', l, () => { const st = useApp.getState(); map!.getCanvas().style.cursor = st.markMode || (st.tab === 'plan' && st.plan.drawing) ? 'crosshair' : ''; });
   }
 
   // State → map

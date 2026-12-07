@@ -57,7 +57,7 @@ test.describe('desktop only', () => {
     await expect(page.getByRole('checkbox', { name: /Hangneigung/ })).toBeChecked();
   });
 
-  test('draw a straight route and get a walking-time forecast', async ({ page }) => {
+  test('draw a straight route, get a walking-time forecast and insert an anchor point', async ({ page }) => {
     const errors = trackErrors(page);
     await openApp(page);
     await page.getByRole('tablist', { name: 'Bereiche' }).getByRole('tab', { name: /Planen/ }).click();
@@ -70,6 +70,11 @@ test.describe('desktop only', () => {
     await map.click({ position: { x: box.width * 0.6, y: box.height * 0.4 } });
     await expect(page.getByText(/Gehzeit-Prognose/i)).toBeVisible({ timeout: 60_000 });
     await expect(page.locator('.profile svg[role="img"]')).toBeVisible();
+    // A click on the drawn route inserts a draggable anchor point between start and finish
+    await expect(page.locator('.wp')).toHaveCount(2);
+    await map.click({ position: { x: box.width * 0.475, y: box.height * 0.5 } });
+    await expect(page.locator('.wp')).toHaveCount(3);
+    await expect(page.locator('.wp').nth(1)).toHaveText('1');
     expect(errors).toEqual([]);
   });
 });

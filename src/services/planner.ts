@@ -124,6 +124,36 @@ export function setRouting(mode: RoutingMode) {
   if (p.waypoints.length > 1) { snapshot(); void recompute(p.waypoints, p.waypoints.slice(1).map((_, i) => (p.free[i] ? p.legs[i] ?? null : null))); }
 }
 
+/** Insert an anchor point on leg i near `w`. The leg is split at the nearest point on its line, so nothing is re-routed until
+ *  the new point is dragged (then only the two neighbouring legs are recomputed). Returns the new waypoint index. */
+export function insertWaypoint(i: number, w: WP): number | null {
+  const p = useApp.getState().plan;
+  if (p.imported || i < 0 || i >= p.legs.length) return null;
+  const leg = p.legs[i];
+  if (leg.length < 2) return null;
+  // Nearest point on the leg's polyline (local planar projection is accurate enough at this scale)
+  const kx = Math.cos((w.lat * Math.PI) / 180);
+  let seg = 0, f = 0, best = Infinity;
+  for (let j = 0; j < leg.length - 1; j++) {
+    const ax = leg[j].lon * kx, ay = leg[j].lat, dx = leg[j + 1].lon * kx - ax, dy = leg[j + 1].lat - ay;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 ? Math.max(0, Math.min(1, ((w.lon * kx - ax) * dx + (w.lat - ay) * dy) / len2)) : 0;
+    const d = (ax + t * dx - w.lon * kx) ** 2 + (ay + t * dy - w.lat) ** 2;
+    if (d < best) { best = d; seg = j; f = t; }
+  }
+  const a = leg[seg], b = leg[seg + 1];
+  const ele = a.ele != null && b.ele != null ? a.ele + (b.ele - a.ele) * f : a.ele ?? b.ele;
+  const pt: TrackPoint = { lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f, ele, t: null };
+  // too close to the leg's ends: that's the existing waypoint, not a new one
+  if (haversine(pt, leg[0]) < 3 || haversine(pt, leg[leg.length - 1]) < 3) return null;
+  snapshot();
+  const waypoints = [...p.waypoints]; waypoints.splice(i + 1, 0, { lat: pt.lat, lon: pt.lon });
+  const legs = [...p.legs]; legs.splice(i, 1, [...leg.slice(0, seg + 1), pt], [pt, ...leg.slice(seg + 1)]);
+  const free = [...p.free]; free.splice(i, 1, !!p.free[i], !!p.free[i]);
+  useApp.getState().setPlan({ waypoints, legs, free, dirty: true, error: null });
+  return i + 1;
+}
+
 /** Switch one leg between following paths and a freehand straight line. */
 export function setLegFree(i: number, free: boolean) {
   const p = useApp.getState().plan;

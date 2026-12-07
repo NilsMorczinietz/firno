@@ -312,7 +312,7 @@ function PlanEditor() {
       <div className="pane-head">
         <h2>Tour planen</h2>
         <InfoTip label="Wie plane ich eine Tour?">
-          <p><b>Zeichnen:</b> Auf „Zeichnen“ tippen und Punkte auf die Karte setzen – firno folgt automatisch Wanderwegen. Punkte lassen sich ziehen, Doppelklick entfernt sie.</p>
+          <p><b>Zeichnen:</b> Auf „Zeichnen“ tippen und Punkte auf die Karte setzen – firno folgt automatisch Wanderwegen. Punkte lassen sich ziehen, Doppelklick entfernt sie. Ein Klick auf die Route setzt dort einen neuen Ankerpunkt, den du verschieben kannst.</p>
           <p><b>GPX laden:</b> Eine geplante Route (z. B. aus komoot oder alpenvereinaktiv) öffnen.</p>
           <p>Die Zeit berechnet firno aus deinen hochgeladenen Touren.</p>
         </InfoTip>
