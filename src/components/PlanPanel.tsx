@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Footprints, CloudRain, PenLine, Upload, Undo2, ArrowUpDown, Repeat, Trash2, Save, Download, X, Copy, Check as CheckIcon, FilePlus2, Sunrise, Sunset, Moon, ShieldAlert, TriangleAlert, CircleCheck, Wind, CloudSnow, Clock, Snowflake, Route } from 'lucide-react';
+import { Footprints, CloudRain, PenLine, Upload, Undo2, ArrowUpDown, Repeat, Trash2, Save, Download, X, Copy, Check as CheckIcon, FilePlus2, Sunrise, Sunset, Moon, ShieldAlert, TriangleAlert, CircleCheck, Wind, CloudSnow, Snowflake, Route } from 'lucide-react';
 import { useApp, toast } from '../store/app';
 import { useModel, useIsMobile } from '../hooks';
 import { analyze } from '../lib/analysis';
@@ -47,7 +47,7 @@ function MyPlans() {
   if (!user || n === 0) return null;
   return (
     <div className="my-plans">
-      <div className="label" style={{ margin: '6px 0 2px' }}>Meine Pläne <span className="muted">({n})</span></div>
+      <div className="sec-title" style={{ margin: '10px 0 8px' }}>Meine Pläne <span className="muted" style={{ fontWeight: 500 }}>({n})</span></div>
       <TourList kind="plan" />
     </div>
   );
@@ -303,6 +303,8 @@ function PlanEditor() {
   };
 
   const hasRoute = pts.length > 1;
+  // Nothing started yet: only "new route" actions and the saved plans
+  const idle = !hasRoute && !p.drawing && !p.imported && p.waypoints.length === 0;
   const isSaved = !!p.savedId && !savedGone;
 
   return (
@@ -328,12 +330,13 @@ function PlanEditor() {
       )}
 
       <ActionBar label="Route erstellen" items={[
-        { icon: p.busy ? <Spinner size={20} label="Route wird berechnet" /> : <PenLine />, label: p.drawing ? 'Zeichnen aktiv' : 'Zeichnen', tone: 'plan', pressed: p.drawing, onClick: () => { if (p.imported) confirmReplacePlan(() => { clearPlan(); s.setPlan({ drawing: true }); }); else s.setPlan({ drawing: !p.drawing }); } },
+        { icon: p.busy ? <Spinner size={20} label="Route wird berechnet" /> : <PenLine />, label: p.drawing ? 'Zeichnen aktiv' : idle ? 'Route zeichnen' : 'Zeichnen', tone: 'plan', pressed: p.drawing, onClick: () => { if (p.imported) confirmReplacePlan(() => { clearPlan(); s.setPlan({ drawing: true }); }); else s.setPlan({ drawing: !p.drawing }); } },
         { icon: <Upload />, label: 'GPX laden', onClick: () => fileRef.current?.click() },
       ]} />
       <input ref={fileRef} type="file" accept=".gpx,application/gpx+xml" hidden onChange={(e) => { void loadGpx(e.target.files?.[0]); e.target.value = ''; }} />
+      {idle && <p className="small muted" style={{ margin: '-4px 0 0' }}>Punkte auf die Karte tippen oder eine GPX-Datei laden – firno schätzt Gehzeit und Ankunft und prüft Lawinenlage, steile Hänge und Wetter.</p>}
 
-      {!p.imported && (
+      {!p.imported && !idle && (
         <div>
           <div className="label" style={{ marginBottom: 6 }}>Wegführung <InfoTip><p><b>Wanderwege</b> nutzt Wanderwege und Bergpfade (BRouter, OpenStreetMap). <b>Winter</b> bevorzugt Skitouren- und Winterwanderwege, Forststraßen und geräumte Wege, meidet Pisten, Loipen und schwierige Sommersteige. <b>Kürzester</b> erlaubt alle Wege. <b>Gerade</b> Linie für weglose Skitouren und Schneeschuhrouten.</p><p>Zeigt der Lawinen-Check kritische Stellen, kann firno eine Umgehung suchen – auf Wegen ist das nicht immer möglich.</p></InfoTip></div>
           <Seg label="Wegführung" value={p.routing} onChange={setRouting} options={[{ id: 'hiking-mountain', label: 'Wanderwege' }, { id: 'winter', label: 'Winter' }, { id: 'shortest', label: 'Kürzester' }, { id: 'straight', label: 'Gerade' }]} />
@@ -365,14 +368,7 @@ function PlanEditor() {
         ]} />
       )}
 
-      {!hasRoute && !p.drawing && (
-        <div className="empty" style={{ padding: '12px 8px' }}>
-          <Clock size={32} />
-          <h3>Wie lange brauche ich?</h3>
-          <p style={{ margin: 0 }}>Zeichne eine Route oder lade eine GPX-Datei. firno schätzt deine Gehzeit, zeigt Ankunft, Sonnenuntergang, Lawinenlage und steile Hänge.</p>
-        </div>
-      )}
-      {!hasRoute && !p.drawing && <MyPlans />}
+      {idle && <MyPlans />}
 
       {hasRoute && a && pred && (
         <>

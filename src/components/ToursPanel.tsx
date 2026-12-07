@@ -1,3 +1,4 @@
+import { localDateString } from '../lib/sun';
 import { useMemo, useRef, useState } from 'react';
 import { Upload, Search, Footprints, LogIn, ChevronDown, ArrowDownUp, FolderOpen, Map as MapIcon, Trash2, LogOut, PenLine } from 'lucide-react';
 import { useApp, toast } from '../store/app';
@@ -119,10 +120,20 @@ export function TourList({ kind }: { kind: 'track' | 'plan' }) {
   }, [all, q, sort]);
   const groups = useMemo(() => {
     if (sort !== 'neu' && sort !== 'alt') return [{ key: '', items: list }];
+    if (kind === 'plan' && sort === 'neu') {
+      // Plans: upcoming first (next date on top), then past ones – headings only if both exist
+      const today = localDateString();
+      const up = list.filter((t) => t.date >= today).sort((a, b) => a.date.localeCompare(b.date));
+      const past = list.filter((t) => t.date < today).sort((a, b) => b.date.localeCompare(a.date));
+      if (!up.length || !past.length) return [{ key: '', items: up.length ? up : past }];
+      return [{ key: 'Anstehend', items: up }, { key: 'Vergangen', items: past }];
+    }
+    // Tours: month headings only for longer lists
+    if (all.length <= 4) return [{ key: '', items: list }];
     const g: { key: string; items: typeof list }[] = [];
     for (const t of list) { const k = monthKey(t.date); if (g.at(-1)?.key !== k) g.push({ key: k, items: [] }); g.at(-1)!.items.push(t); }
     return g;
-  }, [list, sort]);
+  }, [list, sort, kind, all.length]);
   const previews = useMemo(() => new Map(list.map((t) => { try { return [t.id, decodeTrack(t.preview).map((p) => [p.lon, p.lat] as [number, number])]; } catch { return [t.id, []]; } })), [list]);
   if (!user) return null;
 

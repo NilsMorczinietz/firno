@@ -61,9 +61,9 @@ test.describe('desktop only', () => {
     const errors = trackErrors(page);
     await openApp(page);
     await page.getByRole('tablist', { name: 'Bereiche' }).getByRole('tab', { name: /Planen/ }).click();
-    // Straight lines: no dependency on the external router
+    await page.getByRole('button', { name: 'Route zeichnen' }).click();
+    // Straight lines: no dependency on the external router (the routing choice appears once drawing starts)
     await page.getByRole('group', { name: 'Wegführung' }).getByRole('button', { name: 'Gerade' }).click();
-    await page.getByRole('button', { name: /^Zeichnen/ }).click();
     const map = page.locator('.maplibregl-canvas');
     const box = (await map.boundingBox())!;
     await map.click({ position: { x: box.width * 0.35, y: box.height * 0.6 } });
