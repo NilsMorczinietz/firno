@@ -7,7 +7,10 @@ import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyDOZYNAd239MZmVc-p1GtZg0WcYsN6zPLE',
-  authDomain: 'firno-de.firebaseapp.com',
+  // Sign-in helper pages (/__/auth/handler) on the app's own domain: Firebase Hosting serves them there, and browsers
+  // that partition third-party storage (Safari, Firefox, newer Chrome) only keep a redirect sign-in on the same site.
+  // Both domains are registered as OAuth redirect URIs; elsewhere (localhost, emulators) the default domain is used.
+  authDomain: ['firno.de', 'firno-de.web.app'].includes(location.hostname) ? location.hostname : 'firno-de.firebaseapp.com',
   projectId: 'firno-de',
   storageBucket: 'firno-de.firebasestorage.app',
   messagingSenderId: '219231123625',
