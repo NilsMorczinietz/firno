@@ -248,17 +248,25 @@ export const useApp = create<AppState>((set, get) => ({
   setOnline: (online) => set({ online }),
 }));
 
-// Remember UI settings in the browser
+// Remember UI settings in the browser. Only changes to these fields restart the debounce – otherwise frequent
+// store updates (hover, loading states) could postpone saving indefinitely. Flushed when the page is hidden/closed.
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
-useApp.subscribe((s) => {
+function persistUi() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try {
-      const prev = loadPersisted();
-      localStorage.setItem(LS_KEY, JSON.stringify({ ...prev, defaultsV: 3, layers: s.layers, basemap: s.basemap, theme: s.theme, exaggeration: s.exaggeration, profileOpen: s.profileOpen } satisfies Partial<Persisted>));
-    } catch { /* private mode */ }
-  }, 300);
+  const s = useApp.getState();
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify({ ...loadPersisted(), defaultsV: 3, layers: s.layers, basemap: s.basemap, theme: s.theme, exaggeration: s.exaggeration, profileOpen: s.profileOpen } satisfies Partial<Persisted>));
+  } catch { /* private mode */ }
+}
+useApp.subscribe((s, prev) => {
+  if (s.layers === prev.layers && s.basemap === prev.basemap && s.theme === prev.theme && s.exaggeration === prev.exaggeration && s.profileOpen === prev.profileOpen) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(persistUi, 300);
 });
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', persistUi);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persistUi(); });
+}
 
 export function saveView(view: Persisted['view']) {
   try { localStorage.setItem(LS_KEY, JSON.stringify({ ...loadPersisted(), view })); } catch { /* ignore */ }
