@@ -230,8 +230,8 @@ export function ToursPanel() {
           <div className="empty"><h3>Noch keine Touren</h3><p style={{ margin: 0 }}>Hier landen deine gemachten Touren. Exportiere sie als GPX (z. B. in komoot: Tour öffnen → „…“ → „GPX herunterladen“) und importiere sie unten – oder zieh die Dateien einfach auf die Karte. Geplante Touren findest du unter „Planen“.</p></div>
         )}
         <TourList kind="track" />
+        <div className="side-cta side-end"><GpxButton kind="track" label="GPX importieren" /></div>
       </div>
-      <div className="side-cta"><GpxButton kind="track" label="GPX importieren" /></div>
     </div>
   );
 }
