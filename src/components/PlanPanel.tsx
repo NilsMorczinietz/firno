@@ -6,8 +6,8 @@ import { analyze } from '../lib/analysis';
 import { predict, timeAtDistance, CONDITIONS, ACTIVITIES, type Condition, type Activity } from '../lib/model';
 import { pointAtDistance } from '../lib/geo';
 import { sunTimes } from '../lib/sun';
-import { covers, hourIndex, driftBefore, snowBefore, nightBefore, meltFreeze, softAlong, firnWindows, tempAt, type FirnWindow } from '../lib/snow';
-import { slopeAlong, type SlopeStats } from '../lib/dem';
+import { covers, hourIndex, driftBefore, snowBefore, nightBefore, meltFreeze, softAlong, firnWindows, tempAt, nearestHorizon, type FirnWindow } from '../lib/snow';
+import { slopeAlong, horizonsAlong, type SlopeStats, type Horizon } from '../lib/dem';
 import { dur, clock, km, meters, temp, num, dateLong, weekday } from '../lib/format';
 import { planPoints, undo, canUndo, reverseRoute, closeLoop, setRouting, importRoute, clearPlan, confirmReplacePlan, rerouteAvoiding, clearAvoid } from '../services/planner';
 import type { AvoidSpot } from '../services/places';
@@ -180,6 +180,16 @@ function PlanEditor() {
   }, [params, slopes, runHits]);
   useEffect(() => { setRouteRisk(spans, runSpans); return () => setRouteRisk([], []); }, [spans, runSpans]);
 
+  // Terrain horizon along the route (ridges shading the slopes) – for sun and firn timing
+  const [horizons, setHorizons] = useState<Horizon[]>([]);
+  useEffect(() => {
+    setHorizons([]);
+    if (!slopes || p.condition === 'schneefrei') return;
+    let alive = true;
+    const t = setTimeout(() => horizonsAlong(slopes.samples).then((h) => alive && setHorizons(h)).catch(() => {}), 300);
+    return () => { alive = false; clearTimeout(t); };
+  }, [slopes, p.condition]);
+
   // Weather and snow for the planned start (not "now"): the 72 h before the start, the night before and the tour hours
   const wx = useMemo(() => {
     if (!fc || !pred || !a || a.stats.maxEle == null) return null;
@@ -200,15 +210,16 @@ function PlanEditor() {
     const night = nightBefore(series, zf, hi, start), nightLow = nightBefore(series, zf, lo, start);
     const mf = meltFreeze(series, zf, hi, start);
     const tAt = (d: number) => start + timeAtDistance(pred, d) * 1000;
-    const soft = snowy && slopes ? softAlong(series, zf, p.date, slopes.samples, tAt) : [];
+    const soft = snowy && slopes ? softAlong(series, zf, p.date, slopes.samples, tAt, 30, horizons) : [];
     // Firn: aspects of the route's slopes ≥ 20°, at their mean elevation
     let firn: FirnWindow[] = [], firnEle = hi;
     if (snowy && mf && night && night.refreeze !== 'none' && slopes) {
       const steep = slopes.samples.filter((q) => q.slope >= 20 && q.ele != null);
       const secs = [...new Set(steep.map((q) => aspectIndex(q.aspect)))].sort((x, y) => ((x + 7) % 8) - ((y + 7) % 8));
       firnEle = steep.length ? Math.round(steep.reduce((m, q) => m + q.ele!, 0) / steep.length / 100) * 100 : hi;
-      const p0 = a.points[0];
-      firn = firnWindows(series, zf, p.date, (secs.length ? secs : [2, 4, 6]).slice(0, 5).map((k) => k * 45), firnEle, p0.lat, p0.lon);
+      // location: the steep part closest to the mean elevation (its horizon decides when the sun arrives)
+      const c = steep.length ? steep.reduce((m, q) => (Math.abs(q.ele! - firnEle) < Math.abs(m.ele! - firnEle) ? q : m)) : a.points[0];
+      firn = firnWindows(series, zf, p.date, (secs.length ? secs : [2, 4, 6]).slice(0, 5).map((k) => k * 45), firnEle, c.lat, c.lon, nearestHorizon(horizons, c.lat, c.lon));
     }
     // Weather during the tour at the highest point
     let gust = 0, precip = 0, snowT = 0, chill = Infinity, chillT = 0;
@@ -220,7 +231,7 @@ function PlanEditor() {
       if (wc < chill) { chill = wc; chillT = tt; }
     }
     return { drift, newSnow, snowTemp, snowy, night, nightLow, mf, soft, firn, firnEle, gust, precip, snowT, chill, chillT, snowDepth };
-  }, [fc, pred, a, start, slopes, p.date, p.condition]);
+  }, [fc, pred, a, start, slopes, p.date, p.condition, horizons]);
 
   const checks: Check[] = [];
   // „Umgehen“ only for drawn routes with a router (not for GPX import or straight line)

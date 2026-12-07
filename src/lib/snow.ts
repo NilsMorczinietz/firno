@@ -12,9 +12,11 @@
 // melts (334 kJ per mm water equivalent). Albedo of melt–freeze snow ≈ 0.7:
 //   melt < 0.5 mm → still frozen (hard, icy), 0.5–5 mm → firn (the top centimetres soften), > 5 mm → soft/wet.
 // The thresholds are calibrated to the usual field rules (spring, ~2000 m: E slopes from ~9, S ~10–12,
-// W afternoons). This is a guide for timing, not a measurement – terrain shading is not included.
+// W afternoons). Behind the terrain horizon (ridges, from the elevation model) only diffuse light counts.
+// This is a guide for timing, not a measurement – forest shading is not included.
 
 import type { SeriesHour } from '../services/weather';
+import type { Horizon } from './dem';
 import { driftReview, type DriftReview, type PastHour } from './drift';
 import { sunPosition } from './sun';
 
@@ -46,11 +48,26 @@ export function incidence(altDeg: number, azDeg: number, slopeDeg: number, aspec
   return Math.cos(b) * Math.sin(a) + Math.sin(b) * Math.cos(a) * Math.cos((azDeg - aspectDeg) * RAD);
 }
 
-/** Shortwave irradiance on a slope (W/m²) for one model hour – sun position at the middle of the hour. */
-export function slopeIrradiance(h: SeriesHour, lat: number, lon: number, slopeDeg: number, aspectDeg: number): number {
-  const sp = sunPosition(lat, lon, new Date(h.t - 1800_000));
-  const c = incidence(sp.altitude, sp.azimuth, slopeDeg, aspectDeg);
-  return h.dni * Math.max(0, c) + h.dhi * (1 + Math.cos(slopeDeg * RAD)) / 2;
+/** Elevation angle of the terrain horizon towards an azimuth (0 = open horizon or unknown). */
+export function horizonAngle(hz: Horizon | null | undefined, az: number): number {
+  if (!hz) return 0;
+  const x = (az - hz.az0) / hz.step;
+  if (x < 0 || x > hz.h.length - 1) return 0;
+  const i = Math.floor(x), f = x - i;
+  return hz.h[i] * (1 - f) + (hz.h[Math.min(i + 1, hz.h.length - 1)] ?? 0) * f;
+}
+
+/** Does the slope get direct sun at time t (sun above the terrain horizon and facing the slope)? Returns cos θ or 0. */
+export function directSun(t: number, lat: number, lon: number, slopeDeg: number, aspectDeg: number, hz?: Horizon | null): number {
+  const sp = sunPosition(lat, lon, new Date(t));
+  if (sp.altitude <= horizonAngle(hz, sp.azimuth)) return 0;
+  return Math.max(0, incidence(sp.altitude, sp.azimuth, slopeDeg, aspectDeg));
+}
+
+/** Shortwave irradiance on a slope (W/m²) for one model hour – sun position at the middle of the hour.
+ *  Behind the terrain horizon only the diffuse part reaches the slope. */
+export function slopeIrradiance(h: SeriesHour, lat: number, lon: number, slopeDeg: number, aspectDeg: number, hz?: Horizon | null): number {
+  return h.dni * directSun(h.t - 1800_000, lat, lon, slopeDeg, aspectDeg, hz) + h.dhi * (1 + Math.cos(slopeDeg * RAD)) / 2;
 }
 
 export type Refreeze = 'good' | 'weak' | 'none';
@@ -95,7 +112,7 @@ export interface SurfaceDay {
 }
 
 /** Course of the surface on one slope over a day: from 4:00 (local) until 20:00. */
-export function surfaceDay(series: SeriesHour[], zf: number, slope: { slope: number; aspect: number; ele: number; lat: number; lon: number }, day: string, albedo = 0.7): SurfaceDay | null {
+export function surfaceDay(series: SeriesHour[], zf: number, slope: { slope: number; aspect: number; ele: number; lat: number; lon: number }, day: string, albedo = 0.7, hz?: Horizon | null): SurfaceDay | null {
   const [y, m, d] = day.split('-').map(Number);
   const t0 = new Date(y, m - 1, d, 4).getTime(), t1 = new Date(y, m - 1, d, 20).getTime();
   const night = nightBefore(series, zf, slope.ele, new Date(y, m - 1, d, 7).getTime());
@@ -107,10 +124,13 @@ export function surfaceDay(series: SeriesHour[], zf: number, slope: { slope: num
   let e = 0, firnFrom: number | null = unfrozen ? t0 : null, softFrom: number | null = unfrozen ? t0 : null, sunFrom: number | null = null;
   for (const h of series) {
     if (h.t <= t0 || h.t > t1) continue;
-    const g = slopeIrradiance(h, slope.lat, slope.lon, slope.slope, slope.aspect);
+    const g = slopeIrradiance(h, slope.lat, slope.lon, slope.slope, slope.aspect, hz);
     if (sunFrom == null && h.dni > 50) {
-      const sp = sunPosition(slope.lat, slope.lon, new Date(h.t - 1800_000));
-      if (incidence(sp.altitude, sp.azimuth, slope.slope, slope.aspect) > 0.05) sunFrom = h.t - 3600_000;
+      // first direct sun to the quarter hour within this model hour
+      for (let q = 3; q >= 0 && sunFrom == null; q--) {
+        const tq = h.t - q * 900_000;
+        if (directSun(tq, slope.lat, slope.lon, slope.slope, slope.aspect, hz) > 0.05) sunFrom = tq - 900_000;
+      }
     }
     const lw = -75 * (1 - 0.8 * (h.cloud / 100));
     const q = (1 - albedo) * g + lw + 10 * tempAt(h, zf, slope.ele);
@@ -159,15 +179,16 @@ export interface SteepPass { d: number; t: number; slope: number; aspect: number
 
 /** Steep route samples (≥ minSlope) that are already soft/wet when the route passes them (`timeAt(d)` = epoch ms).
  *  Slopes are grouped by aspect sector, 5° and 100 m so that the surface model runs only a few times. */
-export function softAlong(series: SeriesHour[], zf: number, day: string, samples: { d: number; slope: number; aspect: number; ele: number | null; lat: number; lon: number }[], timeAt: (d: number) => number, minSlope = 30): SteepPass[] {
+export function softAlong(series: SeriesHour[], zf: number, day: string, samples: { d: number; slope: number; aspect: number; ele: number | null; lat: number; lon: number }[], timeAt: (d: number) => number, minSlope = 30, horizons: Horizon[] = []): SteepPass[] {
   const cache = new Map<string, SurfaceDay | null>();
   const out: SteepPass[] = [];
   for (const s of samples) {
     if (s.slope < minSlope || s.ele == null) continue;
     const sec = Math.round((((s.aspect % 360) + 360) % 360) / 45) % 8, sb = Math.floor(s.slope / 5) * 5 + 2.5, eb = Math.round(s.ele / 100) * 100;
-    const key = `${sec}|${sb}|${eb}`;
+    const hz = nearestHorizon(horizons, s.lat, s.lon);
+    const key = `${sec}|${sb}|${eb}|${hz ? horizons.indexOf(hz) : -1}`;
     let sd = cache.get(key);
-    if (sd === undefined) { sd = surfaceDay(series, zf, { slope: sb, aspect: sec * 45, ele: eb, lat: s.lat, lon: s.lon }, day); cache.set(key, sd); }
+    if (sd === undefined) { sd = surfaceDay(series, zf, { slope: sb, aspect: sec * 45, ele: eb, lat: s.lat, lon: s.lon }, day, 0.7, hz); cache.set(key, sd); }
     if (!sd || sd.softFrom == null) continue;
     const t = timeAt(s.d);
     if (t >= sd.softFrom) out.push({ d: s.d, t, slope: s.slope, aspect: s.aspect, ele: s.ele, softFrom: sd.softFrom, unfrozen: sd.unfrozen });
@@ -177,10 +198,18 @@ export function softAlong(series: SeriesHour[], zf: number, day: string, samples
 
 export interface FirnWindow { aspect: number; from: number | null; to: number | null; sunFrom: number | null }
 
-/** Firn window per aspect sector (degrees) for 30° slopes at elevation `ele`. */
-export function firnWindows(series: SeriesHour[], zf: number, day: string, aspects: number[], ele: number, lat: number, lon: number): FirnWindow[] {
+/** Nearest horizon profile (within ~1 km) to a point. */
+export function nearestHorizon(list: Horizon[], lat: number, lon: number): Horizon | null {
+  let best: Horizon | null = null, bd = Infinity;
+  const k = Math.cos((lat * Math.PI) / 180);
+  for (const h of list) { const d = (h.lat - lat) ** 2 + ((h.lon - lon) * k) ** 2; if (d < bd) { bd = d; best = h; } }
+  return bd < (1000 / 111_320) ** 2 ? best : null;
+}
+
+/** Firn window per aspect sector (degrees) for 30° slopes at elevation `ele` (horizon of the nearest route point). */
+export function firnWindows(series: SeriesHour[], zf: number, day: string, aspects: number[], ele: number, lat: number, lon: number, hz?: Horizon | null): FirnWindow[] {
   return aspects.map((aspect) => {
-    const sd = surfaceDay(series, zf, { slope: 30, aspect, ele, lat, lon }, day);
+    const sd = surfaceDay(series, zf, { slope: 30, aspect, ele, lat, lon }, day, 0.7, hz);
     return { aspect, from: sd?.firnFrom ?? null, to: sd?.softFrom ?? null, sunFrom: sd?.sunFrom ?? null };
   });
 }

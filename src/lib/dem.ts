@@ -128,3 +128,39 @@ export async function slopeAlong(points: (LatLon & { ele?: number | null })[], c
 export function aspectName(deg: number): string {
   return ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8];
 }
+
+/** Terrain horizon around a point: elevation angle (degrees) of the surrounding terrain per azimuth – where the
+ *  sun is lower than this, the point lies in the shadow of a ridge. Azimuths 45°–315° (everything the sun can
+ *  reach in the Alps), distances 30 m – ~10 km on a logarithmic scale; near terrain from z12 (~13 m),
+ *  far terrain from z10 (~50 m), earth curvature and refraction included. */
+export interface Horizon { lat: number; lon: number; az0: number; step: number; h: Float32Array }
+const R_EFF = 6_371_000 / 0.87; // effective earth radius with standard refraction
+
+export async function horizonAt(lat: number, lon: number, ele0: number, az0 = 45, az1 = 315, step = 10): Promise<Horizon> {
+  const n = Math.round((az1 - az0) / step) + 1;
+  const h = new Float32Array(n);
+  const kLat = 111_320, kLon = 111_320 * Math.cos((lat * Math.PI) / 180);
+  const dists: number[] = [];
+  for (let d = 30; d <= 10_000; d *= 1.14) dists.push(d);
+  await Promise.all(Array.from({ length: n }, async (_, i) => {
+    const az = ((az0 + i * step) * Math.PI) / 180;
+    const sa = Math.sin(az), ca = Math.cos(az);
+    const e = await Promise.all(dists.map((d) => elevationAt(lat + (ca * d) / kLat, lon + (sa * d) / kLon, d < 1500 ? 12 : 10)));
+    let best = 0;
+    e.forEach((z, k) => {
+      if (z == null) return;
+      const d = dists[k];
+      const ang = (Math.atan2(z - (ele0 + 2) - (d * d) / (2 * R_EFF), d) * 180) / Math.PI;
+      if (ang > best) best = ang;
+    });
+    h[i] = best;
+  }));
+  return { lat, lon, az0, step, h };
+}
+
+/** Horizons for points along a route, about every `spacing` metres (for the snow model). */
+export async function horizonsAlong(samples: { d: number; lat: number; lon: number; ele: number | null }[], spacing = 500): Promise<Horizon[]> {
+  const pick: typeof samples = [];
+  for (const s of samples) if (s.ele != null && (!pick.length || s.d - pick[pick.length - 1].d >= spacing)) pick.push(s);
+  return Promise.all(pick.map((s) => horizonAt(s.lat, s.lon, s.ele!)));
+}

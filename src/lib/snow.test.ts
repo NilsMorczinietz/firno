@@ -86,3 +86,21 @@ describe('snow surface over the day', () => {
     expect(hourIndex(snowy, new Date(2027, 2, 1).getTime())).toBe(-1);
   });
 });
+
+describe('terrain horizon', async () => {
+  const { horizonAngle, directSun } = await import('./snow');
+  // a ridge 25° high from south-east to south-southwest (azimuth 105–195°), open elsewhere
+  const hz = { lat: LAT, lon: LON, az0: 45, step: 30, h: Float32Array.from([0, 0, 25, 25, 25, 25, 0, 0, 0, 0]) };
+  it('interpolates between azimuths and is open outside the profile', () => {
+    expect(horizonAngle(hz, 135)).toBe(25);
+    expect(horizonAngle(hz, 90)).toBeCloseTo(12.5, 5);
+    expect(horizonAngle(hz, 20)).toBe(0);
+    expect(horizonAngle(null, 180)).toBe(0);
+  });
+  it('blocks the low winter sun behind the ridge but not the open sky', () => {
+    const noon = new Date(2026, 11, 21, 12, 15).getTime(); // sun ~19° high in the south
+    expect(directSun(noon, LAT, LON, 0, 0)).toBeGreaterThan(0);
+    expect(directSun(noon, LAT, LON, 0, 0, hz)).toBe(0);
+    expect(directSun(new Date(2026, 5, 21, 13, 15).getTime(), LAT, LON, 0, 0, hz)).toBeGreaterThan(0.9); // summer sun ~66° at solar noon (CEST)
+  });
+});
