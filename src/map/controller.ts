@@ -17,7 +17,7 @@ import { incidentPopup, profilePopup, webcamPopup } from './popups';
 import { emergencyData, EMERGENCY_KINDS, type EmergencyKind } from '../services/places';
 import { snowStations } from '../services/weather';
 import { MARKER_TYPES } from '../services/db';
-import { planPoints, addWaypoint, moveWaypoint, removeWaypoint } from '../services/planner';
+import { planPoints, addWaypoint, moveWaypoint, removeWaypoint, setLegFree } from '../services/planner';
 import { friendlyError, getJSON } from '../lib/net';
 import { slopeStops, slopeColor } from '../lib/slope';
 import { toast } from '../store/app';
@@ -524,7 +524,7 @@ function syncPlan() {
   const p = s.plan;
   const feats: GeoJSON.Feature[] = [];
   if (p.imported) feats.push(line(p.imported));
-  else p.legs.forEach((leg, i) => { if (leg.length > 1) feats.push(line(leg, { straight: p.routing === 'straight', i })); });
+  else p.legs.forEach((leg, i) => { if (leg.length > 1) feats.push(line(leg, { straight: p.routing === 'straight' || !!p.free[i], i })); });
   setData('plan', { type: 'FeatureCollection', features: feats });
   syncWaypoints();
   syncEndpoints();
@@ -657,7 +657,7 @@ function syncInspect() {
 }
 
 // ---------- Interaction ----------
-const INTERACTIVE = ['emergency', 'aed', 'mytracks-hit', 'stations', 'obs-incidents', 'obs-profiles', 'webcams', 'sel-markers', 'via-ferrata-hit'];
+const INTERACTIVE = ['emergency', 'aed', 'mytracks-hit', 'stations', 'obs-incidents', 'obs-profiles', 'webcams', 'sel-markers', 'via-ferrata-hit', 'plan-hit'];
 
 function el(tag: string, cls?: string, text?: string) {
   const e = document.createElement(tag);
@@ -671,10 +671,30 @@ function showPopup(lngLat: [number, number], content: HTMLElement, maxWidth = '2
   popup = new maplibregl.Popup({ closeButton: true, maxWidth, className: 'fpop', offset: 14 }).setLngLat(lngLat).setDOMContent(content).addTo(map!);
 }
 
+/** Popup for one leg of the planned route: follow paths or draw it as a straight line. */
+function legPopup(i: number): HTMLElement {
+  const p = useApp.getState().plan;
+  const free = !!p.free[i] || p.routing === 'straight';
+  const box = el('div', 'pop');
+  box.append(el('div', 'pop-kicker', `Abschnitt ${i + 1} von ${p.legs.length}`), el('div', 'pop-title', free ? 'Gerade Linie (freihand)' : 'Folgt Wegen'));
+  if (p.routing === 'straight') { box.append(el('div', 'pop-text', 'Wegführung „Gerade“ ist für die ganze Route gewählt.')); return box; }
+  const seg = el('div', 'pop-seg');
+  const opt = (label: string, val: boolean) => {
+    const b = el('button', `btn sm${val === free ? ' on' : ''}`, label) as HTMLButtonElement;
+    b.type = 'button'; b.setAttribute('aria-pressed', String(val === free));
+    b.addEventListener('click', () => { popup?.remove(); setLegFree(i, val); });
+    return b;
+  };
+  seg.append(opt('Am Weg', false), opt('Gerade', true));
+  box.append(seg, el('div', 'pop-note', 'Gerade für Abschnitte ohne Weg, z. B. über freie Hänge. Beim Zeichnen: Umschalt-Klick.'));
+  return box;
+}
+
 function onClick(e: MapMouseEvent) {
   const s = useApp.getState();
   const ll = { lat: e.lngLat.lat, lon: e.lngLat.lng };
-  if (s.tab === 'plan' && s.plan.drawing && !s.plan.imported) { addWaypoint(ll); return; }
+  // Shift-click: draw this leg freehand (straight), regardless of the snap setting
+  if (s.tab === 'plan' && s.plan.drawing && !s.plan.imported) { addWaypoint(ll, e.originalEvent.shiftKey ? true : undefined); return; }
   if (s.markMode) {
     const pts = selectedLine();
     if (pts) {
@@ -692,6 +712,7 @@ function onClick(e: MapMouseEvent) {
     const lp = f.layer.id;
     const pr = f.properties as Record<string, string | number>;
     if (lp === 'mytracks-hit') { s.select(String(pr.id)); return; }
+    if (lp === 'plan-hit') { if (s.tab === 'plan' && !s.plan.imported && pr.i != null) showPopup([e.lngLat.lng, e.lngLat.lat], legPopup(Number(pr.i))); return; }
     if (lp === 'via-ferrata-hit') { showPopup([e.lngLat.lng, e.lngLat.lat], viaFerrataPopup(pr)); return; }
     const c = (f.geometry as GeoJSON.Point).coordinates as [number, number];
     if (lp === 'emergency' || lp === 'aed') {
@@ -929,6 +950,8 @@ export function initMap(container: HTMLElement): MLMap {
     if (st.markMode !== prev.markMode || st.plan.drawing !== prev.plan.drawing || st.tab !== prev.tab) {
       map.getCanvas().style.cursor = st.markMode || (st.tab === 'plan' && st.plan.drawing) ? 'crosshair' : '';
       map.getContainer().classList.toggle('drawing', st.markMode || (st.tab === 'plan' && st.plan.drawing));
+      // Shift-click draws a freehand leg – MapLibre's box zoom (Shift+drag) would swallow that click
+      if (st.tab === 'plan' && st.plan.drawing) map.boxZoom.disable(); else map.boxZoom.enable();
     }
   });
   void ensureLayerData();

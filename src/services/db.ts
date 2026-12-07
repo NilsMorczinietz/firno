@@ -27,7 +27,7 @@ export interface DayConditions {
   updatedAt?: number;
 }
 
-export interface PlanInfo { startTime: string; buffer: number; predicted: { total: number; low: number; high: number; moving: number } | null; profile?: string; waypoints?: { lat: number; lon: number }[]; /** avoided spots (winter routing) */ avoid?: { lat: number; lon: number; r: number }[] }
+export interface PlanInfo { startTime: string; buffer: number; predicted: { total: number; low: number; high: number; moving: number } | null; profile?: string; waypoints?: { lat: number; lon: number }[]; /** avoided spots (winter routing) */ avoid?: { lat: number; lon: number; r: number }[]; /** per leg: drawn freehand */ free?: boolean[] }
 
 export interface TrackDoc {
   id: string;

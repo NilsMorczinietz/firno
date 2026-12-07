@@ -43,6 +43,10 @@ export interface PlanState {
   name: string;
   waypoints: { lat: number; lon: number }[];
   legs: TrackPoint[][]; // leg i connects waypoint i and i+1
+  /** Per leg: drawn freehand as a straight line instead of following paths */
+  free: boolean[];
+  /** While drawing: new legs follow paths (true) or are drawn freehand (false) */
+  snap: boolean;
   routing: RoutingMode;
   /** Spots the router should avoid („Kritische Stellen umgehen“) */
   avoid: AvoidSpot[];
@@ -100,7 +104,7 @@ export function defaultBasemap(theme?: Theme): Basemap {
 }
 
 function emptyPlan(): PlanState {
-  return { name: 'Neue Tour', waypoints: [], legs: [], routing: 'hiking-mountain', avoid: [], imported: null, date: localDateString(), startTime: '08:30', condition: 'winterweg', activity: 'wandern', buffer: 1, drawing: false, busy: false, error: null, savedId: null, savedOwner: null, dirty: false };
+  return { name: 'Neue Tour', waypoints: [], legs: [], free: [], snap: true, routing: 'hiking-mountain', avoid: [], imported: null, date: localDateString(), startTime: '08:30', condition: 'winterweg', activity: 'wandern', buffer: 1, drawing: false, busy: false, error: null, savedId: null, savedOwner: null, dirty: false };
 }
 
 interface AppState {

@@ -326,7 +326,9 @@ tr:last-child td { border-bottom: 0; }
 .coord-box { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 15px; background: var(--bg-2); border-radius: var(--radius); padding: 10px 12px; display: grid; gap: 4px; overflow-wrap: anywhere; }
 
 /* Avalanches */
-.aspect-rose { width: 92px; height: 92px; flex: none; }
+.aspect-rose { flex: none; }
+.drift-note { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); background: var(--bg-2); line-height: 1.45; }
+.drift-note.warn { border-color: var(--warn); background: var(--warn-soft); }
 .problem { display: flex; gap: 12px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); }
 .problem h4 { margin: 0 0 2px; font-size: 14.5px; }
 .problem p { margin: 0; font-size: 13px; color: var(--ink-2); }
@@ -907,6 +909,8 @@ html, body { scrollbar-gutter: auto; }
 
 /* Observations: avalanche incidents & snow profiles */
 .pop-text { line-height: 1.4; }
+.pop-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+.pop-seg .btn.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .pop-more { border: 0; background: none; padding: 0; color: var(--brand); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
 .pop-flag { font-size: 12.5px; padding: 6px 8px; background: var(--bg-2); border-left: 3px solid var(--ink-3); line-height: 1.35; }
 .pop-flag.crit { background: var(--warn-soft); border-left-color: #e8590c; }

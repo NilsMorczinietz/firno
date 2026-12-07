@@ -169,7 +169,7 @@ export async function renderPrint(o: PrintOptions, onStatus: (s: string) => void
         await ready;
       } catch { /* continue without pistes */ }
     }
-    const hide = new Set(['mytracks', 'mytracks-hit', 'hover', 'inspect', 'stations', 'aed', 'plan-case', 'plan-line', 'routerisk']);
+    const hide = new Set(['mytracks', 'mytracks-hit', 'hover', 'inspect', 'stations', 'aed', 'plan-case', 'plan-line', 'plan-free', 'plan-hit', 'routerisk']);
     for (const l of map.getStyle().layers) {
       const md = (l as { metadata?: { g?: LayerId; b?: string } }).metadata;
       let on = !hide.has(l.id) && layerOn(md, state);

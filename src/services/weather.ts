@@ -1,6 +1,7 @@
 // Weather & snow: Open-Meteo (model), DWD warnings via Bright Sky, measuring stations (avalanche.report).
 
 import { getJSON } from '../lib/net';
+import { driftReview, type DriftReview, type PastHour } from '../lib/drift';
 
 const OM = 'https://api.open-meteo.com/v1/forecast';
 const TZ = 'Europe/Berlin';
@@ -18,6 +19,8 @@ export interface Forecast {
   lat: number; lon: number; elevation: number;
   now: WeatherNow; days: WeatherDay[]; hours: WeatherHour[];
   newSnow24: number; newSnow72: number;
+  /** Wind and new snow of the last 72 hours with a wind-drifted snow estimate */
+  past72: DriftReview;
   freezingNow: number | null;
 }
 
@@ -29,7 +32,7 @@ type OMResp = {
 };
 
 const CURRENT = 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,snow_depth,cloud_cover,relative_humidity_2m,is_day';
-const HOURLY = 'temperature_2m,precipitation,snowfall,freezing_level_height,wind_speed_10m,wind_gusts_10m,weather_code,cloud_cover';
+const HOURLY = 'temperature_2m,precipitation,snowfall,freezing_level_height,wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code,cloud_cover';
 const DAILY = 'weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,sunrise,sunset,sunshine_duration';
 
 function mapResp(r: OMResp): Forecast {
@@ -54,6 +57,10 @@ function mapResp(r: OMResp): Forecast {
       code: h.weather_code[i] ?? 0, cloud: h.cloud_cover[i] ?? 0,
     };
   });
+  const past: PastHour[] = [];
+  for (let i = Math.max(0, idx - 72); i < idx; i++) {
+    past.push({ snow: h.snowfall[i] ?? 0, wind: h.wind_speed_10m[i] ?? 0, gust: h.wind_gusts_10m[i] ?? 0, dir: h.wind_direction_10m?.[i] ?? null, temp: h.temperature_2m[i] ?? 0, precip: h.precipitation[i] ?? 0 });
+  }
   const d = r.daily;
   const todayStr = new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
   const days: WeatherDay[] = d.time.map((date, i) => ({
@@ -68,7 +75,7 @@ function mapResp(r: OMResp): Forecast {
       temp: c.temperature_2m, feels: c.apparent_temperature, code: c.weather_code, wind: c.wind_speed_10m, gust: c.wind_gusts_10m,
       windDir: c.wind_direction_10m, snowDepth: c.snow_depth ?? null, cloud: c.cloud_cover, humidity: c.relative_humidity_2m, isDay: c.is_day === 1,
     },
-    days, hours, newSnow24: sumSnow(24), newSnow72: sumSnow(72), freezingNow: h.freezing_level_height[idx] ?? null,
+    days, hours, newSnow24: sumSnow(24), newSnow72: sumSnow(72), past72: driftReview(past, c.snow_depth ?? null), freezingNow: h.freezing_level_height[idx] ?? null,
   };
 }
 

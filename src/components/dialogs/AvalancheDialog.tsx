@@ -1,30 +1,9 @@
 import { ExternalLink } from 'lucide-react';
-import { Modal, Alert, DangerBadge, InfoTip } from '../ui';
+import { Modal, Alert, DangerBadge, InfoTip, AspectRose } from '../ui';
 import { useApp } from '../../store/app';
+import { ASPECT_DE } from '../../lib/risk';
 import { DANGER, PROBLEMS, PROVIDERS, bulletinFor, elevationText, periodText } from '../../services/avalanche';
 import { dateLong, clock } from '../../lib/format';
-
-const ASPECTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-const ASPECT_DE: Record<string, string> = { N: 'N', NE: 'NO', E: 'O', SE: 'SO', S: 'S', SW: 'SW', W: 'W', NW: 'NW' };
-
-/** Aspect rose: affected slope aspects filled. */
-export function AspectRose({ aspects, size = 92 }: { aspects: string[]; size?: number }) {
-  const c = size / 2, r = c - 12;
-  const set = new Set(aspects.map((a) => a.toUpperCase()));
-  return (
-    <svg className="aspect-rose" width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Betroffene Hangrichtungen: ${aspects.map((a) => ASPECT_DE[a.toUpperCase()] ?? a).join(', ') || 'keine Angabe'}`}>
-      {ASPECTS.map((a, i) => {
-        const a0 = ((i * 45 - 22.5 - 90) * Math.PI) / 180, a1 = ((i * 45 + 22.5 - 90) * Math.PI) / 180;
-        const d = `M${c},${c} L${c + r * Math.cos(a0)},${c + r * Math.sin(a0)} A${r},${r} 0 0 1 ${c + r * Math.cos(a1)},${c + r * Math.sin(a1)} Z`;
-        return <path key={a} d={d} fill={set.has(a) ? 'var(--ink)' : 'var(--bg-2)'} stroke="var(--line-2, var(--line))" strokeWidth="1" />;
-      })}
-      {['N', 'O', 'S', 'W'].map((l, i) => {
-        const ang = ((i * 90 - 90) * Math.PI) / 180;
-        return <text key={l} x={c + (r + 7) * Math.cos(ang)} y={c + (r + 7) * Math.sin(ang) + 3.5} fontSize="10" textAnchor="middle" fill="var(--ink-3)" fontWeight="600">{l}</text>;
-      })}
-    </svg>
-  );
-}
 
 /** Splits English bulletin texts into paragraphs (HTML-free). */
 function Paras({ text, lang }: { text: string; lang: string }) {

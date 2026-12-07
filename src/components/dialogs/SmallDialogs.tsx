@@ -201,6 +201,7 @@ const KEYS: [string, string][] = [
   ['D', 'Dunkles / helles Design'],
   ['N', 'Notfall-Infos'],
   ['Strg + Z', 'Planung: letzten Punkt zurück'],
+  ['Umschalt + Klick', 'Planung: Abschnitt als gerade Linie zeichnen'],
   ['Esc', 'Dialog oder Auswahl schließen'],
   ['?', 'Diese Übersicht'],
 ];

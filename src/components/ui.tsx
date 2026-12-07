@@ -1,8 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { CircleHelp, X, EllipsisVertical, ChevronDown, Sun, Moon, CloudSun, Cloud, CloudFog, CloudDrizzle, CloudRain, CloudSnow, CloudLightning, TriangleAlert, Info, CircleCheck, LoaderCircle, CircleX } from 'lucide-react';
-import { weatherIcon } from '../services/weather';
+import { weatherIcon, windDirName } from '../services/weather';
+import type { DriftReview } from '../lib/drift';
+import { num } from '../lib/format';
 import { DANGER } from '../services/avalanche';
 import { WORDMARK } from '../lib/brand';
+import { ASPECTS, ASPECT_DE } from '../lib/risk';
 
 /** Size of the „firno“ wordmark (Gloock, as outline – no web font needed) for an x-height in px. */
 export function wordmarkSize(xHeight: number) {
@@ -222,5 +225,42 @@ export function Section({ title, children, defaultOpen = true, aside }: { title:
       </div>
       {open && <div className="sec-body">{children}</div>}
     </section>
+  );
+}
+
+/** Aspect rose: affected slope aspects filled. */
+export function AspectRose({ aspects, size = 92 }: { aspects: string[]; size?: number }) {
+  const c = size / 2, r = c - 12;
+  const set = new Set(aspects.map((a) => a.toUpperCase()));
+  return (
+    <svg className="aspect-rose" width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Betroffene Hangrichtungen: ${aspects.map((a) => ASPECT_DE[a.toUpperCase()] ?? a).join(', ') || 'keine Angabe'}`}>
+      {ASPECTS.map((a, i) => {
+        const a0 = ((i * 45 - 22.5 - 90) * Math.PI) / 180, a1 = ((i * 45 + 22.5 - 90) * Math.PI) / 180;
+        const d = `M${c},${c} L${c + r * Math.cos(a0)},${c + r * Math.sin(a0)} A${r},${r} 0 0 1 ${c + r * Math.cos(a1)},${c + r * Math.sin(a1)} Z`;
+        return <path key={a} d={d} fill={set.has(a) ? 'var(--ink)' : 'var(--bg-2)'} stroke="var(--line-2, var(--line))" strokeWidth="1" />;
+      })}
+      {['N', 'O', 'S', 'W'].map((l, i) => {
+        const ang = ((i * 90 - 90) * Math.PI) / 180;
+        return <text key={l} x={c + (r + 7) * Math.cos(ang)} y={c + (r + 7) * Math.sin(ang) + 3.5} fontSize="10" textAnchor="middle" fill="var(--ink-3)" fontWeight="600">{l}</text>;
+      })}
+    </svg>
+  );
+}
+
+/** Wind-drifted snow estimate of the last 72 hours with the lee aspects as a rose. */
+export function DriftNote({ r }: { r: DriftReview }) {
+  if (r.level === 0 || r.windFrom == null) return null;
+  const lee = r.lee.map((a) => ASPECT_DE[a] ?? a).join(', ');
+  const from = windDirName(r.windFrom);
+  return (
+    <div className={`drift-note${r.level === 2 ? ' warn' : ''}`}>
+      <AspectRose aspects={r.lee} size={58} />
+      <div className="small">
+        <b>Triebschnee {r.level === 2 ? 'wahrscheinlich' : 'möglich'}</b>{' '}
+        <InfoTip label="Wie wird Triebschnee abgeschätzt?"><p>Aus dem Wettermodell der letzten 72 Stunden: Neuschnee, Windstärke und Windrichtung. Ab etwa 25 km/h verfrachtet der Wind lockeren Schnee von der windzugewandten Seite in Leehänge, hinter Grate und in Rinnen und Mulden. Dort entstehen frische Triebschneepakete, die leicht auszulösen sind.</p><p>Die Rose zeigt die Hangrichtungen im Windschatten. Im Gelände drehen Grate und Täler den Wind – auf Wechten, Windgangeln und hohl klingende Schneeoberflächen achten. Den Lawinenbericht (Problem „Triebschnee“) immer vorrangig beachten.</p></InfoTip>
+        <br />
+        {r.snow >= 2 ? `${num(r.snow)} cm Neuschnee in 72 h, ` : 'Starker '}Wind bis {num(r.maxWind)} km/h aus {from}. Frische Ablagerungen vor allem in Hängen nach {lee}, hinter Graten, in Rinnen und Mulden.
+      </div>
+    </div>
   );
 }

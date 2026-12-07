@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Footprints, PenLine, Upload, Undo2, ArrowUpDown, Repeat, Trash2, Save, Download, X, Copy, Check as CheckIcon, FilePlus2, Sunrise, Sunset, Moon, ShieldAlert, TriangleAlert, CircleCheck, Wind, CloudSnow, Clock, Snowflake, Route } from 'lucide-react';
+import { Footprints, CloudRain, PenLine, Upload, Undo2, ArrowUpDown, Repeat, Trash2, Save, Download, X, Copy, Check as CheckIcon, FilePlus2, Sunrise, Sunset, Moon, ShieldAlert, TriangleAlert, CircleCheck, Wind, CloudSnow, Clock, Snowflake, Route } from 'lucide-react';
 import { useApp, toast } from '../store/app';
 import { useModel, useIsMobile } from '../hooks';
 import { analyze } from '../lib/analysis';
@@ -12,7 +12,7 @@ import { planPoints, undo, canUndo, reverseRoute, closeLoop, setRouting, importR
 import type { AvoidSpot } from '../services/places';
 import { regionAt, bulletinFor, DANGER, type RegionBulletin } from '../services/avalanche';
 import { riskParams, riskSpans, runoutSpans, judge, ASPECTS, ASPECT_DE, aspectIndex, type RunoutInfo } from '../lib/risk';
-import { forecastAt, alertsAt, type Forecast, type Alert as WxAlert, type AlertSource } from '../services/weather';
+import { forecastAt, alertsAt, windDirName, type Forecast, type Alert as WxAlert, type AlertSource } from '../services/weather';
 import { parseGpx } from '../lib/gpx';
 import { buildMeta } from '../services/importer';
 import { createTrack, replaceGeometry, type TrackDoc } from '../services/db';
@@ -213,6 +213,21 @@ function PlanEditor() {
     if (slopes.over30 > 0.005) checks.push({ kind: slopes.over35 > 0.01 ? 'danger' : 'warn', icon: <TriangleAlert size={16} />, text: `${Math.round(slopes.over30 * 100)} % der Route in Gelände ≥ 30°${slopes.over35 > 0.005 ? `, davon ${Math.round(slopes.over35 * 100)} % ≥ 35°` : ''} (max. ${Math.round(slopes.max)}°). Hänge darüber beachten!` });
     else checks.push({ kind: 'ok', icon: <CircleCheck size={16} />, text: `Route führt kaum durch Gelände über 30° (max. ${Math.round(slopes.max)}°). Auf Hänge oberhalb achten.` });
   }
+  // Wind-drifted snow: lee slopes ≥ 30° along the route, based on the model wind of the last 72 hours
+  const drift = fc?.past72;
+  if (drift && drift.level > 0 && drift.windFrom != null) {
+    const leeIdx = new Set(drift.lee.map((a) => ASPECTS.indexOf(a as (typeof ASPECTS)[number])));
+    const leeSpans: { from: number; to: number }[] = [];
+    for (const q of slopes?.samples ?? []) {
+      if (q.slope < 30 || !leeIdx.has(aspectIndex(q.aspect))) continue;
+      const last = leeSpans[leeSpans.length - 1];
+      if (last && q.d - last.to <= 60) last.to = q.d; else leeSpans.push({ from: q.d, to: q.d });
+    }
+    const lee = drift.lee.map((a) => ASPECT_DE[a] ?? a).join(', ');
+    const where = leeSpans.slice(0, 3).map((x) => `km ${num(x.from / 1000, 1)}`).join(', ') + (leeSpans.length > 3 ? ' …' : '');
+    checks.push({ kind: drift.level === 2 && leeSpans.length ? 'danger' : 'warn', icon: <Wind size={16} />, text: `Triebschnee ${drift.level === 2 ? 'wahrscheinlich' : 'möglich'}: In den letzten 72 h ${drift.snow >= 2 ? `${num(drift.snow)} cm Neuschnee bei ` : ''}Wind bis ${num(drift.maxWind)} km/h aus ${windDirName(drift.windFrom)} – frische Ablagerungen in Hängen nach ${lee}.${leeSpans.length ? ` Die Route quert solche Hänge über 30° bei ${where}.` : slopes ? ' Die Route selbst quert keine Hänge über 30° in diesen Richtungen.' : ''}` });
+  }
+  if (drift && drift.rainHours >= 3 && (fc?.now.snowDepth ?? 0) >= 0.1) checks.push({ kind: 'warn', icon: <CloudRain size={16} />, text: `Regen auf die Schneedecke in den letzten 72 h (${drift.rainHours} h). Nassschnee- und Gleitschneelawinen möglich; nach dem Gefrieren harte, eisige Oberfläche.` });
   if (vfHits.length) {
     const at = (l: typeof vfHits) => l.slice(0, 3).map((h) => `km ${num(h.from / 1000, 1)}${h.n ? ` („${h.n}“${h.g ? `, ${h.g}` : ''})` : h.g ? ` (${h.g})` : ''}`).join(', ');
     const vf = vfHits.filter((h) => h.k === 'vf'), rope = vfHits.filter((h) => h.k === 'rope'), alp = vfHits.filter((h) => h.k === 'alpine');
@@ -251,7 +266,7 @@ function PlanEditor() {
       const update = !!p.savedId && !savedGone && !asCopy;
       const name = asCopy && savedTrack && p.name.trim() === savedTrack.name ? `${p.name.trim()} (Kopie)` : p.name;
       const { meta, reduced } = buildMeta(name, pts, { kind: 'plan', date: p.date, condition: p.condition, activity: p.activity, source: p.imported ? 'GPX' : 'Planer', markers: savedTrack?.markers });
-      const plan = { startTime: p.startTime, buffer: p.buffer, predicted: pred ? { total: pred.total, low: pred.low, high: pred.high, moving: pred.moving } : null, profile: p.routing, waypoints: p.waypoints, ...(p.avoid.length ? { avoid: p.avoid } : {}) };
+      const plan = { startTime: p.startTime, buffer: p.buffer, predicted: pred ? { total: pred.total, low: pred.low, high: pred.high, moving: pred.moving } : null, profile: p.routing, waypoints: p.waypoints, ...(p.avoid.length ? { avoid: p.avoid } : {}), ...(p.free.some(Boolean) ? { free: p.free } : {}) };
       if (update) {
         // Only replace route and planning data – notes, sharing and co-editors are kept.
         const patch: Partial<TrackDoc> = {
@@ -322,6 +337,13 @@ function PlanEditor() {
         <div>
           <div className="label" style={{ marginBottom: 6 }}>Wegführung <InfoTip><p><b>Wanderwege</b> nutzt Wanderwege und Bergpfade (BRouter, OpenStreetMap). <b>Winter</b> bevorzugt Skitouren- und Winterwanderwege, Forststraßen und geräumte Wege, meidet Pisten, Loipen und schwierige Sommersteige. <b>Kürzester</b> erlaubt alle Wege. <b>Gerade</b> Linie für weglose Skitouren und Schneeschuhrouten.</p><p>Zeigt der Lawinen-Check kritische Stellen, kann firno eine Umgehung suchen – auf Wegen ist das nicht immer möglich.</p></InfoTip></div>
           <Seg label="Wegführung" value={p.routing} onChange={setRouting} options={[{ id: 'hiking-mountain', label: 'Wanderwege' }, { id: 'winter', label: 'Winter' }, { id: 'shortest', label: 'Kürzester' }, { id: 'straight', label: 'Gerade' }]} />
+          {p.routing !== 'straight' && (p.drawing || p.free.some(Boolean)) && (
+            <label className="switch-row" style={{ marginTop: 8 }}>
+              <input type="checkbox" className="switch" checked={p.snap} onChange={(e) => s.setPlan({ snap: e.target.checked })} />
+              <span>Am Weg einrasten{p.free.some(Boolean) && <span className="muted"> · {p.free.filter(Boolean).length === 1 ? 'ein Abschnitt' : `${p.free.filter(Boolean).length} Abschnitte`} gerade</span>}</span>
+              <InfoTip><p>Eingeschaltet folgt jeder neue Abschnitt Wegen (gewählte Wegführung). Ausgeschaltet wird er als gerade Linie gezeichnet – für Abschnitte ohne Weg, z. B. über freie Hänge oder Almflächen.</p><p>Einzelne Abschnitte: beim Zeichnen mit gedrückter Umschalttaste klicken, oder später den Abschnitt auf der Karte antippen und umstellen.</p></InfoTip>
+            </label>
+          )}
           {p.avoid.length > 0 && p.routing !== 'straight' && (
             <div className="small muted" style={{ marginTop: 6, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <Route size={14} /> {p.avoid.length === 1 ? 'Eine kritische Stelle wird' : `${p.avoid.length} kritische Stellen werden`} umgangen
@@ -412,7 +434,7 @@ function PlanEditor() {
                 <dt>Neuschnee</dt><dd>{num(day.snow)} cm</dd>
                 <dt>Wind / Böen</dt><dd>{num(day.windMax)} / {num(day.gustMax)} km/h</dd>
                 <dt>Sonnenstunden</dt><dd>{num(day.sunshine, 1)} h</dd>
-                {fc && <><dt>Neuschnee letzte 72 h</dt><dd>{num(fc.newSnow72)} cm</dd></>}
+                {fc && <><dt>Letzte 72 h</dt><dd>{num(fc.newSnow72)} cm Neuschnee, Wind bis {num(fc.past72.maxWind)} km/h{fc.past72.windFrom != null ? ` aus ${windDirName(fc.past72.windFrom)}` : ''}</dd></>}
               </dl>
             </div>
           )}

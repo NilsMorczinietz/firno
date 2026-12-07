@@ -11,7 +11,7 @@ import { formatCoord, toUTM } from '../lib/geo';
 import { clock, temp, num, meters, weekday } from '../lib/format';
 import { friendlyError } from '../lib/net';
 import { addWaypoint } from '../services/planner';
-import { WxIcon, DangerBadge, InfoTip, Alert } from './ui';
+import { WxIcon, DangerBadge, InfoTip, Alert, DriftNote } from './ui';
 
 import type { SheetHeadProps } from './useSheet';
 import { useIsMobile } from '../hooks';
@@ -138,8 +138,10 @@ export function InspectView({ p, head }: { p: LatLon; head?: SheetHeadProps }) {
               <dt><Wind size={13} /> Wind</dt><dd>{num(fc.now.wind)} km/h {windDirName(fc.now.windDir)}, Böen {num(fc.now.gust)}</dd>
               <dt><Snowflake size={13} /> Schneehöhe (Modell)</dt><dd>{fc.now.snowDepth != null ? `${num(fc.now.snowDepth * 100)} cm` : '–'}</dd>
               <dt>Neuschnee 24 h / 72 h</dt><dd>{num(fc.newSnow24)} / {num(fc.newSnow72)} cm</dd>
+              <dt>Wind letzte 72 h</dt><dd>bis {num(fc.past72.maxWind)} km/h{fc.past72.windFrom != null ? ` aus ${windDirName(fc.past72.windFrom)}` : ''}, Böen {num(fc.past72.maxGust)}</dd>
               <dt><Thermometer size={13} /> Nullgradgrenze</dt><dd>{fc.freezingNow != null ? meters(fc.freezingNow) : '–'}</dd>
             </dl>
+            <DriftNote r={fc.past72} />
             <div className="wx-days" aria-label="Vorhersage nächste Tage">
               {fc.days.slice(0, 5).map((d) => (
                 <div className="wx-day" key={d.date} title={weatherLabel(d.code)}>
