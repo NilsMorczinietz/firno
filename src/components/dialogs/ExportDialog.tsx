@@ -1,16 +1,16 @@
 import { useMemo, useState } from 'react';
 import { Download, Image as ImageIcon, FileText, Map as MapIcon } from 'lucide-react';
 import { Modal, Alert, Spinner, InfoTip, Seg } from '../ui';
-import { useApp, toast, type Basemap } from '../../store/app';
+import { useApp, toast, type Basemap, type LayerId } from '../../store/app';
 import { planPoints } from '../../services/planner';
-import { useModel, analysisOf, useCountry } from '../../hooks';
-import { predict } from '../../lib/model';
+import { useModel, analysisOf, useCountry, useViewTiming } from '../../hooks';
+import { predict, timeAtDistance } from '../../lib/model';
 import { toGpx, toKml, toGeoJSON, safeFileName, type ExportMarker } from '../../lib/gpx';
 import { downloadBlob, downloadText } from '../../lib/download';
-import { renderPrint, canvasToPdf, PAPERS, type PaperId } from '../../map/print';
+import { renderPrint, canvasToPdf, PAPERS, PRINT_LAYERS, type PaperId, type PrintTiming } from '../../map/print';
 import { MARKER_TYPES, type Marker } from '../../services/db';
 import { EMERGENCY } from '../../services/places';
-import { km, meters, dur, dateShort } from '../../lib/format';
+import { km, meters, dur, dateShort, clock } from '../../lib/format';
 import { friendlyError } from '../../lib/net';
 import type { TrackPoint } from '../../lib/geo';
 
@@ -30,6 +30,26 @@ export function ExportDialog({ source }: { source: 'track' | 'plan' | 'share' })
   const pred = source === 'plan' && a ? predict(model, a.segments, s.plan.condition, s.plan.buffer) : null;
   const country = useCountry(src.points[0]?.lat, src.points[0]?.lon);
   const em = EMERGENCY[country];
+  const viewTiming = useViewTiming();
+  // Uhrzeiten für Karte und Höhenprofil – wie in der App (Planen: Prognose ab Startzeit, Touren: Aufzeichnung)
+  const timing = useMemo<PrintTiming | null>(() => {
+    if (source === 'plan') {
+      if (!pred || !a || !s.plan.date || !s.plan.startTime) return null;
+      const [h, mi] = s.plan.startTime.split(':').map(Number); const [y, mo, d] = s.plan.date.split('-').map(Number);
+      const start = new Date(y, mo - 1, d, h, mi).getTime(), end = start + pred.total * 1000;
+      const ticks: { d: number; label: string }[] = [];
+      const first = new Date(start); first.setMinutes(0, 0, 0); first.setHours(first.getHours() + 1);
+      for (let t = first.getTime(); t < end; t += 3600_000) {
+        const target = (t - start) / 1000;
+        let lo = 0, hi = a.cum[a.cum.length - 1];
+        for (let k = 0; k < 28; k++) { const mid = (lo + hi) / 2; if (timeAtDistance(pred, mid) < target) lo = mid; else hi = mid; }
+        ticks.push({ d: lo, label: clock(t) });
+      }
+      return { ticks, timeAt: (dd) => start + timeAtDistance(pred, dd) * 1000, start, end, predicted: true };
+    }
+    if (!viewTiming) return null;
+    return { ticks: viewTiming.ticks, timeAt: viewTiming.timeAt, start: viewTiming.start, end: viewTiming.end, predicted: viewTiming.source !== 'gps' };
+  }, [source, !!pred, viewTiming]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [format, setFormat] = useState<Format>('pdf');
   const [paper, setPaper] = useState<PaperId>('a4l');
@@ -39,7 +59,8 @@ export function ExportDialog({ source }: { source: 'track' | 'plan' | 'share' })
   const [scale, setScale] = useState<'auto' | '25000' | '50000'>('auto');
   const [title, setTitle] = useState(src.name);
   const [subtitle, setSubtitle] = useState(a ? [src.date ? dateShort(src.date) : '', km(a.stats.distance), `↑ ${meters(a.stats.ascent)} ↓ ${meters(a.stats.descent)}`, pred ? `Gehzeit ca. ${dur(pred.total)}` : a.stats.movingTime ? `Gehzeit ${dur(a.stats.movingTime)}` : `DAV-Gehzeit ${dur(a.stats.dinTime)}`].filter(Boolean).join(' · ') : '');
-  const [opts, setOpts] = useState({ legend: true, profile: true, emergency: true, grid: false, pitch3d: false, slope: s.layers.slope, times: true });
+  const [opts, setOpts] = useState({ legend: true, profile: true, emergency: true, grid: false, pitch3d: false, times: true });
+  const [layers, setLayers] = useState<Partial<Record<LayerId, boolean>>>(() => Object.fromEntries(PRINT_LAYERS.map((l) => [l.id, s.layers[l.id]])));
   const [busy, setBusy] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ url: string; blob: Blob; name: string; info: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -63,8 +84,10 @@ export function ExportDialog({ source }: { source: 'track' | 'plan' | 'share' })
       const usedTypes = [...new Set(src.markers.map((m) => m.type))];
       const r = await renderPrint({
         paper, dpi, basemap, scale: scale === 'auto' ? 'auto' : Number(scale), title, subtitle,
-        legend: opts.legend, profile: opts.profile, emergency: opts.emergency, grid: opts.grid, pitch3d: opts.pitch3d, slopeLayer: opts.slope,
+        legend: opts.legend, profile: opts.profile, emergency: opts.emergency, grid: opts.grid, pitch3d: opts.pitch3d, layers,
         points: src.points, color: source === 'plan' || src.isPlan ? '#0d9488' : '#2563eb', theme: 'light',
+        graded: !(source === 'plan' || src.isPlan), timing,
+        profileMarkers: src.markers.filter((m) => m.d != null).map((m) => ({ d: m.d, color: MARKER_TYPES[m.type].color })),
         emergencyText: `Notruf ${em.country}: ${em.numbers.map((n) => `${n.number} ${n.label}`).slice(0, 3).join(' · ')}`,
         markerLegend: usedTypes.map((t) => ({ color: MARKER_TYPES[t].color, label: MARKER_TYPES[t].label })),
       }, setBusy);
@@ -133,9 +156,19 @@ export function ExportDialog({ source }: { source: 'track' | 'plan' | 'share' })
               {check('legend', 'Legende')}
               {check('profile', 'Höhenprofil')}
               {check('emergency', `Notrufnummern (${em.country})`, 'Druckt die Notrufnummern des Landes am Startpunkt in die Fußzeile.')}
-              {check('slope', 'Hangneigung ≥ 30° einzeichnen', 'Zeigt lawinenrelevante Steilhänge auf der Karte.')}
               {check('grid', 'Kilometergitter', 'Hilfslinien im Abstand von 1–5 km zur Orientierung und Entfernungsschätzung.')}
               {check('pitch3d', '3D-Perspektive', 'Schräge Ansicht mit Gelände – schön als Bild, aber ohne Maßstab und Nordpfeil.')}
+            </div>
+            <div>
+              <div className="label" style={{ margin: '4px 0 6px', display: 'flex', alignItems: 'center', gap: 6 }}>Kartenebenen <InfoTip><p>Was auf der Karte zu sehen sein soll. Die Legende unter der Karte erklärt nur die Ebenen, die im Ausschnitt tatsächlich vorkommen.</p></InfoTip></div>
+              <div className="export-layers" onChange={() => setPreview(null)}>
+                {PRINT_LAYERS.map((l) => (
+                  <label key={l.id}>
+                    <input type="checkbox" className="check" checked={!!layers[l.id]} onChange={(e) => setLayers({ ...layers, [l.id]: e.target.checked })} />
+                    <span>{l.label}</span>
+                  </label>
+                ))}
+              </div>
             </div>
           </div>
           {preview && (

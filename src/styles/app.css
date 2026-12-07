@@ -918,6 +918,8 @@ html, body { scrollbar-gutter: auto; }
 .cam-pano { aspect-ratio: auto; height: 170px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; cursor: grab; scrollbar-width: thin; touch-action: pan-x; }
 .cam-pano.dragging { cursor: grabbing; }
 .cam-pano img { width: auto; max-width: none; height: 100%; object-fit: initial; user-select: none; }
+.export-layers { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 12px; }
+.export-layers label { display: flex; gap: 10px; align-items: center; min-height: 34px; cursor: pointer; font-size: 14px; }
 .pop-link-sm { font-size: 12.5px; font-weight: 600; color: var(--brand); }
 
 :root[data-theme='dark'] .editor-list .avatar-s { color: #8fd3c0; }

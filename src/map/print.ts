@@ -9,6 +9,8 @@ import { useApp, type Basemap, type LayerId } from '../store/app';
 import type { TrackPoint } from '../lib/geo';
 import { bboxOf, cumulativeDistance } from '../lib/geo';
 import { smoothElevation } from '../lib/analysis';
+import { slopeStops, slopeColor } from '../lib/slope';
+import { clock } from '../lib/format';
 
 export type PaperId = 'a5l' | 'a4p' | 'a4l' | 'a3p' | 'a3l' | 'sq' | 'hd' | 'uhd';
 export const PAPERS: { id: PaperId; label: string; mm?: [number, number]; px?: [number, number] }[] = [
@@ -22,11 +24,38 @@ export const PAPERS: { id: PaperId; label: string; mm?: [number, number]; px?: [
   { id: 'uhd', label: '4K 3840 × 2160 px', px: [3840, 2160] },
 ];
 
+/** Ebenen, die man für den Export einzeln wählen kann (Rest folgt der App). */
+export const PRINT_LAYERS: { id: LayerId; label: string }[] = [
+  { id: 'hillshade', label: 'Schummerung' },
+  { id: 'forest', label: 'Wald' },
+  { id: 'contours', label: 'Höhenlinien' },
+  { id: 'slope', label: 'Hangneigung' },
+  { id: 'risk', label: 'Lawinen-Check' },
+  { id: 'avalanche', label: 'Lawinenregionen' },
+  { id: 'trails', label: 'Markierte Wanderwege' },
+  { id: 'paths', label: 'Wege & Steige' },
+  { id: 'pistes', label: 'Pisten & Loipen' },
+  { id: 'lifts', label: 'Lifte & Bergbahnen' },
+  { id: 'wildlife', label: 'Schutzgebiete' },
+  { id: 'peaks', label: 'Gipfel' },
+  { id: 'huts', label: 'Hütten' },
+];
+
+/** Uhrzeiten entlang der Route (Prognose beim Planen, Aufzeichnung bei Touren) */
+export interface PrintTiming { ticks: { d: number; label: string }[]; timeAt: (d: number) => number | null; start: number | null; end: number | null; predicted: boolean }
+
 export interface PrintOptions {
   paper: PaperId; dpi: number; basemap: Basemap; scale: number | 'auto';
   title: string; subtitle: string; legend: boolean; profile: boolean; emergency: boolean; grid: boolean; pitch3d: boolean;
-  points: TrackPoint[]; color: string; emergencyText: string; slopeLayer: boolean; theme: 'light' | 'dark';
+  points: TrackPoint[]; color: string; emergencyText: string; theme: 'light' | 'dark';
+  /** gewählte Ebenen (überschreibt die App-Einstellung) */
+  layers: Partial<Record<LayerId, boolean>>;
+  /** Tour nach Steigung einfärben (wie in der App bei aufgezeichneten Touren) */
+  graded: boolean;
+  timing: PrintTiming | null;
   markerLegend: { color: string; label: string }[];
+  /** Markierungen im Höhenprofil (Strecke in m) */
+  profileMarkers: { d: number; color: string }[];
 }
 
 export interface PrintResult { canvas: HTMLCanvasElement; effectiveDpi: number; scaleN: number; reduced: boolean }
@@ -49,15 +78,43 @@ export async function renderPrint(o: PrintOptions, onStatus: (s: string) => void
   const dpi = paper.px ? 96 * Math.max(1, paper.px[0] / 1500) : o.dpi;
   const pagePx = paper.px ?? [Math.round((paper.mm![0] / MM) * dpi), Math.round((paper.mm![1] / MM) * dpi)];
   const px = (mm: number) => (paper.px ? mm * (pagePx[0] / 297) : (mm / MM) * dpi); // mm → Pixel (Bildschirmformate skaliert)
-  const margin = px(8), header = px(o.subtitle ? 17 : 12), footer = px(o.emergency ? 11 : 7), prof = o.profile ? px(paper.px ? 34 : 30) : 0;
-  const mapW = Math.round(pagePx[0] - 2 * margin), mapH = Math.round(pagePx[1] - header - footer - prof - 2 * margin - (o.profile ? px(3) : 0));
+  const landscape = pagePx[0] >= pagePx[1];
+  const st = useApp.getState();
+  const cum = cumulativeDistance(o.points);
+  const total = cum[cum.length - 1] ?? 0;
+
+  // Ebenen: Auswahl aus dem Dialog, Live-Ebenen (Radar, Webcams …) nie
+  const layers = { ...st.layers, ...o.layers, sunshade: false, satNow: false, radar: false, snowFc: false, webcams: false, incidents: false, profiles: false, stations: false, weatherSpots: false, emergency: false, aed: false, myTracks: false };
+  const state = { ...st, basemap: o.basemap, layers };
+
+  // Seitenaufbau: Kopf · Karte · Band (Höhenprofil + Legende) · Fuß. Die Legende liegt im Band unter der Karte,
+  // damit sie nie die Route verdeckt. Ihre Höhe hängt von der Zahl der Einträge ab → erst nach dem Kartenaufbau bekannt;
+  // dafür wird hier mit der größten sinnvollen Höhe gerechnet und die Karte später nicht mehr verändert.
+  const page = document.createElement('canvas');
+  page.width = pagePx[0]; page.height = pagePx[1];
+  const c = page.getContext('2d')!;
+  const font = (size: number, weight = 400) => `${weight} ${px(size)}px 'Inter Variable', Inter, system-ui, sans-serif`;
+  const margin = px(8), header = px(o.subtitle ? 17 : 12);
+  // Quellenzeile(n) vorab umbrechen – davon hängt die Höhe des Fußes ab
+  c.font = font(2.1, 400);
+  const srcLines = wrap(c, sourcesText(o, st, layers), pagePx[0] - 2 * margin, 2);
+  const footer = px(o.emergency ? 8 : 2.5) + srcLines.length * px(3);
+  const lh = px(4.1); // Zeilenhöhe Legende
+  const bandBase = o.profile ? px(paper.px ? 36 : 32) : 0;
+  const legendGuess = o.legend ? estimateLegendRows(o, layers) : 0;
+  const legendCols = o.legend ? (o.profile ? (landscape ? 2 : 1) : landscape ? 3 : 2) : 0;
+  const legendNeed = o.legend ? Math.ceil(legendGuess / legendCols) * lh + px(7) : 0;
+  const band = Math.max(bandBase, legendNeed);
+  const gap = band ? px(4) : 0;
+  const mapW = Math.round(pagePx[0] - 2 * margin), mapH = Math.round(pagePx[1] - header - footer - band - gap - 2 * margin);
 
   // WebGL-Grenze beachten
   const limit = maxGlSize();
   let ratio = dpi / 96;
   let reduced = false;
   if (Math.max(mapW, mapH) > limit) { ratio *= limit / Math.max(mapW, mapH); reduced = true; }
-  const cssW = Math.round(mapW / (dpi / 96)), cssH = Math.round(mapH / (dpi / 96));
+  const k96 = dpi / 96;
+  const cssW = Math.round(mapW / k96), cssH = Math.round(mapH / k96);
 
   onStatus('Karte wird in Druckauflösung aufgebaut …');
   const host = document.createElement('div');
@@ -83,15 +140,35 @@ export async function renderPrint(o: PrintOptions, onStatus: (s: string) => void
       { type: 'Feature', properties: { k: 'end' }, geometry: { type: 'Point', coordinates: [z.lon, z.lat] } },
       { type: 'Feature', properties: { k: 'start' }, geometry: { type: 'Point', coordinates: [a.lon, a.lat] } },
     ] });
-    if (map.getLayer('sel-line')) map.setPaintProperty('sel-line', 'line-color', o.color);
-    for (const id of ['markers', 'timeticks', 'avalanche', 'emergency']) {
+    const stops = o.graded ? slopeStops(o.points, cum) : null;
+    if (map.getLayer('sel-line')) {
+      if (stops) {
+        const expr: unknown[] = ['interpolate', ['linear'], ['line-progress']];
+        for (const [t, g] of stops) expr.push(t, slopeColor(g));
+        map.setPaintProperty('sel-line', 'line-gradient', expr as maplibregl.ExpressionSpecification);
+      } else map.setPaintProperty('sel-line', 'line-color', o.color);
+    }
+    // Uhrzeiten an der Route: aus dem Zeitverlauf dieser Route (nicht aus dem, was gerade auf der Karte liegt)
+    const ticks = o.timing?.ticks ?? [];
+    set('timeticks', { type: 'FeatureCollection', features: ticks.map((t) => ({ type: 'Feature', properties: { label: t.label }, geometry: { type: 'Point', coordinates: pointAt(o.points, cum, t.d) } })) });
+    for (const id of ['markers', 'avalanche']) {
       const fc = data.get(id);
       if (fc) set(id, fc);
     }
-    // Sichtbarkeit wie in der App (eingeschaltete Ebenen), Kartenstil aus dem Dialog
-    const st = useApp.getState();
-    const state = { ...st, basemap: o.basemap, layers: { ...st.layers, slope: o.slopeLayer, sunshade: false, satNow: false, radar: false, snowFc: false, webcams: false, incidents: false, profiles: false } }; // Live-Ebenen nicht drucken
-    const hide = new Set(['mytracks', 'mytracks-hit', 'hover', 'inspect', 'stations', 'aed', 'plan-case', 'plan-line']);
+    // Pisten & Loipen werden in der App erst beim Einschalten geladen – für den Export ggf. nachholen
+    if (layers.pistes) {
+      try {
+        const fc = data.get('pistes')?.features.length ? data.get('pistes')! : await (await fetch('/data/pistes.geojson')).json() as GeoJSON.FeatureCollection;
+        // große GeoJSON-Datei: warten, bis der Worker sie verarbeitet hat, sonst fehlt sie im Bild
+        const ready = new Promise<void>((res) => {
+          const on = (e: maplibregl.MapSourceDataEvent) => { if (e.sourceId === 'pistes' && e.isSourceLoaded && e.sourceDataType !== 'metadata') { map.off('sourcedata', on); res(); } };
+          map.on('sourcedata', on); setTimeout(res, 20000);
+        });
+        set('pistes', fc);
+        await ready;
+      } catch { /* ohne Pisten weiter */ }
+    }
+    const hide = new Set(['mytracks', 'mytracks-hit', 'hover', 'inspect', 'stations', 'aed', 'plan-case', 'plan-line', 'routerisk']);
     for (const l of map.getStyle().layers) {
       const md = (l as { metadata?: { g?: LayerId; b?: string } }).metadata;
       let on = !hide.has(l.id) && layerOn(md, state);
@@ -101,10 +178,11 @@ export async function renderPrint(o: PrintOptions, onStatus: (s: string) => void
     if (map.getLayer('slope')) map.setPaintProperty('slope', 'raster-opacity', 0.7);
     if (o.pitch3d) map.setTerrain({ source: 'terrain', exaggeration: 1.3 });
 
-    // Ausschnitt: fester Maßstab oder einpassen
+    // Ausschnitt: fester Maßstab oder einpassen (Rand oben für den Nordpfeil, unten für den Maßstab frei halten)
     const lat = (bb[1] + bb[3]) / 2;
     if (o.scale === 'auto') {
-      map.fitBounds([[bb[0], bb[1]], [bb[2], bb[3]]], { padding: Math.round(Math.min(cssW, cssH) * 0.08), duration: 0, pitch: o.pitch3d ? 50 : 0 });
+      const padX = Math.round(cssW * 0.06), padY = Math.round(cssH * 0.07);
+      map.fitBounds([[bb[0], bb[1]], [bb[2], bb[3]]], { padding: { left: padX, right: padX + Math.round(px(6) / k96), top: padY + Math.round(px(10) / k96), bottom: padY + Math.round(px(8) / k96) }, duration: 0, pitch: o.pitch3d ? 50 : 0 });
     } else {
       const mppCss = o.scale * (MM / 96) / 1000; // Meter pro CSS-Pixel bei 96 dpi Druck
       const zoom = Math.log2((40075016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * mppCss));
@@ -118,17 +196,14 @@ export async function renderPrint(o: PrintOptions, onStatus: (s: string) => void
     const scaleN = paper.px ? 0 : mppCss / ((MM / 96) / 1000);
 
     onStatus('Seite wird gesetzt …');
-    const page = document.createElement('canvas');
-    page.width = pagePx[0]; page.height = pagePx[1];
-    const c = page.getContext('2d')!;
-    const ink = '#111418', soft = '#5b636b';
+    const ink = '#111418', soft = '#5b636b', faint = '#8a9299', plan = '#0d9488';
     c.fillStyle = '#ffffff'; c.fillRect(0, 0, page.width, page.height);
-    const font = (size: number, weight = 400) => `${weight} ${px(size)}px 'Inter Variable', Inter, system-ui, sans-serif`;
+    const fit = (text: string, maxW: number) => { if (c.measureText(text).width <= maxW) return text; let t = text; while (t.length > 1 && c.measureText(`${t}…`).width > maxW) t = t.slice(0, -1); return `${t.trimEnd()}…`; };
 
     // Kopf
     c.fillStyle = ink; c.font = font(6.2, 750); c.textBaseline = 'alphabetic';
-    c.fillText(o.title || 'Tour', margin, margin + px(6.5), pagePx[0] - 2 * margin - px(40));
-    if (o.subtitle) { c.fillStyle = soft; c.font = font(3.4, 500); c.fillText(o.subtitle, margin, margin + px(12.5), pagePx[0] - 2 * margin - px(40)); }
+    c.fillText(fit(o.title || 'Tour', pagePx[0] - 2 * margin - px(40)), margin, margin + px(6.5));
+    if (o.subtitle) { c.fillStyle = soft; c.font = font(3.4, 500); c.fillText(fit(o.subtitle, pagePx[0] - 2 * margin - px(40)), margin, margin + px(12.5)); }
     { // Schriftzug „firno“ rechts oben, Grundlinie auf der des Titels (Umriss aus src/lib/brand.ts; Grundlinie = y 1000)
       const [vx, , vw] = WORDMARK.viewBox.split(' ').map(Number);
       const k = px(3.4) / WORDMARK.xHeight;
@@ -142,9 +217,8 @@ export async function renderPrint(o: PrintOptions, onStatus: (s: string) => void
     // Karte
     const mx = margin, my = margin + header;
     c.drawImage(map.getCanvas(), mx, my, mapW, mapH);
-    c.strokeStyle = ink; c.lineWidth = px(0.35); c.strokeRect(mx, my, mapW, mapH);
 
-    // Gitter (UTM-ähnliche Kilometerlinien grob über Grad)
+    // Gitter (Kilometerlinien grob über Grad)
     if (o.grid && !o.pitch3d) {
       c.save(); c.beginPath(); c.rect(mx, my, mapW, mapH); c.clip();
       c.strokeStyle = 'rgba(30,60,120,.35)'; c.lineWidth = px(0.2);
@@ -155,86 +229,80 @@ export async function renderPrint(o: PrintOptions, onStatus: (s: string) => void
       for (let y = Math.ceil(b.getSouth() / dLat) * dLat; y < b.getNorth(); y += dLat) { const p = map.project([(b.getWest() + b.getEast()) / 2, y]); const Y = my + (p.y / cssH) * mapH; c.beginPath(); c.moveTo(mx, Y); c.lineTo(mx + mapW, Y); c.stroke(); }
       c.restore();
     }
+    c.strokeStyle = ink; c.lineWidth = px(0.35); c.strokeRect(mx, my, mapW, mapH);
 
     // Nordpfeil + Maßstab
     if (!o.pitch3d) {
-      const nx = mx + mapW - px(10), ny = my + px(12);
-      c.fillStyle = 'rgba(255,255,255,.92)'; c.beginPath(); c.arc(nx, ny, px(6), 0, Math.PI * 2); c.fill();
-      c.fillStyle = ink; c.beginPath(); c.moveTo(nx, ny - px(4.6)); c.lineTo(nx + px(2.4), ny + px(2.6)); c.lineTo(nx, ny + px(1.4)); c.lineTo(nx - px(2.4), ny + px(2.6)); c.closePath(); c.fill();
-      c.font = font(2.6, 800); c.textAlign = 'center'; c.fillText('N', nx, ny + px(5.4)); c.textAlign = 'left';
-      const targetPx = mapW * 0.18;
+      const nx = mx + mapW - px(8), ny = my + px(9);
+      c.fillStyle = 'rgba(255,255,255,.94)'; c.beginPath(); c.arc(nx, ny, px(5), 0, Math.PI * 2); c.fill();
+      c.strokeStyle = 'rgba(17,20,24,.25)'; c.lineWidth = px(0.2); c.stroke();
+      c.fillStyle = ink; c.beginPath(); c.moveTo(nx, ny - px(3.6)); c.lineTo(nx + px(1.9), ny + px(1.6)); c.lineTo(nx, ny + px(0.7)); c.lineTo(nx - px(1.9), ny + px(1.6)); c.closePath(); c.fill();
+      c.font = font(2.1, 800); c.textAlign = 'center'; c.fillText('N', nx, ny + px(4.1)); c.textAlign = 'left';
+
+      const targetPx = mapW * 0.16;
       const metersAvail = (targetPx / mapW) * cssW * mppCss;
-      const nice = [50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000].reduce((a, v) => (v <= metersAvail ? v : a), 50);
+      const nice = [50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000].reduce((acc, v) => (v <= metersAvail ? v : acc), 50);
       const barPx = (nice / mppCss / cssW) * mapW;
-      const sx = mx + px(4), sy = my + mapH - px(6);
-      c.fillStyle = 'rgba(255,255,255,.92)'; c.fillRect(sx - px(2), sy - px(7), barPx + px(30), px(10));
-      for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? '#ffffff' : ink; c.fillRect(sx + (barPx / 4) * i, sy - px(1.6), barPx / 4, px(1.6)); }
-      c.strokeStyle = ink; c.lineWidth = px(0.25); c.strokeRect(sx, sy - px(1.6), barPx, px(1.6));
-      c.fillStyle = ink; c.font = font(2.6, 600);
-      c.fillText(nice >= 1000 ? `${nice / 1000} km` : `${nice} m`, sx + barPx + px(2), sy);
-      if (scaleN) { c.font = font(2.6, 500); c.fillText(`Maßstab ca. 1:${Math.round(scaleN / 500) * 500 > 0 ? (Math.round(scaleN / 500) * 500).toLocaleString('de-DE') : '–'}`, sx, sy - px(3)); }
+      const unit = nice >= 1000 ? `${nice / 1000} km` : `${nice} m`;
+      const scaleTxt = scaleN ? `1:${(Math.round(scaleN / 500) * 500).toLocaleString('de-DE')}` : '';
+      c.font = font(2.5, 600);
+      const unitW = c.measureText(unit).width;
+      c.font = font(2.3, 500);
+      const scaleW = scaleTxt ? c.measureText(scaleTxt).width + px(3) : 0;
+      const bx = mx + px(3), by = my + mapH - px(3) - px(6.4), bw = px(2.5) + scaleW + barPx + px(2) + unitW + px(2.5), bh = px(6.4);
+      c.fillStyle = 'rgba(255,255,255,.94)'; c.fillRect(bx, by, bw, bh);
+      c.strokeStyle = 'rgba(17,20,24,.25)'; c.lineWidth = px(0.2); c.strokeRect(bx, by, bw, bh);
+      const cy = by + bh / 2;
+      let x = bx + px(2.5);
+      if (scaleTxt) { c.fillStyle = ink; c.font = font(2.3, 500); c.textBaseline = 'middle'; c.fillText(scaleTxt, x, cy + px(0.15)); x += scaleW; }
+      for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? '#ffffff' : ink; c.fillRect(x + (barPx / 4) * i, cy - px(0.8), barPx / 4, px(1.6)); }
+      c.strokeStyle = ink; c.lineWidth = px(0.25); c.strokeRect(x, cy - px(0.8), barPx, px(1.6));
+      c.fillStyle = ink; c.font = font(2.5, 600); c.textBaseline = 'middle'; c.fillText(unit, x + barPx + px(2), cy + px(0.15));
+      c.textBaseline = 'alphabetic';
     }
 
-    // Legende
-    if (o.legend) {
-      const items: { color: string; label: string; kind: 'line' | 'dot' | 'box' }[] = [
-        { color: o.color, label: 'Route', kind: 'line' },
-        { color: '#2f9e44', label: 'Start', kind: 'dot' }, { color: '#e03131', label: 'Ziel', kind: 'dot' },
-        ...o.markerLegend.map((m) => ({ ...m, kind: 'dot' as const })),
-        ...(o.slopeLayer ? [{ color: '#f0d600', label: 'Hang 30–35°', kind: 'box' as const }, { color: '#f28c00', label: 'Hang 35–40°', kind: 'box' as const }, { color: '#e8251f', label: 'Hang 40–45°', kind: 'box' as const }, { color: '#b0168d', label: 'Hang > 45°', kind: 'box' as const }] : []),
-      ];
-      const lh = px(4.4), lw = px(36);
-      const lx = mx + mapW - lw - px(4), ly = my + mapH - items.length * lh - px(8);
-      c.fillStyle = 'rgba(255,255,255,.94)'; c.fillRect(lx, ly, lw, items.length * lh + px(5));
-      c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = px(0.2); c.strokeRect(lx, ly, lw, items.length * lh + px(5));
-      items.forEach((it, i) => {
-        const y = ly + px(4.5) + i * lh;
-        c.fillStyle = it.color; c.strokeStyle = it.color;
-        if (it.kind === 'line') { c.lineWidth = px(1.2); c.beginPath(); c.moveTo(lx + px(2.5), y - px(1)); c.lineTo(lx + px(8), y - px(1)); c.stroke(); }
-        else if (it.kind === 'dot') { c.beginPath(); c.arc(lx + px(5), y - px(1), px(1.4), 0, Math.PI * 2); c.fill(); }
-        else c.fillRect(lx + px(2.5), y - px(2.4), px(5.5), px(2.8));
-        c.fillStyle = ink; c.font = font(2.7, 500); c.fillText(it.label, lx + px(10), y, lw - px(12));
+    // Band unter der Karte: Höhenprofil links, Legende rechts
+    const bandY = my + mapH + gap;
+    const legend = o.legend ? legendItems(o, map, state, ticks.length > 0) : [];
+    const legendW = !legend.length ? 0 : o.profile ? mapW * (landscape ? (legendCols === 2 ? 0.42 : 0.3) : 0.42) : mapW;
+    const profW = o.profile ? mapW - legendW - (legendW ? px(6) : 0) : 0;
+
+    if (o.profile && profW > 0) drawProfile(c, o, cum, total, { x: mx, y: bandY, w: profW, h: band }, { px, font, ink, soft, faint, plan, stops });
+
+    if (legend.length) {
+      const lx = mx + mapW - legendW, ly = bandY;
+      if (o.profile) { c.strokeStyle = '#e2e5e9'; c.lineWidth = px(0.25); c.beginPath(); c.moveTo(lx - px(3), ly + px(1)); c.lineTo(lx - px(3), ly + band - px(1)); c.stroke(); }
+      c.fillStyle = faint; c.font = font(2.2, 700); c.fillText('LEGENDE', lx, ly + px(3));
+      const cols = legendCols, rows = Math.ceil(legend.length / cols), colW = (legendW - (cols - 1) * px(5)) / cols;
+      legend.forEach((it, i) => {
+        const col = Math.floor(i / rows), row = i % rows;
+        const x0 = lx + col * (colW + px(5)), y = ly + px(7.4) + row * lh;
+        c.save(); it.draw(c, x0, y - px(1.15), px(6.5), px); c.restore();
+        const tx = x0 + px(8.5);
+        c.fillStyle = ink; c.font = font(2.5, 600);
+        const label = fit(it.label, colW - px(8.5));
+        c.fillText(label, tx, y);
+        if (it.desc) {
+          const lw = c.measureText(label).width + px(1.6);
+          c.fillStyle = soft; c.font = font(2.25, 400);
+          const rest = colW - px(8.5) - lw;
+          if (rest > px(8)) c.fillText(fit(it.desc, rest), tx + lw, y);
+        }
       });
-    }
-
-    // Höhenprofil
-    if (o.profile) {
-      const py0 = my + mapH + px(3), ph = prof;
-      const cum = cumulativeDistance(o.points);
-      const ele = smoothElevation(o.points, cum);
-      const vals = ele.filter((e): e is number => e != null);
-      if (vals.length > 1) {
-        const total = cum[cum.length - 1];
-        let mn = Math.min(...vals), mxE = Math.max(...vals);
-        const span = Math.max(80, mxE - mn); mn -= span * 0.08; mxE += span * 0.1;
-        const left = mx + px(12), w = mapW - px(12), top = py0 + px(2), h = ph - px(7);
-        const X = (d: number) => left + (d / total) * w, Y = (e: number) => top + (1 - (e - mn) / (mxE - mn)) * h;
-        c.strokeStyle = '#e2e5e9'; c.lineWidth = px(0.2); c.fillStyle = soft; c.font = font(2.4, 500); c.textAlign = 'right';
-        for (let k = 0; k <= 3; k++) { const e = mn + ((mxE - mn) * k) / 3; c.beginPath(); c.moveTo(left, Y(e)); c.lineTo(left + w, Y(e)); c.stroke(); c.fillText(`${Math.round(e)} m`, left - px(1.5), Y(e) + px(0.9)); }
-        c.textAlign = 'center';
-        const kmStep = total > 30000 ? 5000 : total > 12000 ? 2000 : 1000;
-        for (let d = 0; d <= total; d += kmStep) c.fillText(`${d / 1000} km`, X(d), top + h + px(3.6));
-        c.textAlign = 'left';
-        c.beginPath(); c.moveTo(X(0), top + h);
-        for (let i = 0; i < o.points.length; i += Math.max(1, Math.floor(o.points.length / 1500))) if (ele[i] != null) c.lineTo(X(cum[i]), Y(ele[i]!));
-        c.lineTo(X(total), top + h); c.closePath();
-        c.fillStyle = o.color + '33'; c.fill();
-        c.beginPath();
-        let first = true;
-        for (let i = 0; i < o.points.length; i += Math.max(1, Math.floor(o.points.length / 1500))) { if (ele[i] == null) continue; if (first) { c.moveTo(X(cum[i]), Y(ele[i]!)); first = false; } else c.lineTo(X(cum[i]), Y(ele[i]!)); }
-        c.strokeStyle = o.color; c.lineWidth = px(0.5); c.stroke();
-      }
     }
 
     // Fuß: Notruf + Quellen
     const fy = pagePx[1] - margin;
+    const srcTop = fy - (srcLines.length - 1) * px(3) - px(0.8);
     if (o.emergency) {
-      c.fillStyle = '#d6122a'; c.fillRect(margin, fy - px(8.5), px(4), px(4));
-      c.fillStyle = '#ffffff'; c.font = font(3, 800); c.textAlign = 'center'; c.fillText('+', margin + px(2), fy - px(5.4)); c.textAlign = 'left';
-      c.fillStyle = ink; c.font = font(3, 700); c.fillText(o.emergencyText, margin + px(6), fy - px(5.6), pagePx[0] - 2 * margin - px(6));
+      const sz = px(4.2), ex = margin, ey = srcTop - px(8.3);
+      c.fillStyle = '#d6122a'; roundRect(c, ex, ey, sz, sz, px(0.8)); c.fill();
+      c.save(); c.translate(ex + px(0.7), ey + px(0.7)); c.scale(px(2.8) / 24, px(2.8) / 24);
+      c.strokeStyle = '#ffffff'; c.lineWidth = 2.4; c.lineJoin = 'round'; c.lineCap = 'round'; c.stroke(new Path2D(PHONE)); c.restore();
+      c.fillStyle = ink; c.font = font(3, 700); c.fillText(fit(o.emergencyText, pagePx[0] - 2 * margin - px(6)), margin + px(6), ey + px(3.1));
     }
     c.fillStyle = soft; c.font = font(2.1, 400);
-    c.fillText(`Karte: © OpenStreetMap-Mitwirkende (ODbL), OpenMapTiles, OpenFreeMap · Gelände © Mapterhorn${o.basemap === 'satellite' ? ' · Sentinel-2 cloudless © EOX' : o.basemap === 'dop' ? ' · Luftbild © Bayerische Vermessungsverwaltung, basemap.at (CC BY 4.0), swisstopo' : ''}${st.layers.risk ? ' · Lawinen-Check: Reduktionsmethode + Lawinenberichte (EAWS/avalanche.report, SLF)' : ''} · Wanderwege © OpenStreetMap · Erstellt ${new Date().toLocaleDateString('de-DE')} mit firno. Angaben ohne Gewähr.`, margin, fy - px(0.8), pagePx[0] - 2 * margin);
+    srcLines.forEach((l, i) => c.fillText(l, margin, srcTop + i * px(3)));
 
     return { canvas: page, effectiveDpi: paper.px ? 96 : Math.round(ratio * 96), scaleN, reduced };
   } finally {
@@ -242,6 +310,220 @@ export async function renderPrint(o: PrintOptions, onStatus: (s: string) => void
     host.remove();
   }
 }
+
+// ---------- Hilfen ----------
+
+function sourcesText(o: PrintOptions, st: ReturnType<typeof useApp.getState>, layers: Record<LayerId, boolean>) {
+  const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('de-DE');
+  return [
+    '© OpenStreetMap-Mitwirkende (ODbL), OpenMapTiles, OpenFreeMap', 'Gelände © Mapterhorn',
+    o.basemap === 'satellite' ? 'Sentinel-2 cloudless © EOX' : o.basemap === 'dop' ? 'Luftbild © Bayerische Vermessungsverwaltung, basemap.at (CC BY 4.0), swisstopo' : '',
+    layers.risk || layers.avalanche ? `Lawinenbericht${st.avalanche?.date ? ` ${day(st.avalanche.date)}` : ''}: EAWS/avalanche.report, SLF` : '',
+    layers.risk ? 'Lawinen-Check nach Reduktionsmethode, ersetzt keine Beurteilung vor Ort' : '',
+    `Erstellt ${new Date().toLocaleDateString('de-DE')} mit firno.de · ohne Gewähr`,
+  ].filter(Boolean).join(' · ');
+}
+
+/** Text an „ · “ umbrechen (höchstens max Zeilen, Rest gekürzt) */
+function wrap(c: CanvasRenderingContext2D, text: string, maxW: number, max: number): string[] {
+  const parts = text.split(' · ');
+  const lines: string[] = [];
+  let cur = '';
+  for (const p of parts) {
+    const next = cur ? `${cur} · ${p}` : p;
+    if (c.measureText(next).width <= maxW || !cur) cur = next;
+    else { lines.push(cur); cur = p; }
+  }
+  if (cur) lines.push(cur);
+  if (lines.length > max) { const keep = lines.slice(0, max); keep[max - 1] = `${keep[max - 1]} · ${lines.slice(max).join(' · ')}`; return keep.map((l) => { let t = l; while (t.length > 1 && c.measureText(t).width > maxW) t = `${t.slice(0, -2)}…`; return t; }); }
+  return lines;
+}
+
+/** lucide „phone“ (24 × 24) */
+const PHONE = 'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z';
+
+function roundRect(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+
+/** Punkt auf der Route bei Strecke d (m) */
+function pointAt(pts: TrackPoint[], cum: number[], d: number): [number, number] {
+  let lo = 0, hi = cum.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] < d) lo = m; else hi = m; }
+  const span = cum[hi] - cum[lo], t = span > 0 ? (d - cum[lo]) / span : 0;
+  return [pts[lo].lon + (pts[hi].lon - pts[lo].lon) * t, pts[lo].lat + (pts[hi].lat - pts[lo].lat) * t];
+}
+
+/** „schöne“ Schrittweite für Achsen */
+function niceStep(range: number, target: number) {
+  const raw = range / target;
+  return [10, 20, 25, 50, 100, 200, 250, 500, 1000].find((s) => s >= raw) ?? 1000;
+}
+
+type PxFn = (mm: number) => number;
+interface LegendItem { label: string; desc?: string; draw: (c: CanvasRenderingContext2D, x: number, y: number, w: number, px: PxFn) => void }
+
+const line = (color: string, width = 0.7, dash?: number[], casing?: string) => (c: CanvasRenderingContext2D, x: number, y: number, w: number, px: PxFn) => {
+  c.lineCap = dash ? 'butt' : 'round';
+  if (casing) { c.strokeStyle = casing; c.lineWidth = px(width + 0.6); c.beginPath(); c.moveTo(x, y); c.lineTo(x + w, y); c.stroke(); }
+  c.strokeStyle = color; c.lineWidth = px(width); c.setLineDash(dash ? dash.map(px) : []);
+  c.beginPath(); c.moveTo(x, y); c.lineTo(x + w, y); c.stroke(); c.setLineDash([]);
+};
+const box = (fill: string, stroke?: string, dash?: number[]) => (c: CanvasRenderingContext2D, x: number, y: number, w: number, px: PxFn) => {
+  c.fillStyle = fill; c.fillRect(x, y - px(1.3), w, px(2.6));
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = px(0.3); c.setLineDash(dash ? dash.map(px) : []); c.strokeRect(x, y - px(1.3), w, px(2.6)); c.setLineDash([]); }
+};
+const swatches = (colors: string[]) => (c: CanvasRenderingContext2D, x: number, y: number, w: number, px: PxFn) => {
+  const sw = w / colors.length;
+  colors.forEach((col, i) => { c.fillStyle = col; c.fillRect(x + i * sw, y - px(1.3), sw - px(0.3), px(2.6)); });
+};
+const dots = (colors: string[]) => (c: CanvasRenderingContext2D, x: number, y: number, w: number, px: PxFn) => {
+  colors.forEach((col, i) => { const cx = x + px(1.6) + i * px(3.6); c.fillStyle = '#ffffff'; c.beginPath(); c.arc(cx, y, px(1.55), 0, Math.PI * 2); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(cx, y, px(1.15), 0, Math.PI * 2); c.fill(); });
+  void w;
+};
+const gradient = (stops: string[]) => (c: CanvasRenderingContext2D, x: number, y: number, w: number, px: PxFn) => {
+  const g = c.createLinearGradient(x, 0, x + w, 0);
+  stops.forEach((col, i) => g.addColorStop(i / (stops.length - 1), col));
+  c.strokeStyle = g; c.lineWidth = px(1.1); c.lineCap = 'round'; c.beginPath(); c.moveTo(x, y); c.lineTo(x + w, y); c.stroke();
+};
+
+const RISK = ['#d6203c', '#f5a623'];
+const SLOPE = ['#f0d600', '#f28c00', '#e8251f', '#b0168d'];
+const DANGER = ['#ccff66', '#ffff00', '#ff9900', '#ff0000'];
+
+/** Grobe Zeilenzahl der Legende für das Seitenlayout (vor dem Kartenaufbau). */
+function estimateLegendRows(o: PrintOptions, layers: Record<LayerId, boolean>): number {
+  let n = 2 + o.markerLegend.length + (o.timing?.ticks.length ? 1 : 0);
+  if (layers.risk) n++;
+  if (layers.slope) n++;
+  if (layers.avalanche) n++;
+  if (layers.forest) n++;
+  if (layers.wildlife) n += 2;
+  if (layers.trails) n++;
+  if (layers.paths) n += 2;
+  if (layers.pistes) n += 3;
+  if (layers.lifts) n++;
+  if (layers.contours) n++;
+  return n;
+}
+
+/** Legende aus dem, was tatsächlich auf der gedruckten Karte zu sehen ist (inkl. kurzer Erklärung). */
+function legendItems(o: PrintOptions, map: maplibregl.Map, state: { layers: Record<LayerId, boolean> }, hasTicks: boolean): LegendItem[] {
+  const zoom = map.getZoom();
+  const visible = (id: string) => {
+    const l = map.getLayer(id);
+    return !!l && map.getLayoutProperty(id, 'visibility') !== 'none' && zoom >= (l.minzoom ?? 0) && zoom < (l.maxzoom ?? 24);
+  };
+  /** Vektor-Ebene: nur, wenn im Ausschnitt wirklich etwas davon zu sehen ist */
+  const rendered = (...ids: string[]) => {
+    const ls = ids.filter(visible);
+    return ls.length > 0 && map.queryRenderedFeatures({ layers: ls }).length > 0;
+  };
+  const items: LegendItem[] = [];
+  const t = o.timing;
+  if (o.graded) items.push({ label: 'Route', desc: 'Farbe = Steigung', draw: gradient(['#2a9d8f', '#57c08d', '#e3c25b', '#f19a4a', '#e0533d']) });
+  else items.push({ label: t?.predicted ? 'Geplante Route' : 'Route', desc: t?.predicted && t.start != null ? `Start ${clock(t.start)} Uhr` : undefined, draw: line(o.color, 1.1, undefined, '#ffffff') });
+  items.push({ label: 'Start / Ziel', draw: dots(['#2f9e44', '#e03131']) });
+  if (hasTicks) items.push({ label: 'Uhrzeit', desc: t?.predicted ? 'laut Gehzeit-Prognose' : 'laut Aufzeichnung', draw: dots(['#0d9488']) });
+  for (const m of o.markerLegend) items.push({ label: m.label, draw: dots([m.color]) });
+  if (state.layers.risk && visible('risk')) items.push({ label: 'Lawinen-Check', desc: 'meiden · Grenzbereich', draw: swatches(RISK) });
+  if (state.layers.slope && visible('slope')) items.push({ label: 'Hangneigung', desc: '30° · 35° · 40° · 45°+', draw: swatches(SLOPE) });
+  if (rendered('aval-fill')) items.push({ label: 'Lawinengefahr', desc: 'Stufe 1–4 der Region', draw: swatches(DANGER) });
+  if (rendered('forest-fill')) items.push({ label: 'Wald', draw: box('rgba(47,125,79,.32)', 'rgba(29,94,56,.6)') });
+  if (rendered('wildlife-line', 'wildlife-fill')) items.push({ label: 'Wildschutzgebiet', desc: 'Wege nicht verlassen', draw: box('rgba(214,51,108,.08)', '#d6336c', [1, 0.7]) });
+  if (rendered('nature-line')) items.push({ label: 'Naturschutzgebiet', draw: line('#2f9e44', 0.45, [1.3, 0.7]) });
+  if (rendered('trails-line')) items.push({ label: 'Markierter Wanderweg', draw: (c, x, y, w, px) => { line('#8b2fc9', 0.7)(c, x, y - px(0.7), w, px); line('#be185d', 0.7)(c, x, y + px(0.7), w, px); } });
+  if (rendered('path')) items.push({ label: 'Pfad / Steig', draw: line('#7b4f2c', 0.4, [0.8, 0.55]) });
+  if (rendered('track')) items.push({ label: 'Fahrweg / Forstweg', draw: line('#8a7f73', 0.45, [1.6, 0.6]) });
+  if (rendered('pistes-down')) items.push({ label: 'Skipiste', desc: 'blau · rot · schwarz', draw: (c, x, y, w, px) => { const s = w / 3; line('#1c7ed6', 0.7)(c, x, y, s - px(0.4), px); line('#e03131', 0.7)(c, x + s, y, s - px(0.4), px); line('#212529', 0.7)(c, x + 2 * s, y, s - px(0.4), px); } });
+  if (rendered('pistes-nordic')) items.push({ label: 'Loipe', draw: line('#6741d9', 0.55, [1.2, 0.65]) });
+  if (rendered('pistes-skitour', 'pistes-hike')) items.push({ label: 'Skitour / Winterwanderweg', draw: (c, x, y, w, px) => { line('#e8590c', 0.55, [0.65, 0.65])(c, x, y - px(0.6), w, px); line('#c2255c', 0.55)(c, x, y + px(0.7), w, px); } });
+  if (rendered('aerialway')) items.push({ label: 'Lift / Bergbahn', draw: line('#1f2328', 0.45, [2.4, 0.4]) });
+  if (rendered('contour-pre', 'contour-index-pre', 'contour', 'contour-index')) items.push({ label: 'Höhenlinien', desc: 'Zählkurven beschriftet', draw: (c, x, y, w, px) => { line('#b39f8a', 0.25)(c, x, y - px(0.7), w, px); line('#9a8268', 0.45)(c, x, y + px(0.7), w, px); } });
+  return items;
+}
+
+interface Box { x: number; y: number; w: number; h: number }
+interface Ink { px: PxFn; font: (s: number, w?: number) => string; ink: string; soft: string; faint: string; plan: string; stops: [number, number][] | null }
+
+/** Höhenprofil mit Uhrzeiten (wie in der App: Planfarbe bzw. Steigungsverlauf, gestrichelte Stundenmarken). */
+function drawProfile(c: CanvasRenderingContext2D, o: PrintOptions, cum: number[], total: number, b: Box, k: Ink) {
+  const { px, font, soft, faint, plan, stops } = k;
+  const ele = smoothElevation(o.points, cum);
+  const vals = ele.filter((e): e is number => e != null);
+  if (vals.length < 2 || total <= 0) return;
+  const ticks = o.timing?.ticks ?? [];
+  const topPad = px(ticks.length ? 5.2 : 2.5), botPad = px(5);
+  const left = b.x + px(11), w = b.w - px(11), top = b.y + topPad, h = b.h - topPad - botPad;
+  let mn = Math.min(...vals), mxE = Math.max(...vals);
+  const step = niceStep(Math.max(80, mxE - mn), 3);
+  mn = Math.floor((mn - step * 0.15) / step) * step; mxE = Math.ceil((mxE + step * 0.15) / step) * step;
+  const X = (d: number) => left + (d / total) * w, Y = (e: number) => top + (1 - (e - mn) / (mxE - mn)) * h;
+
+  // Raster + Höhenachse
+  c.lineWidth = px(0.2); c.font = font(2.3, 500); c.textAlign = 'right'; c.textBaseline = 'middle';
+  for (let e = mn; e <= mxE + 0.1; e += step) {
+    c.strokeStyle = e === mn ? '#c9ced4' : '#eceef1'; c.beginPath(); c.moveTo(left, Y(e)); c.lineTo(left + w, Y(e)); c.stroke();
+    c.fillStyle = soft; c.fillText(`${e.toLocaleString('de-DE')} m`, left - px(1.4), Y(e));
+  }
+  // Streckenachse
+  c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+  const kmStep = total > 40000 ? 10000 : total > 20000 ? 5000 : total > 8000 ? 2000 : total > 3000 ? 1000 : 500;
+  for (let d = 0; d <= total + 1; d += kmStep) { c.fillStyle = soft; c.fillText(`${(d / 1000).toLocaleString('de-DE')} km`, X(d), top + h + px(3.8)); }
+
+  // Fläche + Linie
+  const every = Math.max(1, Math.floor(o.points.length / 1500));
+  const path = new Path2D();
+  let first = true;
+  for (let i = 0; i < o.points.length; i += every) { const e = ele[i]; if (e == null) continue; if (first) { path.moveTo(X(cum[i]), Y(e)); first = false; } else path.lineTo(X(cum[i]), Y(e)); }
+  const lastE = ele[ele.length - 1] ?? vals[vals.length - 1];
+  path.lineTo(X(total), Y(lastE));
+  const area = new Path2D(path); area.lineTo(X(total), top + h); area.lineTo(X(0), top + h); area.closePath();
+  if (stops) {
+    const g = c.createLinearGradient(left, 0, left + w, 0);
+    for (const [t, gr] of stops) g.addColorStop(t, slopeColor(gr));
+    c.save(); c.globalAlpha = 0.28; c.fillStyle = g; c.fill(area); c.restore();
+    c.strokeStyle = g; c.lineWidth = px(0.65);
+  } else {
+    const g = c.createLinearGradient(0, top, 0, top + h);
+    g.addColorStop(0, hexA(o.color, 0.35)); g.addColorStop(1, hexA(o.color, 0.05));
+    c.fillStyle = g; c.fill(area);
+    c.strokeStyle = o.color; c.lineWidth = px(0.55);
+  }
+  c.lineJoin = 'round'; c.stroke(path);
+
+  // Markierungen
+  for (const m of o.profileMarkers) {
+    const i = cum.findIndex((x) => x >= m.d); const e = ele[i < 0 ? ele.length - 1 : i];
+    if (e == null) continue;
+    c.fillStyle = '#ffffff'; c.beginPath(); c.arc(X(m.d), Y(e), px(1.3), 0, Math.PI * 2); c.fill();
+    c.fillStyle = m.color; c.beginPath(); c.arc(X(m.d), Y(e), px(0.95), 0, Math.PI * 2); c.fill();
+  }
+
+  // Uhrzeiten: gestrichelte Stundenlinien mit Beschriftung oben (wie in der App)
+  if (ticks.length) {
+    c.font = font(2.3, 700); c.textAlign = 'center'; c.fillStyle = plan; c.strokeStyle = hexA(plan, 0.7); c.lineWidth = px(0.25);
+    let lastX = -Infinity;
+    for (const t of ticks) {
+      const x = X(t.d);
+      c.setLineDash([px(0.8), px(0.8)]); c.beginPath(); c.moveTo(x, top - px(0.6)); c.lineTo(x, top + h); c.stroke(); c.setLineDash([]);
+      if (x - lastX > px(9)) { c.fillText(t.label, x, top - px(1.6)); lastX = x; }
+    }
+    // Ankunft am Ende, wenn Platz ist
+    const end = o.timing?.end;
+    if (end != null) {
+      c.font = font(2.2, 600);
+      const txt = `Ziel ${o.timing?.predicted ? 'ca. ' : ''}${clock(end)}`, tw = c.measureText(txt).width;
+      if (X(total) - tw - lastX > px(7)) { c.textAlign = 'right'; c.fillStyle = faint; c.fillText(txt, X(total), top - px(1.6)); }
+    }
+  }
+  c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+}
+
+const hexA = (hex: string, a: number) => {
+  const v = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return `rgba(${v[0]},${v[1]},${v[2]},${a})`;
+};
 
 export async function canvasToPdf(canvas: HTMLCanvasElement, paper: PaperId): Promise<Blob> {
   const { jsPDF } = await import('jspdf');
