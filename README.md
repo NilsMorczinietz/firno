@@ -88,7 +88,8 @@ npm run dev:emu             # second terminal: app against the emulators
 
 | Command | What it checks |
 |---|---|
-| `npm test` | Unit tests – GPX parsing, codec, analysis, pace model, slope, avalanche check, runout |
+| `npm test` | Unit tests – GPX parsing, codec, analysis, pace model, slope, avalanche check, runout, wind drift |
+| `npm run test:e2e` | Browser smoke tests (Playwright, desktop + mobile) against the production build – run `npm run build` first |
 | `npm run test:rules` | Firestore security rules in the emulator |
 | `npm run test:functions` | Cloud Functions in the emulator |
 | `npm run build` | Typecheck and production build |

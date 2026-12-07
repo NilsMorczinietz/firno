@@ -20,11 +20,13 @@ interface Props {
   color?: string;
   /** Colour line and area by gradient – like the tour on the map. */
   graded?: boolean;
+  /** Freezing level (m a.s.l.) at the expected time of passing distance d; null = unknown */
+  freezing?: (d: number) => number | null;
 }
 
 const SLOPE_COLORS: [number, string][] = [[45, '#b0168d'], [40, '#e8251f'], [35, '#f28c00'], [30, '#f0d600']];
 
-export function ElevationProfile({ points, cum, ele, hoverD, onHover, onPick, ticks = [], markers = [], slopes, timeAt, color = 'var(--accent)', graded = false }: Props) {
+export function ElevationProfile({ points, cum, ele, hoverD, onHover, onPick, ticks = [], markers = [], slopes, timeAt, color = 'var(--accent)', graded = false, freezing }: Props) {
   const ref = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 600, h: 140 });
   useEffect(() => {
@@ -36,11 +38,15 @@ export function ElevationProfile({ points, cum, ele, hoverD, onHover, onPick, ti
   }, []);
 
   const total = cum[cum.length - 1] ?? 0;
+  const fzPts = freezing && total > 0 ? Array.from({ length: 81 }, (_, i) => { const d = (total * i) / 80; return { d, v: freezing(d) }; }).filter((q): q is { d: number; v: number } => q.v != null) : [];
+  const fzLo = fzPts.length ? Math.min(...fzPts.map((q) => q.v)) : NaN, fzHi = fzPts.length ? Math.max(...fzPts.map((q) => q.v)) : NaN;
   const { minE, maxE, pathLine, pathArea, sx, sy, yTicks, xTicks, padL, padB, padT } = useMemo(() => {
     const W = size.w, H = size.h;
     const padL = 44, padR = 10, padT = ticks.length ? 18 : 8, padB = slopes ? 30 : 22;
     const vals = ele.filter((e): e is number => e != null);
     let minE = vals.length ? Math.min(...vals) : 0, maxE = vals.length ? Math.max(...vals) : 100;
+    // Stretch the axis to show the freezing level if it is reasonably close to the route
+    if (Number.isFinite(fzLo)) { if (fzHi <= maxE + 800 && fzHi > maxE) maxE = fzHi; if (fzLo >= minE - 400 && fzLo < minE) minE = fzLo; }
     const span = Math.max(80, maxE - minE);
     minE = Math.floor((minE - span * 0.08) / 10) * 10; maxE = Math.ceil((maxE + span * 0.12) / 10) * 10;
     const sx = (d: number) => padL + (total ? (d / total) * (W - padL - padR) : 0);
@@ -67,7 +73,7 @@ export function ElevationProfile({ points, cum, ele, hoverD, onHover, onPick, ti
     const xTicks: number[] = [];
     for (let v = 0; v <= total; v += xs) xTicks.push(v);
     return { minE, maxE, pathLine: line, pathArea: area, sx, sy, yTicks, xTicks, padL, padB, padT };
-  }, [points, cum, ele, size, total, ticks.length, slopes]);
+  }, [points, cum, ele, size, total, ticks.length, slopes, fzLo, fzHi]);
 
   const hoverIdx = useMemo(() => {
     if (hoverD == null) return -1;
@@ -95,7 +101,13 @@ export function ElevationProfile({ points, cum, ele, hoverD, onHover, onPick, ti
   const he = hoverIdx >= 0 ? ele[hoverIdx] : null;
   const ht = hoverD != null && timeAt ? timeAt(hoverD) : null;
   const hs = hoverD != null && slopes?.length ? slopes[Math.min(slopes.length - 1, Math.round(hoverD / (slopes[1]?.d || 25)))]?.slope : null;
+  const hf = hoverD != null && freezing ? freezing(hoverD) : null;
+  // Freezing level along the route, drawn as a dashed line clipped to the plot area
+  const fzPath = fzPts.map((q, i) => `${i ? 'L' : 'M'}${sx(q.d).toFixed(1)},${sy(q.v).toFixed(1)}`).join('');
+  const fzAbove = fzPts.length > 0 && fzPts.every((q) => q.v > maxE), fzBelow = fzPts.length > 0 && fzPts.every((q) => q.v < minE);
+  const fzLast = [...fzPts].reverse().find((q) => q.v >= minE && q.v <= maxE);
   const tipW = 150;
+  const tipLines = [ht != null, hs != null, hf != null].filter(Boolean).length;
   const tipX = hx != null ? (hx + tipW + 12 > size.w ? hx - tipW - 8 : hx + 8) : 0;
 
   return (
@@ -113,6 +125,7 @@ export function ElevationProfile({ points, cum, ele, hoverD, onHover, onPick, ti
           <stop offset="0" stopColor={color} stopOpacity="0.35" />
           <stop offset="1" stopColor={color} stopOpacity="0.04" />
         </linearGradient>
+        <clipPath id={`${gid}-c`}><rect x={padL} y={padT} width={Math.max(0, size.w - 10 - padL)} height={Math.max(0, H - padB - padT)} /></clipPath>
         {gradeStops && (
           <>
             <linearGradient id={`${gid}-g`} gradientUnits="userSpaceOnUse" x1={padL} x2={size.w - 10} y1="0" y2="0">
@@ -146,6 +159,17 @@ export function ElevationProfile({ points, cum, ele, hoverD, onHover, onPick, ti
           <path d={pathLine} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" />
         </>
       )}
+      {fzPts.length > 1 && !fzAbove && !fzBelow && (
+        <g aria-label="Nullgradgrenze zur erwarteten Uhrzeit" pointerEvents="none">
+          <path d={fzPath} fill="none" stroke="#1c7ed6" strokeWidth="1.5" strokeDasharray="5 4" clipPath={`url(#${gid}-c)`} />
+          {fzLast && <text x={Math.min(sx(fzLast.d), size.w - 14)} y={sy(fzLast.v) - 4} textAnchor="end" style={{ fill: '#1c7ed6', fontWeight: 700 }}>0 °C</text>}
+        </g>
+      )}
+      {(fzAbove || fzBelow) && (
+        <text x={padL + 8} y={H - padB - 8} style={{ fill: '#1c7ed6', fontWeight: 600, paintOrder: 'stroke', stroke: 'var(--card)', strokeWidth: 3 }}>
+          {fzAbove ? `0 °C-Grenze über der Route (≈ ${meters(fzLo)})` : `0 °C-Grenze unter der Route (≈ ${meters(fzHi)}) – Frost`}
+        </text>
+      )}
       {slopes && slopes.length > 1 && (
         <g aria-label="Hangneigung entlang der Route">
           {slopes.map((s, i) => {
@@ -173,11 +197,12 @@ export function ElevationProfile({ points, cum, ele, hoverD, onHover, onPick, ti
           <line x1={hx} x2={hx} y1={padT} y2={H - padB} stroke="var(--ink)" strokeWidth="1" />
           {he != null && <circle cx={hx} cy={sy(he)} r="5" fill={color} stroke="#fff" strokeWidth="2" />}
           <g transform={`translate(${tipX},${padT + 2})`}>
-            <rect width={tipW} height={ht != null || hs != null ? 50 : 36} rx="6" fill="var(--card)" stroke="var(--line-2)" />
+            <rect width={tipW} height={22 + Math.max(1, tipLines) * 14} rx="6" fill="var(--card)" stroke="var(--line-2)" />
             <text x="8" y="15" style={{ fill: 'var(--ink)', fontWeight: 700 }}>{he != null ? meters(he) : '–'} · {km(hoverD)}</text>
             {ht != null && <text x="8" y="30" style={{ fill: 'var(--plan)', fontWeight: 600 }}>ca. {clock(ht)} Uhr</text>}
             {hs != null && <text x="8" y={ht != null ? 44 : 30}>Hang {Math.round(hs)}°</text>}
-            {ht == null && hs == null && <text x="8" y="30">Höhe · Strecke</text>}
+            {hf != null && <text x="8" y={30 + ([ht, hs].filter((v) => v != null).length) * 14} style={{ fill: '#1c7ed6' }}>0 °C-Grenze {meters(hf)}</text>}
+            {tipLines === 0 && <text x="8" y="30">Höhe · Strecke</text>}
           </g>
         </g>
       )}

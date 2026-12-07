@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   web:
-    name: Web app · typecheck, tests, build
+    name: Web app · typecheck, tests, build, browser tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -28,6 +28,17 @@ jobs:
         run: npm test
       - name: Typecheck & production build
         run: npm run build
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browser smoke tests (desktop + mobile)
+        run: npx playwright test
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7
       - name: Bundle size
         run: |
           echo "### Bundle" >> "$GITHUB_STEP_SUMMARY"

@@ -5,6 +5,7 @@ import { fitModel, predict, timeAtDistance, type Activity, type ModelTrack } fro
 import { clock } from './lib/format';
 import { analyze, type Analysis } from './lib/analysis';
 import type { TrackPoint } from './lib/geo';
+import { forecastAt, type Forecast } from './services/weather';
 
 export function modelTracks(tracks: ReturnType<typeof useApp.getState>['tracks']): ModelTrack[] {
   return tracks
@@ -106,4 +107,22 @@ export function useViewTiming(): ViewTiming | null {
     const endLate = start + (doc.plan.predicted?.high ?? pred.high * k) * 1000;
     return { source: 'plan', start, end: start + totalSec * 1000, endLate, timeAt: (d) => start + secAt(d) * 1000, ticks: hourTicks(start, start + totalSec * 1000, distAt) };
   }, [a, doc, model]);
+}
+
+/** Weather forecast at the highest point of a route (same request as the plan checks → served from the cache). */
+export function useSummitForecast(a: Analysis | null): Forecast | null {
+  const top = useMemo(() => {
+    if (!a) return null;
+    let bi = 0; a.ele.forEach((e, i) => { if (e != null && e > (a.ele[bi] ?? -1e9)) bi = i; });
+    return { ele: a.ele[bi], lat: a.points[bi].lat, lon: a.points[bi].lon };
+  }, [a]);
+  const [fc, setFc] = useState<Forecast | null>(null);
+  useEffect(() => {
+    setFc(null);
+    if (!top) return;
+    let alive = true;
+    const t = setTimeout(() => { forecastAt(top.lat, top.lon, top.ele).then((f) => alive && setFc(f)).catch(() => {}); }, 700);
+    return () => { alive = false; clearTimeout(t); };
+  }, [top]);
+  return fc;
 }

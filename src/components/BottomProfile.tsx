@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { X, ChevronDown, ChevronUp } from 'lucide-react';
 import { useApp } from '../store/app';
-import { useSelectedAnalysis, useModel, analysisOf, useViewTiming } from '../hooks';
+import { useSelectedAnalysis, useModel, analysisOf, useViewTiming, useSummitForecast } from '../hooks';
+import { freezingAt } from '../services/weather';
 import { planPoints } from '../services/planner';
 import { predict, timeAtDistance } from '../lib/model';
 import { MARKER_TYPES } from '../services/db';
@@ -20,6 +21,7 @@ export function BottomProfile() {
   const a = isPlan ? planA : sel;
   const pred = useMemo(() => (isPlan && planA ? predict(model, planA.segments, s.plan.condition, s.plan.buffer) : null), [isPlan, planA, model, s.plan.condition, s.plan.buffer]);
   const viewTiming = useViewTiming();
+  const fc = useSummitForecast(isPlan ? planA : null);
   if (!a) return null;
 
   const start = (() => { const [h, m] = s.plan.startTime.split(':').map(Number); const [y, mo, d] = s.plan.date.split('-').map(Number); return new Date(y, mo - 1, d, h, m).getTime(); })();
@@ -62,6 +64,7 @@ export function BottomProfile() {
         points={a.points} cum={a.cum} ele={a.ele} hoverD={s.hoverD} onHover={s.setHoverD} onPick={pick}
         ticks={ticks} markers={markers} color={isPlan ? 'var(--plan)' : 'var(--accent)'} graded={!isPlan}
         timeAt={pred ? (d) => start + timeAtDistance(pred, d) * 1000 : viewTiming ? viewTiming.timeAt : (d) => timeAtTrack(a, d)}
+        freezing={pred && fc ? (d) => freezingAt(fc, start + timeAtDistance(pred, d) * 1000) : undefined}
       />}
     </section>
   );

@@ -12,7 +12,7 @@ ui-debug.log*
 test-results
 playwright-report
 
-# lokal: Design-Referenzen Dritter (nicht veröffentlichen), Build-Zwischenstände
+# local only: third-party design references (do not publish), build intermediates
 docs/reference/
 *.tsbuildinfo
 functions/src/*.gen.ts

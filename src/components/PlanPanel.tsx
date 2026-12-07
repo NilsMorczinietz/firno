@@ -12,7 +12,7 @@ import { planPoints, undo, canUndo, reverseRoute, closeLoop, setRouting, importR
 import type { AvoidSpot } from '../services/places';
 import { regionAt, bulletinFor, DANGER, type RegionBulletin } from '../services/avalanche';
 import { riskParams, riskSpans, runoutSpans, judge, ASPECTS, ASPECT_DE, aspectIndex, type RunoutInfo } from '../lib/risk';
-import { forecastAt, alertsAt, windDirName, type Forecast, type Alert as WxAlert, type AlertSource } from '../services/weather';
+import { forecastAt, alertsAt, windDirName, freezingAt, type Forecast, type Alert as WxAlert, type AlertSource } from '../services/weather';
 import { parseGpx } from '../lib/gpx';
 import { buildMeta } from '../services/importer';
 import { createTrack, replaceGeometry, type TrackDoc } from '../services/db';
@@ -411,7 +411,7 @@ function PlanEditor() {
 
           {mobile && (
             <div className="card panel-profile" style={{ padding: 6 }}>
-              <ElevationProfile points={a.points} cum={a.cum} ele={a.ele} hoverD={s.hoverD} onHover={s.setHoverD} ticks={ticks} slopes={slopes?.samples} timeAt={(d) => start + timeAtDistance(pred, d) * 1000} color="var(--plan)" />
+              <ElevationProfile points={a.points} cum={a.cum} ele={a.ele} hoverD={s.hoverD} onHover={s.setHoverD} ticks={ticks} slopes={slopes?.samples} timeAt={(d) => start + timeAtDistance(pred, d) * 1000} freezing={fc ? (d) => freezingAt(fc, start + timeAtDistance(pred, d) * 1000) : undefined} color="var(--plan)" />
             </div>
           )}
 

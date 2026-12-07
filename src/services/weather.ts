@@ -22,6 +22,8 @@ export interface Forecast {
   /** Wind and new snow of the last 72 hours with a wind-drifted snow estimate */
   past72: DriftReview;
   freezingNow: number | null;
+  /** Freezing level (m a.s.l.) for every model hour (3 days back, 6 days ahead), t = epoch ms */
+  freezing: { t: number; v: number | null }[];
 }
 
 type OMResp = {
@@ -76,6 +78,7 @@ function mapResp(r: OMResp): Forecast {
       windDir: c.wind_direction_10m, snowDepth: c.snow_depth ?? null, cloud: c.cloud_cover, humidity: c.relative_humidity_2m, isDay: c.is_day === 1,
     },
     days, hours, newSnow24: sumSnow(24), newSnow72: sumSnow(72), past72: driftReview(past, c.snow_depth ?? null), freezingNow: h.freezing_level_height[idx] ?? null,
+    freezing: h.time.map((t, i) => ({ t: new Date(t).getTime(), v: h.freezing_level_height[i] ?? null })),
   };
 }
 
@@ -354,4 +357,16 @@ export function beaufort(kmh: number): number {
   const lim = [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118];
   const i = lim.findIndex((l) => kmh < l);
   return i < 0 ? 12 : i;
+}
+
+/** Freezing level at a point in time, linearly interpolated between model hours; null outside the forecast range. */
+export function freezingAt(fc: Forecast, ms: number): number | null {
+  const f = fc.freezing;
+  if (!f.length || ms < f[0].t || ms > f[f.length - 1].t) return null;
+  let lo = 0, hi = f.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (f[m].t <= ms) lo = m; else hi = m; }
+  const a = f[lo], b = f[hi];
+  if (a.v == null || b.v == null) return a.v ?? b.v;
+  const k = b.t > a.t ? (ms - a.t) / (b.t - a.t) : 0;
+  return a.v + (b.v - a.v) * k;
 }
