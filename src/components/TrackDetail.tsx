@@ -270,7 +270,7 @@ export function TrackDetail() {
       )}
 
       {t.kind === 'track' && <Section title="Bedingungen am Tourtag" defaultOpen={false}><div className="sec-pad"><DayConditionsCard t={t} bare /></div></Section>}
-      {t.kind === 'plan' && <Section title="Bedingungen am Tourtag" defaultOpen={t.date >= localDateString()}><div className="sec-pad"><PlanDayCard t={t} /></div></Section>}
+      {t.kind === 'plan' && <Section title="Tourtag & Sicherheits-Check" defaultOpen={t.date >= localDateString()}><div className="sec-pad"><PlanDayCard t={t} /></div></Section>}
 
       <Section title={`Markierungen (${t.markers.length})`} defaultOpen={t.markers.length > 0 || s.markMode}
         aside={<button type="button" className="mini" aria-pressed={s.markMode} onClick={() => s.setMarkMode(!s.markMode)}><MapPin size={15} /> {s.markMode ? 'Fertig' : 'Markieren'}</button>}>

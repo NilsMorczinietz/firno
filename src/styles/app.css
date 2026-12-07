@@ -1008,3 +1008,12 @@ a.scard, a.chipbtn { color: inherit; text-decoration: none; }
 .checks-more > summary::-webkit-details-marker { display: none; }
 .checks-more > summary svg { color: var(--ok); flex: none; }
 .checks-more[open] > summary { border-style: solid; }
+
+/* Read-only plan view: expandable safety check */
+.check-toggle { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: var(--radius); border: 1px solid var(--line-2); background: var(--card); color: var(--ink); text-align: left; cursor: pointer; font: inherit; font-size: 14px; }
+.check-toggle > span { flex: 1; }
+.check-toggle > svg:first-child { color: var(--ok); flex: none; }
+.check-toggle.warn > svg:first-child { color: var(--warn); }
+.check-toggle.danger > svg:first-child { color: var(--danger); }
+.check-toggle.danger { border-color: color-mix(in srgb, var(--danger) 45%, var(--line-2)); }
+.check-toggle .cat-chev { transition: transform .15s; flex: none; }
