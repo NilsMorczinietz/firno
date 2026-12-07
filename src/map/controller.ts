@@ -9,7 +9,7 @@ import { decodeTrack } from '../lib/codec';
 import { cumulativeDistance, pointAtDistance, nearestAlong, pointInGeometry, type TrackPoint } from '../lib/geo';
 import { sunPosition } from '../lib/sun';
 import { DANGER, avalancheRegions, bulletinFor } from '../services/avalanche';
-import { riskParams } from '../lib/risk';
+import { riskParams, type RiskParams } from '../lib/risk';
 import { SAT_MODES, satTiles, satDates, bestDate } from '../services/satellite';
 import { wxCaps, wxImageUrl, defaultTime, type WxLayer } from '../services/dwdmaps';
 import { loadIncidents, loadProfiles, type Incident, type SnowProfile } from '../services/observations';
@@ -45,10 +45,12 @@ const pending = new Map<number, { res: (b: unknown) => void; rej: (e: Error) => 
 const workerFor = (z: number, x: number, y: number) => pool[Math.abs((x * 73856093) ^ (y * 19349663) ^ z) % pool.length];
 
 export interface RunoutHit { cls: 1 | 2; slope: number; aspect: number; ele: number; dist: number; drop: number }
-/** Are the points in the runout zone of a slope that is critical today? (null = no, or no bulletin) */
-export async function runoutAt(pts: { lat: number; lon: number }[]): Promise<(RunoutHit | null)[]> {
+/** Are the points in the runout zone of a critical slope? (null = no, or no bulletin)
+ *  Without `params` today's bulletin of each region counts; with `params` (e.g. the bulletin for a planned day) that one everywhere. */
+export async function runoutAt(pts: { lat: number; lon: number }[], params?: RiskParams): Promise<(RunoutHit | null)[]> {
   if (!pool.length || !pts.length) return pts.map(() => null);
-  await riskReady;
+  if (!params) await riskReady;
+  const key = params ? JSON.stringify(params) : undefined;
   // group per tile (z12) and send to the responsible worker
   const groups = new Map<string, { w: Worker; idx: number[] }>();
   pts.forEach((p, i) => {
@@ -62,7 +64,7 @@ export async function runoutAt(pts: { lat: number; lon: number }[]): Promise<(Ru
   await Promise.all([...groups.values()].map(({ w, idx }) => new Promise<void>((res, rej) => {
     const id = ++seq;
     pending.set(id, { res: (d) => { (d as (RunoutHit | null)[]).forEach((h, k) => { out[idx[k]] = h; }); res(); }, rej });
-    w.postMessage({ type: 'runout-pts', id, pts: idx.map((i) => [pts[i].lat, pts[i].lon]) });
+    w.postMessage({ type: 'runout-pts', id, pts: idx.map((i) => [pts[i].lat, pts[i].lon]), params, key });
   })));
   return out;
 }

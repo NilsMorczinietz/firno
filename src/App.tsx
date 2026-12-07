@@ -224,7 +224,7 @@ function DialogFor({ d }: { d: NonNullable<ReturnType<typeof useApp.getState>['d
     case 'import': return <ImportDialog files={d.files} kind={d.kind} />;
     case 'export': return <ExportDialog source={d.source} />;
     case 'emergency': return <EmergencyDialog lat={d.lat} lon={d.lon} />;
-    case 'avalanche': return <AvalancheDialog regionId={d.regionId} />;
+    case 'avalanche': return <AvalancheDialog regionId={d.regionId} bulletin={d.bulletin} />;
     case 'marker': return <MarkerDialog d={d.d} lat={d.lat} lon={d.lon} ele={d.ele} editId={d.editId} />;
     case 'confirm': return <ConfirmDialog {...d} />;
     case 'share': return <ShareDialog />;

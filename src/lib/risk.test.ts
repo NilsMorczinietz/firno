@@ -4,7 +4,7 @@ import type { RegionBulletin } from '../services/avalanche';
 
 const bulletin = (over: Partial<RegionBulletin>): RegionBulletin => ({
   regionId: 'AT-07-01', regionName: 'Test', maxLevel: 3, ratings: [], problems: [], highlights: '', activity: '', snowpack: '', tendency: '',
-  headline: '', validFrom: '', validTo: '', published: '', lang: 'de', provider: 'AT-07', ...over,
+  headline: '', validFrom: '', validTo: '', published: '', lang: 'de', provider: 'AT-07', trend: null, ...over,
 });
 
 describe('avalanche check (reduction method)', () => {
@@ -58,5 +58,18 @@ describe('runout sections along the route', () => {
     const hits = S.map((_, i) => (i === 2 || i === 12 ? hit(1) : null));
     expect(runoutSpans(S, hits)).toHaveLength(2);
     expect(runoutSpans(S, hits, (i) => i === 12)).toHaveLength(1);
+  });
+});
+
+describe('suitable danger level without a bulletin', () => {
+  it('follows the slope limits 40° / 35° / 30°', async () => {
+    const { suitableLevel, levelParams } = await import('./risk');
+    const s = (...deg: number[]) => deg.map((slope) => ({ slope }));
+    expect(suitableLevel(s(20, 29)).level).toBe(4);
+    expect(suitableLevel(s(20, 31)).level).toBe(3);
+    expect(suitableLevel(s(36)).level).toBe(2);
+    expect(suitableLevel(s(42)).level).toBe(1);
+    expect(suitableLevel(s(42)).steepest).toBe(42);
+    expect(levelAt(levelParams(3), 1500)).toBe(3);
   });
 });

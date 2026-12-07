@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { TrackDoc, Profile, ShareDoc } from '../services/db';
 import type { TrackPoint } from '../lib/geo';
 import type { Activity, Condition } from '../lib/model';
-import type { AvalancheReport } from '../services/avalanche';
+import type { AvalancheReport, RegionBulletin } from '../services/avalanche';
 import type { SatMode, SatDate } from '../services/satellite';
 import type { WxLayer, WxCaps } from '../services/dwdmaps';
 import type { AvoidSpot, RoutingMode } from '../services/places';
@@ -30,7 +30,7 @@ export type Dialog =
   | { type: 'import'; files: File[]; kind?: 'track' | 'plan' }
   | { type: 'export'; source: 'track' | 'plan' | 'share' }
   | { type: 'emergency'; lat?: number; lon?: number }
-  | { type: 'avalanche'; regionId: string }
+  | { type: 'avalanche'; regionId: string; /** a specific bulletin (e.g. for a planned day) instead of the loaded report */ bulletin?: RegionBulletin }
   | { type: 'marker'; d: number; lat: number; lon: number; ele: number | null; editId?: string }
   | { type: 'confirm'; title: string; text: string; confirmLabel: string; danger?: boolean; requireText?: string; onConfirm: () => Promise<void> | void }
   | { type: 'share' }

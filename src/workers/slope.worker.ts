@@ -29,7 +29,7 @@ let regions: RiskRegion[] = [];
 
 type Msg =
   | { type: 'config'; regions: RiskRegion[] }
-  | { type: 'runout-pts'; id: number; pts: [number, number][] }
+  | { type: 'runout-pts'; id: number; pts: [number, number][]; params?: RiskParams; key?: string }
   | { type?: 'tile'; id: number; mode?: 'slope' | 'risk'; z: number; x: number; y: number };
 
 function regionAt(lon: number, lat: number): RiskRegion | null {
@@ -80,8 +80,9 @@ const canFlag = (p: RiskParams) => p.maxLevel >= 2 || p.core.length > 0;
 /** Can this bulletin produce an effective level ≥ 3 at all? */
 const canBe3 = (p: RiskParams) => p.maxLevel >= 3 || (p.maxLevel === 2 && p.core.length > 0);
 
-function runoutWindow(zr: number, tx: number, ty: number): Promise<RunWin | null> {
-  const key = `${zr}/${tx}/${ty}`;
+/** `ov`: fixed bulletin parameters for the whole window (route check for a planned day) instead of the configured regions. */
+function runoutWindow(zr: number, tx: number, ty: number, ov?: { key: string; params: RiskParams }): Promise<RunWin | null> {
+  const key = `${ov ? ov.key + '|' : ''}${zr}/${tx}/${ty}`;
   let p = runCache.get(key);
   if (p) { runCache.delete(key); runCache.set(key, p); return p; } // move most recently used to the back
   p = (async (): Promise<RunWin | null> => {
@@ -90,7 +91,7 @@ function runoutWindow(zr: number, tx: number, ty: number): Promise<RunWin | null
     const m = Math.min(T - 1, Math.ceil(2500 / res)); // margin: reach of large avalanches
     // Only compute if the window contains a region with a possible level ≥ 3
     const w0 = lonOf(tx - m / T, n), e0 = lonOf(tx + 1 + m / T, n), n0 = latOf(ty - m / T, n), s0 = latOf(ty + 1 + m / T, n);
-    if (!regions.some((r) => canBe3(r.params) && !(r.bbox[0] > e0 || r.bbox[2] < w0 || r.bbox[1] > n0 || r.bbox[3] < s0))) return null;
+    if (ov ? !canBe3(ov.params) : !regions.some((r) => canBe3(r.params) && !(r.bbox[0] > e0 || r.bbox[2] < w0 || r.bbox[1] > n0 || r.bbox[3] < s0))) return null;
     const W = T + 2 * m;
     const h = new Float32Array(W * W);
     const tiles = await Promise.all([-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => dem(zr, tx + dx, ty + dy))));
@@ -107,14 +108,14 @@ function runoutWindow(zr: number, tx: number, ty: number): Promise<RunWin | null
     // Region per 16×16 block
     const B = 16, bw = Math.ceil(W / B);
     const blockRegion: (RiskRegion | null)[] = new Array(bw * bw);
-    for (let by = 0; by < bw; by++) {
+    for (let by = 0; by < bw && !ov; by++) {
       const lat = latOf(ty + ((by + 0.5) * B - m) / T, n);
       for (let bx = 0; bx < bw; bx++) blockRegion[by * bw + bx] = regionAt(lonOf(tx + ((bx + 0.5) * B - m) / T, n), lat);
     }
     const r = computeRunout({ h, W, H: W, res }, (s, ele, asp, i) => {
-      const reg = blockRegion[(((i / W) | 0) / B | 0) * bw + ((i % W) / B | 0)];
-      if (!reg) return 0;
-      const v = judge(reg.params, s, ele, asp);
+      const params = ov ? ov.params : blockRegion[(((i / W) | 0) / B | 0) * bw + ((i % W) / B | 0)]?.params;
+      if (!params) return 0;
+      const v = judge(params, s, ele, asp);
       return v.level >= 3 && v.cls ? (v.cls as 1 | 2) : 0;
     });
     // store compactly: slope/aspect as integers only
@@ -123,7 +124,7 @@ function runoutWindow(zr: number, tx: number, ty: number): Promise<RunWin | null
     return { zr, tx, ty, m, W, res, cls: r.cls, src: r.src, h, slope, aspect };
   })().catch(() => null);
   runCache.set(key, p);
-  if (runCache.size > 3) runCache.delete(runCache.keys().next().value!);
+  if (runCache.size > 4) runCache.delete(runCache.keys().next().value!);
   return p;
 }
 
@@ -143,7 +144,7 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
       const gx = ((lon + 180) / 360) * n;
       const s = Math.sin((lat * Math.PI) / 180);
       const gy = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n;
-      const w = await runoutWindow(zr, Math.floor(gx), Math.floor(gy));
+      const w = await runoutWindow(zr, Math.floor(gx), Math.floor(gy), m.params && m.key ? { key: m.key, params: m.params } : undefined);
       if (!w) return null;
       const px = Math.floor((gx - w.tx) * T) + w.m, py = Math.floor((gy - w.ty) * T) + w.m;
       const i = py * w.W + px;

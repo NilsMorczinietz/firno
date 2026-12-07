@@ -74,6 +74,24 @@ export async function slopeAt(lat: number, lon: number, z = 14): Promise<{ slope
   return { slope, aspect };
 }
 
+/** Steepest slope in the surroundings of a point: like the reduction methods (Munter, Stop or Go, SLF), the
+ *  steepest part of the slope within ~20 m of the track counts, not the (often flattened) track bed itself.
+ *  Horn slope on the z13 grid (~6 m, baseline ~13 m ≈ the "20 × 20 m" of the methods) at the point and at
+ *  8 points `r` metres around it; the steepest one with its aspect. Coarse elevation models tend to flatten
+ *  steep terrain, so the check also flags slopes up to 5° below the limit as borderline. */
+const ROCK = 60;
+export async function slopeAround(lat: number, lon: number, r = 20): Promise<{ slope: number; aspect: number } | null> {
+  const dLat = r / 111_320, dLon = r / (111_320 * Math.cos((lat * Math.PI) / 180));
+  const pts: [number, number][] = [[lat, lon]];
+  for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; pts.push([lat + Math.cos(a) * dLat, lon + Math.sin(a) * dLon]); }
+  const res = await Promise.all(pts.map(([la, lo]) => slopeAt(la, lo, 13)));
+  // Rock faces above ~60° hold little snow and are not release slopes (cf. runout.ts: release 30–60°) – the
+  // steepest snow slope counts; only if everything around is rock, the point itself.
+  let best: { slope: number; aspect: number } | null = null;
+  for (const x of res) if (x && x.slope <= ROCK && (!best || x.slope > best.slope)) best = x;
+  return best ?? res[0];
+}
+
 /** Elevations for many points (for routes without elevation data). */
 export async function elevationsFor(points: LatLon[], z = 13): Promise<(number | null)[]> {
   return Promise.all(points.map((p) => elevationAt(p.lat, p.lon, z)));
@@ -82,7 +100,8 @@ export async function elevationsFor(points: LatLon[], z = 13): Promise<(number |
 export interface SlopeSample { d: number; slope: number; aspect: number; lat: number; lon: number; ele: number | null }
 export interface SlopeStats { samples: SlopeSample[]; over30: number; over35: number; over40: number; max: number }
 
-/** Slope angle (and aspect, elevation) along a line at fixed intervals. */
+/** Slope angle (and aspect, elevation) along a line at fixed intervals. The slope is that of the terrain around
+ *  the track (steepest within ~20 m, see slopeAround) – this is what matters for avalanches. */
 export async function slopeAlong(points: (LatLon & { ele?: number | null })[], cum: number[], step = 25): Promise<SlopeStats> {
   const total = cum[cum.length - 1] ?? 0;
   const samples: SlopeSample[] = [];
@@ -96,7 +115,7 @@ export async function slopeAlong(points: (LatLon & { ele?: number | null })[], c
     const ele = a.ele != null && b.ele != null ? a.ele + (b.ele - a.ele) * f : a.ele ?? b.ele ?? null;
     const idx = samples.length;
     samples.push({ d, slope: 0, aspect: 0, lat, lon, ele });
-    tasks.push(slopeAt(lat, lon).then((r) => { samples[idx].slope = r?.slope ?? 0; samples[idx].aspect = r?.aspect ?? 0; }));
+    tasks.push(slopeAround(lat, lon).then((r) => { samples[idx].slope = r?.slope ?? 0; samples[idx].aspect = r?.aspect ?? 0; }));
   }
   await Promise.all(tasks);
   // missing elevations from the terrain model

@@ -58,5 +58,7 @@ export default defineConfig({
   test: {
     environment: 'happy-dom',
     include: ['src/**/*.test.ts', 'tests/unit/**/*.test.ts'],
+    // local times (tour start, sun, firn timing) as on the users' devices – CI runs in UTC otherwise
+    env: { TZ: 'Europe/Berlin' },
   },
 });

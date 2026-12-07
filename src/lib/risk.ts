@@ -141,3 +141,15 @@ export function runoutSpans(samples: { d: number; lat: number; lon: number }[], 
   }
   return out;
 }
+
+/** Highest danger level (1–4) at which the route itself stays within the reduction-method slope limits – for days
+ *  without a bulletin. Core zones are unknown then; in them one level less applies. `steepest` = steepest sample. */
+export function suitableLevel(samples: { slope: number }[]): { level: number; steepest: number } {
+  const steepest = samples.reduce((m, s) => Math.max(m, s.slope), 0);
+  let level = 1;
+  for (let l = 2; l <= 4; l++) if (steepest < LIMIT[l] - 0.5) level = l; else break;
+  return { level, steepest };
+}
+
+/** Uniform parameters for a hypothetical danger level (all elevations, no core zones). */
+export const levelParams = (level: number): RiskParams => ({ bands: [{ level, lo: -1e4, hi: 1e4 }], core: [], maxLevel: level });

@@ -51,6 +51,8 @@ export interface Problem { type: string; aspects: string[]; elevation?: { lower?
 export interface RegionBulletin {
   regionId: string; regionName: string; maxLevel: number; ratings: DangerRating[]; problems: Problem[];
   highlights: string; activity: string; snowpack: string; tendency: string; headline: string;
+  /** Expected development for the following day (CAAML tendencyType), if the service gives one */
+  trend: 'decreasing' | 'steady' | 'increasing' | null;
   validFrom: string; validTo: string; published: string; lang: string; provider: string;
 }
 export interface AvalancheReport { date: string; byRegion: Map<string, RegionBulletin>; missing: string[] }
@@ -61,7 +63,7 @@ type RawBulletin = {
   avalancheProblems?: { problemType: string; aspects?: string[]; elevation?: { lowerBound?: string; upperBound?: string }; validTimePeriod?: string; comment?: string }[];
   avalancheActivity?: { highlights?: string; comment?: string };
   snowpackStructure?: { comment?: string };
-  tendency?: { highlights?: string; comment?: string }[];
+  tendency?: { highlights?: string; comment?: string; tendencyType?: string }[] | string;
   validTime: { startTime: string; endTime: string };
   publicationTime: string; lang: string;
 };
@@ -98,7 +100,8 @@ function parse(raw: { bulletins: RawBulletin[]; customData?: { ALBINA?: { genera
       out.push({
         regionId: r.regionID, regionName: names.get(r.regionID) ?? r.name, maxLevel, ratings, problems,
         highlights: plain(b.avalancheActivity?.highlights), activity: plain(b.avalancheActivity?.comment) || problemText, snowpack: plain(b.snowpackStructure?.comment),
-        tendency: b.tendency?.map((t) => plain(t.highlights ?? t.comment)).filter(Boolean).join(' ') ?? '',
+        tendency: Array.isArray(b.tendency) ? b.tendency.map((t) => plain(t.highlights ?? t.comment)).filter(Boolean).join(' ') : plain(b.tendency),
+        trend: Array.isArray(b.tendency) ? (b.tendency.map((t) => t.tendencyType).find((t) => t === 'decreasing' || t === 'steady' || t === 'increasing') as RegionBulletin['trend']) ?? null : null,
         headline, validFrom: b.validTime.startTime, validTo: b.validTime.endTime, published: b.publicationTime, lang: b.lang,
         // Euregio files also contain neighbouring regions (Tyrol in the South Tyrol file) → service from the region ID
         provider: providerOf(r.regionID),
@@ -114,7 +117,8 @@ export function avalancheRegions(): Promise<GeoJSON.FeatureCollection> {
   return regionsPromise;
 }
 
-export async function loadAvalancheReport(date?: string): Promise<AvalancheReport> {
+/** `providers`: load only these services (e.g. the ones a route touches) – default all. */
+export async function loadAvalancheReport(date?: string, providers: string[] = Object.keys(PROVIDERS)): Promise<AvalancheReport> {
   const fc = await avalancheRegions();
   const names = new Map(fc.features.map((f) => [String(f.properties!.id), String(f.properties!.name)]));
   const dates = date ? [date] : candidateDates();
@@ -122,7 +126,7 @@ export async function loadAvalancheReport(date?: string): Promise<AvalancheRepor
   const missing: string[] = [];
   let usedDate = dates[0];
   // All services in parallel; a missing bulletin (e.g. Lower Austria out of season) is not an error
-  const results = await Promise.all(Object.keys(PROVIDERS).map(async (prov) => {
+  const results = await Promise.all(providers.filter((x) => x in PROVIDERS).map(async (prov) => {
     if (prov === 'CH' && !date) { // SLF directly: always the currently valid bulletin (published at 5 pm for the next day, updated at 8 am)
       try {
         const raw = await getJSON<{ bulletins: RawBulletin[] }>('https://aws.slf.ch/api/bulletin/caaml/de/json', { ttl: 15 * 60_000, source: PROVIDERS.CH.name });
@@ -135,7 +139,7 @@ export async function loadAvalancheReport(date?: string): Promise<AvalancheRepor
         return { prov, rows: parse(raw, prov, names), d };
       } catch (e) {
         if (!(e instanceof NetError) || e.kind !== 'notfound') {
-          if (prov === 'DE-BY' || prov === 'AT-07') throw e; // Core area: show the error; otherwise just "missing"
+          if (providers.length > 2 && (prov === 'DE-BY' || prov === 'AT-07')) throw e; // Core area: show the error; otherwise just "missing"
           return { prov, rows: null, d: null };
         }
       }
@@ -146,7 +150,7 @@ export async function loadAvalancheReport(date?: string): Promise<AvalancheRepor
     if (!r.rows) { missing.push(r.prov); continue; }
     // the region's own service takes precedence over the copy in a neighbouring file
     for (const rb of r.rows) if (!byRegion.has(rb.regionId) || rb.provider === r.prov) byRegion.set(rb.regionId, rb);
-    if (r.prov === 'DE-BY' && r.d) usedDate = r.d;
+    if (r.d && (r.prov === 'DE-BY' || providers.length <= 2)) usedDate = r.d;
   }
   return { date: usedDate, byRegion, missing };
 }
@@ -183,4 +187,56 @@ export function elevationText(e?: { lower?: string; upper?: string }): string {
 
 export function periodText(p: string): string {
   return p === 'earlier' ? 'vormittags' : p === 'later' ? 'nachmittags' : 'ganztags';
+}
+
+/** Do two region IDs denote the same area (identical, or one is a sub-region of the other)? */
+const sameRegion = (a: string, b: string) => a === b || a.startsWith(b + '-') || b.startsWith(a + '-');
+
+/** Danger level that counts for an elevation range: the highest rating whose band overlaps [lo, hi]. */
+export function levelForRange(b: { ratings: DangerRating[]; maxLevel: number; provider: string }, lo: number, hi: number): number {
+  let lvl = 0;
+  for (const r of b.ratings) {
+    const lower = r.elevation?.lower, upper = r.elevation?.upper;
+    const tl = (v: string) => (v === 'treeline' ? (b.provider === 'CH' || b.provider === 'IT-32-BZ' ? 2000 : 1800) : Number(v));
+    const rl = lower ? tl(lower) : -1e4, ru = upper ? tl(upper) : 1e4;
+    if (rl <= hi && ru >= lo && r.level > lvl) lvl = r.level;
+  }
+  return lvl || b.maxLevel;
+}
+
+export interface DangerClimate { days: number; counts: number[]; from: number; to: number }
+
+/** Danger levels around a calendar day in past winters (avalanche.report archive, from 2021/22): how often
+ *  was which level forecast for the route's regions and elevation range? One sample every 2 days, ±4 days. */
+export async function dangerClimate(regionIds: string[], date: string, eleRange: [number, number], seasons = 5): Promise<DangerClimate | null> {
+  const provs = [...new Set(regionIds.map(providerOf))].filter((x) => x in PROVIDERS);
+  if (!provs.length) return null;
+  const [y, m, d] = date.split('-').map(Number);
+  const now = new Date();
+  const jobs: Promise<number>[] = [];
+  let from = 9999, to = 0;
+  for (let k = 1; k <= seasons + 1 && jobs.length < seasons * 5; k++) {
+    for (const off of [-4, -2, 0, 2, 4]) {
+      const t = new Date(Date.UTC(y - k, m - 1, d + off));
+      if (t.getTime() > now.getTime() - 86400_000 || t.getUTCFullYear() < 2021) continue;
+      const ds = t.toISOString().slice(0, 10);
+      from = Math.min(from, t.getUTCFullYear()); to = Math.max(to, t.getUTCFullYear());
+      jobs.push(Promise.all(provs.map((prov) => getJSON<{ bulletins: RawBulletin[] }>(`https://static.avalanche.report/eaws_bulletins/${ds}/${ds}-${prov}.json`, { ttl: 30 * 86400_000, source: 'Lawinenberichte (Archiv)' })
+        .then((raw) => {
+          let lvl = -1; // −1 = route regions not in this file (e.g. region IDs changed)
+          for (const b of raw.bulletins ?? []) {
+            if (!b.regions.some((r) => regionIds.some((id) => sameRegion(id, r.regionID)))) continue;
+            const ratings: DangerRating[] = (b.dangerRatings ?? []).map((r) => ({ level: LEVEL[r.mainValue] ?? 0, elevation: r.elevation ? { lower: r.elevation.lowerBound, upper: r.elevation.upperBound } : undefined, period: 'all_day' }));
+            const maxLevel = ratings.reduce((a, r) => Math.max(a, r.level), 0);
+            lvl = Math.max(lvl, levelForRange({ ratings, maxLevel, provider: prov }, eleRange[0], eleRange[1]));
+          }
+          return lvl;
+        }).catch(() => -1))).then((ls) => Math.max(...ls)));
+    }
+  }
+  const levels = (await Promise.all(jobs)).filter((l) => l >= 0);
+  if (levels.length < 5) return null;
+  const counts = [0, 0, 0, 0, 0, 0];
+  for (const l of levels) counts[l]++;
+  return { days: levels.length, counts, from, to };
 }

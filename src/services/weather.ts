@@ -14,6 +14,13 @@ export interface WeatherDay {
   date: string; code: number; tmax: number; tmin: number; snow: number; precip: number; precipProb: number | null;
   windMax: number; gustMax: number; sunrise: string; sunset: string; sunshine: number;
 }
+/** One model hour of the whole series (3 days back, 6 days ahead) – basis for the conditions on a planned tour day. */
+export interface SeriesHour {
+  t: number; temp: number; snow: number; precip: number; wind: number; gust: number; dir: number | null; cloud: number;
+  freezing: number | null; snowDepth: number | null;
+  /** Direct normal irradiance and diffuse horizontal irradiance (W/m², mean of the preceding hour) */
+  dni: number; dhi: number;
+}
 export interface WeatherHour { time: string; temp: number; precip: number; snow: number; freezing: number | null; wind: number; gust: number; code: number; cloud: number }
 export interface Forecast {
   lat: number; lon: number; elevation: number;
@@ -24,6 +31,7 @@ export interface Forecast {
   freezingNow: number | null;
   /** Freezing level (m a.s.l.) for every model hour (3 days back, 6 days ahead), t = epoch ms */
   freezing: { t: number; v: number | null }[];
+  series: SeriesHour[];
 }
 
 type OMResp = {
@@ -35,6 +43,8 @@ type OMResp = {
 
 const CURRENT = 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,snow_depth,cloud_cover,relative_humidity_2m,is_day';
 const HOURLY = 'temperature_2m,precipitation,snowfall,freezing_level_height,wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code,cloud_cover';
+/** Only for single points (route, tapped spot): snow depth and radiation per hour – the map's weather spots don't need them. */
+const HOURLY_EXTRA = ',snow_depth,direct_normal_irradiance,diffuse_radiation';
 const DAILY = 'weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,sunrise,sunset,sunshine_duration';
 
 function mapResp(r: OMResp): Forecast {
@@ -79,15 +89,21 @@ function mapResp(r: OMResp): Forecast {
     },
     days, hours, newSnow24: sumSnow(24), newSnow72: sumSnow(72), past72: driftReview(past, c.snow_depth ?? null), freezingNow: h.freezing_level_height[idx] ?? null,
     freezing: h.time.map((t, i) => ({ t: new Date(t).getTime(), v: h.freezing_level_height[i] ?? null })),
+    series: h.time.map((t, i) => ({
+      t: new Date(t).getTime(), temp: h.temperature_2m[i] ?? 0, snow: h.snowfall[i] ?? 0, precip: h.precipitation[i] ?? 0,
+      wind: h.wind_speed_10m[i] ?? 0, gust: h.wind_gusts_10m[i] ?? 0, dir: h.wind_direction_10m?.[i] ?? null, cloud: h.cloud_cover[i] ?? 0,
+      freezing: h.freezing_level_height[i] ?? null, snowDepth: h.snow_depth?.[i] ?? null,
+      dni: h.direct_normal_irradiance?.[i] ?? 0, dhi: h.diffuse_radiation?.[i] ?? 0,
+    })),
   };
 }
 
-function url(lat: string, lon: string, elev?: string) {
-  return `${OM}?latitude=${lat}&longitude=${lon}${elev ? `&elevation=${elev}` : ''}&current=${CURRENT}&hourly=${HOURLY}&daily=${DAILY}&timezone=${encodeURIComponent(TZ)}&past_days=3&forecast_days=6&wind_speed_unit=kmh`;
+function url(lat: string, lon: string, elev?: string, extra = false) {
+  return `${OM}?latitude=${lat}&longitude=${lon}${elev ? `&elevation=${elev}` : ''}&current=${CURRENT}&hourly=${HOURLY}${extra ? HOURLY_EXTRA : ''}&daily=${DAILY}&timezone=${encodeURIComponent(TZ)}&past_days=3&forecast_days=6&wind_speed_unit=kmh`;
 }
 
 export async function forecastAt(lat: number, lon: number, elevation?: number | null, signal?: AbortSignal): Promise<Forecast> {
-  const r = await getJSON<OMResp>(url(lat.toFixed(4), lon.toFixed(4), elevation != null ? String(Math.round(elevation)) : undefined), { ttl: 10 * 60_000, signal, source: 'Wetterdienst (Open-Meteo)' });
+  const r = await getJSON<OMResp>(url(lat.toFixed(4), lon.toFixed(4), elevation != null ? String(Math.round(elevation)) : undefined, true), { ttl: 10 * 60_000, signal, source: 'Wetterdienst (Open-Meteo)' });
   return mapResp(r);
 }
 
@@ -369,4 +385,47 @@ export function freezingAt(fc: Forecast, ms: number): number | null {
   if (a.v == null || b.v == null) return a.v ?? b.v;
   const k = b.t > a.t ? (ms - a.t) / (b.t - a.t) : 0;
   return a.v + (b.v - a.v) * k;
+}
+
+// ---------- Climatology for tour days beyond the forecast ----------
+export interface WeatherClimate {
+  years: number[];
+  /** Snow depth (m) on the calendar day per year (model, null = unknown) */
+  snow: (number | null)[];
+  /** Median and typical range (10th–90th percentile) of the daily highs and lows, mean sunshine hours, mean new snow per week */
+  tmax: [number, number, number]; tmin: [number, number, number]; sunshine: number; snowWeek: number;
+}
+
+const quantile = (xs: number[], q: number) => { const s = [...xs].sort((a, b) => a - b); const i = (s.length - 1) * q; const lo = Math.floor(i); return s[lo] + (s[Math.ceil(i)] - s[lo]) * (i - lo); };
+
+/** Weather around a calendar day (±7 days) in the last `n` years at a point and elevation (Open-Meteo archive, reanalysis). */
+export async function weatherClimate(lat: number, lon: number, elevation: number, date: string, n = 5): Promise<WeatherClimate | null> {
+  const [y, m, d] = date.split('-').map(Number);
+  const today = Date.now();
+  const years: number[] = [];
+  for (let k = 1; years.length < n && k <= n + 1; k++) if (Date.UTC(y - k, m - 1, d + 7) < today - 6 * 86400_000) years.push(y - k);
+  if (!years.length) return null;
+  const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+  const rows = await Promise.all(years.map(async (yr) => {
+    const c = Date.UTC(yr, m - 1, d);
+    try {
+      const r = await getJSON<{ daily: Record<string, (number | null)[]> & { time: string[] }; hourly: { time: string[]; snow_depth: (number | null)[] } }>(
+        `https://archive-api.open-meteo.com/v1/archive?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&elevation=${Math.round(elevation)}&start_date=${iso(c - 7 * 86400_000)}&end_date=${iso(c + 7 * 86400_000)}&daily=temperature_2m_max,temperature_2m_min,snowfall_sum,sunshine_duration&hourly=snow_depth&timezone=${encodeURIComponent(TZ)}`,
+        { ttl: 30 * 86400_000, source: 'Wetterarchiv (Open-Meteo)' },
+      );
+      const noon = r.hourly.time.findIndex((t) => t.startsWith(iso(c)) && t.endsWith('12:00'));
+      return { d: r.daily, snow: noon >= 0 ? r.hourly.snow_depth[noon] : null };
+    } catch { return null; }
+  }));
+  const ok = rows.map((r, i) => (r ? { ...r, yr: years[i] } : null)).filter((r): r is NonNullable<typeof r> => !!r);
+  if (!ok.length) return null;
+  const all = (k: string) => ok.flatMap((r) => r.d[k] ?? []).filter((v): v is number => v != null);
+  const tx = all('temperature_2m_max'), tn = all('temperature_2m_min'), sun = all('sunshine_duration'), sf = all('snowfall_sum');
+  if (!tx.length) return null;
+  const q3 = (xs: number[]): [number, number, number] => [quantile(xs, 0.5), quantile(xs, 0.1), quantile(xs, 0.9)];
+  return {
+    years: ok.map((r) => r.yr), snow: ok.map((r) => r.snow),
+    tmax: q3(tx), tmin: q3(tn), sunshine: sun.length ? sun.reduce((a, b) => a + b, 0) / sun.length / 3600 : 0,
+    snowWeek: sf.length ? (sf.reduce((a, b) => a + b, 0) / sf.length) * 7 : 0,
+  };
 }

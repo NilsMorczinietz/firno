@@ -2,7 +2,7 @@ import { ExternalLink } from 'lucide-react';
 import { Modal, Alert, DangerBadge, InfoTip, AspectRose } from '../ui';
 import { useApp } from '../../store/app';
 import { ASPECT_DE } from '../../lib/risk';
-import { DANGER, PROBLEMS, PROVIDERS, bulletinFor, elevationText, periodText } from '../../services/avalanche';
+import { DANGER, PROBLEMS, PROVIDERS, bulletinFor, elevationText, periodText, type RegionBulletin } from '../../services/avalanche';
 import { dateLong, clock } from '../../lib/format';
 
 /** Splits English bulletin texts into paragraphs (HTML-free). */
@@ -11,10 +11,10 @@ function Paras({ text, lang }: { text: string; lang: string }) {
   return <>{parts.map((p, i) => <p key={i} lang={lang} style={{ margin: '0 0 8px' }}>{p}</p>)}</>;
 }
 
-export function AvalancheDialog({ regionId }: { regionId: string }) {
+export function AvalancheDialog({ regionId, bulletin }: { regionId: string; bulletin?: RegionBulletin }) {
   const close = useApp((s) => s.closeDialog);
   const report = useApp((s) => s.avalanche);
-  const b = bulletinFor(report, regionId);
+  const b = bulletin ?? bulletinFor(report, regionId);
   if (!b) return <Modal title="Lawinenlagebericht" onClose={close}><Alert kind="warn">Für diese Region liegt aktuell kein Lagebericht vor. Außerhalb der Wintersaison werden keine Berichte veröffentlicht.</Alert></Modal>;
 
   const prov = PROVIDERS[b.provider] ?? PROVIDERS[b.regionId.slice(0, 5)];
