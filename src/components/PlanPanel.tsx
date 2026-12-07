@@ -16,12 +16,13 @@ import { forecastAt, alertsAt, type Forecast, type Alert as WxAlert, type AlertS
 import { parseGpx } from '../lib/gpx';
 import { buildMeta } from '../services/importer';
 import { createTrack, replaceGeometry, type TrackDoc } from '../services/db';
-import { setTimeTicks, setRouteRisk, flyToBounds, runoutAt, protectedAreasAlong } from '../map/controller';
+import { setTimeTicks, setRouteRisk, flyToBounds, runoutAt, protectedAreasAlong, steigeAlong } from '../map/controller';
 import { bboxOf } from '../lib/geo';
 import { friendlyError } from '../lib/net';
 import { InfoTip, Seg, Alert, DangerBadge, Spinner, ActionBar } from './ui';
 import { ElevationProfile } from './ElevationProfile';
-import { EmergencyBox } from './TrackDetail';
+import { EmergencyBox, TrackDetail } from './TrackDetail';
+import { TourList } from './ToursPanel';
 
 const BUFFERS = [{ id: '1', label: 'Normal' }, { id: '1.1', label: '+10 %' }, { id: '1.2', label: '+20 %' }, { id: '1.35', label: '+35 %' }];
 
@@ -34,7 +35,25 @@ function spotOf(x: { from: number; to: number; path: { lat: number; lon: number 
   return { lat: m.lat, lon: m.lon, r: Math.max(80, Math.min(400, (x.to - x.from) / 2 + 60)) };
 }
 
+/** Reiter „Planen“: neue Route planen, gespeicherte Pläne öffnen (Übersicht) und bearbeiten – alles Geplante an einem Ort. */
 export function PlanPanel() {
+  const isPlanOpen = useApp((s) => !!s.selectedId && s.tracks.find((t) => t.id === s.selectedId)?.kind === 'plan');
+  return isPlanOpen ? <TrackDetail /> : <PlanEditor />;
+}
+
+function MyPlans() {
+  const user = useApp((s) => s.user);
+  const n = useApp((s) => s.tracks.filter((t) => t.kind === 'plan').length);
+  if (!user || n === 0) return null;
+  return (
+    <div className="my-plans">
+      <div className="label" style={{ margin: '6px 0 2px' }}>Meine Pläne <span className="muted">({n})</span></div>
+      <TourList kind="plan" />
+    </div>
+  );
+}
+
+function PlanEditor() {
   const s = useApp();
   const p = s.plan;
   const model = useModel(p.activity);
@@ -98,8 +117,9 @@ export function PlanPanel() {
   // Warnregionen und Schutzgebiete entlang der ganzen Route (nicht nur am Start)
   const [routeRegions, setRouteRegions] = useState<{ id: string; name: string }[]>([]);
   const [protectedHits, setProtectedHits] = useState<{ name: string; from: number; to: number }[]>([]);
+  const [steigHits, setSteigHits] = useState<ReturnType<typeof steigeAlong>>([]);
   useEffect(() => {
-    setRouteRegions([]); setProtectedHits([]);
+    setRouteRegions([]); setProtectedHits([]); setSteigHits([]);
     if (!slopes) return;
     let alive = true;
     const smp = slopes.samples;
@@ -112,6 +132,7 @@ export function PlanPanel() {
       setRouteRegions([...seen.values()]);
     });
     setProtectedHits(protectedAreasAlong(smp));
+    setSteigHits(steigeAlong(smp));
     return () => { alive = false; };
   }, [slopes]);
 
@@ -192,6 +213,14 @@ export function PlanPanel() {
     if (slopes.over30 > 0.005) checks.push({ kind: slopes.over35 > 0.01 ? 'danger' : 'warn', icon: <TriangleAlert size={16} />, text: `${Math.round(slopes.over30 * 100)} % der Route in Gelände ≥ 30°${slopes.over35 > 0.005 ? `, davon ${Math.round(slopes.over35 * 100)} % ≥ 35°` : ''} (max. ${Math.round(slopes.max)}°). Hänge darüber beachten!` });
     else checks.push({ kind: 'ok', icon: <CircleCheck size={16} />, text: `Route führt kaum durch Gelände über 30° (max. ${Math.round(slopes.max)}°). Auf Hänge oberhalb achten.` });
   }
+  if (steigHits.length) {
+    const at = (l: typeof steigHits) => l.slice(0, 3).map((h) => `km ${num(h.from / 1000, 1)}${h.n ? ` („${h.n}“${h.g ? `, ${h.g}` : ''})` : h.g ? ` (${h.g})` : ''}`).join(', ');
+    const vf = steigHits.filter((h) => h.k === 'vf'), rope = steigHits.filter((h) => h.k === 'rope'), alp = steigHits.filter((h) => h.k === 'alpin');
+    const winter = p.condition !== 'schneefrei';
+    if (vf.length) checks.push({ kind: 'danger', action: avoidAction(vf), icon: <TriangleAlert size={16} />, text: `Die Route führt über einen Klettersteig: ${at(vf)}. Nur mit Klettersteigset, Helm und Erfahrung${winter ? ' – im Winter meist vereist und nicht begehbar' : ''}.` });
+    if (rope.length) checks.push({ kind: winter ? 'danger' : 'warn', action: winter ? avoidAction(rope) : undefined, icon: <TriangleAlert size={16} />, text: `Gesicherte Stelle (Drahtseil, Leitern): ${at(rope)}. Trittsicherheit und Schwindelfreiheit nötig${winter ? '; mit Schnee und Eis gefährlich' : ''}.` });
+    if (alp.length) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: `Alpinweg (SAC T4–T6): ${at(alp)}. Teils weglos und ausgesetzt – alpine Erfahrung nötig.` });
+  }
   if (protectedHits.length) {
     const names = [...new Set(protectedHits.map((h) => h.name))];
     const km = protectedHits.slice(0, 3).map((h) => `km ${num(h.from / 1000, 1)}${h.to - h.from >= 100 ? `–${num(h.to / 1000, 1)}` : ''}`).join(', ');
@@ -235,8 +264,7 @@ export function PlanPanel() {
       } else {
         const id = await createTrack(uid, { ...meta, notes: asCopy ? savedTrack?.notes ?? '' : '', plan }, reduced);
         s.setPlan({ savedId: id, savedOwner: null, dirty: false, name: meta.name });
-        s.setToursKind('plan');
-        toast({ kind: 'success', text: asCopy ? `Kopie „${meta.name}“ gespeichert – du bearbeitest jetzt die Kopie.` : 'Plan gespeichert – zu finden unter „Touren“ → „Geplant“.', action: { label: 'Öffnen', run: () => { s.setTab('touren'); s.select(id); } } });
+        toast({ kind: 'success', text: asCopy ? `Kopie „${meta.name}“ gespeichert – du bearbeitest jetzt die Kopie.` : 'Plan gespeichert – zu finden unter „Planen“ → „Meine Pläne“.' });
       }
     } catch (e) { toast({ kind: 'error', text: friendlyError(e, 'Plan konnte nicht gespeichert werden.') }); }
     setSaving(false);
@@ -322,6 +350,7 @@ export function PlanPanel() {
           <p style={{ margin: 0 }}>Zeichne eine Route oder lade eine GPX-Datei. firno schätzt deine Gehzeit, zeigt Ankunft, Sonnenuntergang, Lawinenlage und steile Hänge.</p>
         </div>
       )}
+      {!hasRoute && !p.drawing && <MyPlans />}
 
       {hasRoute && a && pred && (
         <>

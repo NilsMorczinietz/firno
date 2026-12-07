@@ -29,10 +29,10 @@ weather and daylight on one map and turns your own GPX recordings into a **perso
 
 | | |
 |---|---|
-| 🗺️ **Map** | Calm greyscale base map in 2D, 3D terrain on demand; hillshade, forest, contour lines, slope angle classes (30/35/40/45°), sun exposure, marked trails, pistes & cross-country tracks, lifts, wildlife reserves, summits, huts, drinking water. Satellite and high-resolution aerial imagery for Bavaria, Austria and Switzerland. |
+| 🗺️ **Map** | Calm greyscale base map in 2D, 3D terrain on demand; hillshade, forest, contour lines, slope angle classes (30/35/40/45°), sun exposure, marked trails, via ferratas / secured paths / alpine routes (T4–T6), pistes & cross-country tracks, lifts, wildlife reserves, summits, huts, drinking water. Satellite and high-resolution aerial imagery for Bavaria, Austria and Switzerland. |
 | ⚠️ **Avalanche check** | Slopes rated with the *reduction method* against today's bulletin, including core zones by elevation and aspect, and runout areas from danger level 3. Works on the map, for a single point and along a planned route. |
 | 📋 **Conditions** | Avalanche bulletins for Bavaria, all of Austria, Switzerland (SLF) and South Tyrol; weather warnings (DWD, GeoSphere Austria), snow stations, precipitation radar with nowcast, ICON-EU new-snow forecast, recent satellite images, webcams, avalanche incidents and snow profiles. |
-| 🧭 **Route planning** | Draw a route that follows trails (BRouter) with a dedicated *winter profile* that prefers winter and ski-touring paths and avoids pistes and difficult routes. Safety checks for darkness, danger level, steep slopes, runout zones, reserves, warnings, gusts and new snow – critical spots can be routed around. |
+| 🧭 **Route planning** | Draw a route that follows trails (BRouter) with a dedicated *winter profile* that prefers winter and ski-touring paths and avoids pistes and difficult routes. Safety checks for darkness, danger level, steep slopes, runout zones, via ferratas and secured passages, reserves, warnings, gusts and new snow – critical spots can be routed around. |
 | ⏱️ **Personal pace model** | Starts from DIN 33466 and learns personal factors per gradient and snow condition from your GPX tracks (paused time and ascent detection, cross-validated 80 % range). Every plan shows arrival times along the route. |
 | 🥾 **Tours** | GPX import with duplicate detection, notes and markers, export to GPX/KML/GeoJSON, sharing by link (view-only or collaborative editing) with a rendered link preview per route. |
 | 🖨️ **Map export** | PDF/PNG/JPG from A5 to A3 at 150–300 dpi, 1:25,000 or 1:50,000, with legend, elevation profile, km grid, north arrow and regional emergency numbers. |
@@ -103,6 +103,7 @@ Large static layers are generated once and served from `public/data`:
 |---|---|
 | `npm run data:contours` | Contour vector tiles z10–13 for the core area (~3 min) |
 | `npm run data:trails` | Marked hiking routes as vector tiles z8–13 (Overpass) |
+| `npm run data:steige` | Via ferratas, secured paths and alpine routes as vector tiles z11–13 (Overpass) |
 | `npm run data:pistes` · `data:emergency` · `data:webcams` | Pistes, emergency locations, webcam index |
 | `python3 scripts/make_winter_profile.py` | BRouter winter routing profile |
 | `python3 scripts/brand_assets.py` | Logo, icons and social images |

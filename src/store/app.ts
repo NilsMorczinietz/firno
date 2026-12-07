@@ -13,7 +13,7 @@ export type Tab = 'karte' | 'touren' | 'planen';
 export type Basemap = 'hell' | 'grau' | 'winter' | 'standard' | 'satellite' | 'dop';
 export type LayerId =
   | 'terrain3d' | 'hillshade' | 'contours' | 'slope' | 'sunshade' | 'forest'
-  | 'trails' | 'paths' | 'roads' | 'transit'
+  | 'trails' | 'steige' | 'paths' | 'roads' | 'transit'
   | 'pistes' | 'lifts' | 'avalanche' | 'risk' | 'incidents' | 'profiles' | 'wildlife'
   | 'peaks' | 'huts' | 'water' | 'lakes' | 'places'
   | 'weatherSpots' | 'stations'
@@ -72,7 +72,7 @@ export const DEFAULT_THEME: Theme = 'light';
 /** Beim ersten Öffnen eingeschaltete Ebenen; danach gilt die gespeicherte Auswahl. */
 export const DEFAULT_LAYERS: Record<LayerId, boolean> = {
   terrain3d: false, hillshade: false, contours: true, slope: false, sunshade: false, forest: true,
-  trails: false, paths: true, roads: true, transit: false,
+  trails: false, steige: true, paths: true, roads: true, transit: false,
   pistes: false, lifts: true, avalanche: false, risk: true, incidents: false, profiles: false, wildlife: true,
   peaks: true, huts: true, water: false, lakes: true, places: true,
   weatherSpots: true, stations: false,
@@ -113,8 +113,6 @@ interface AppState {
   setWx: (id: WxLayer, p: Partial<AppState['wx'][WxLayer]>) => void; setRadarPlaying: (v: boolean) => void;
 
   tab: Tab; setTab: (t: Tab) => void;
-  /** Reiter in „Touren“: gemachte oder geplante Touren – bestimmt auch die Art beim GPX-Import */
-  toursKind: 'track' | 'plan'; setToursKind: (k: 'track' | 'plan') => void;
   sheet: 'peek' | 'half' | 'full'; setSheet: (s: 'peek' | 'half' | 'full') => void;
   sidebarOpen: boolean; setSidebarOpen: (v: boolean) => void;
   /** Höhenprofil unten auf der Karte auf- oder zugeklappt (Route bleibt sichtbar) */
@@ -184,8 +182,6 @@ export const useApp = create<AppState>((set, get) => ({
 
   tab: 'karte',
   setTab: (tab) => set({ tab }),
-  toursKind: 'track',
-  setToursKind: (toursKind) => set({ toursKind }),
   sheet: 'peek',
   setSheet: (sheet) => set({ sheet }),
   sidebarOpen: true,
@@ -203,7 +199,8 @@ export const useApp = create<AppState>((set, get) => ({
   setTracks: (tracks) => set({ tracks, tracksLoaded: true, tracksError: null }),
   setTracksError: (tracksError) => set({ tracksError, tracksLoaded: true }),
   selectedId: null,
-  select: (selectedId) => set({ selectedId, selectedPoints: null, hoverD: null, markMode: false }),
+  // Geplante Touren gehören zu „Planen“, gemachte zu „Touren“ – der passende Reiter öffnet sich mit.
+  select: (selectedId) => set((s) => { const t = selectedId ? s.tracks.find((x) => x.id === selectedId) : null; return { selectedId, selectedPoints: null, hoverD: null, markMode: false, ...(t ? { tab: t.kind === 'plan' ? 'planen' as const : 'touren' as const } : {}) }; }),
   selectedPoints: null,
   setSelectedPoints: (selectedPoints) => set({ selectedPoints }),
   shared: null,

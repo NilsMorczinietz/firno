@@ -11,12 +11,12 @@ import { condChip } from './ToursPanel';
 import { Alert, Spinner, ActionBar } from './ui';
 import { ElevationProfile } from './ElevationProfile';
 
-/** Zur Tour in „Touren“ wechseln, sobald sie in der eigenen Liste auftaucht (Abo kann einen Moment brauchen). */
+/** Zur Tour in der eigenen Liste wechseln („Touren“ bzw. „Planen“), sobald sie in der eigenen Liste auftaucht (Abo kann einen Moment brauchen). */
 function openWhenListed(trackId: string) {
-  const go = () => { const s = useApp.getState(); s.setShared(null); s.navigate('/'); s.setTab('touren'); s.select(trackId); };
+  const go = () => { const s = useApp.getState(); s.setShared(null); s.navigate('/'); s.select(trackId); };
   if (useApp.getState().tracks.some((t) => t.id === trackId)) { go(); return; }
   const stop = useApp.subscribe((st) => { if (st.tracks.some((t) => t.id === trackId)) { stop(); clearTimeout(timer); go(); } });
-  const timer = setTimeout(() => { stop(); toast({ kind: 'warn', text: 'Die Tour erscheint gleich unter „Touren“.' }); }, 10000);
+  const timer = setTimeout(() => { stop(); toast({ kind: 'warn', text: 'Die Tour erscheint gleich in deiner Liste.' }); }, 10000);
 }
 
 /** Einladung zum gemeinsamen Bearbeiten (Link mit ?bearbeiten=…): Ansehen ohne Konto, Bearbeiten nach Anmeldung. */
@@ -53,7 +53,7 @@ function InviteCard({ ownerUid, ownerName, trackId, name }: { ownerUid: string; 
       {own || listed ? (
         <>
           <p><b>{own ? 'Das ist deine Tour.' : 'Du bearbeitest diese Tour bereits mit.'}</b></p>
-          <button type="button" className="btn sm" onClick={() => openWhenListed(trackId)}><Pencil size={16} /> In „Touren“ öffnen</button>
+          <button type="button" className="btn sm" onClick={() => openWhenListed(trackId)}><Pencil size={16} /> In meiner Liste öffnen</button>
         </>
       ) : (
         <>

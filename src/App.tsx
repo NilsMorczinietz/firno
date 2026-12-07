@@ -161,7 +161,7 @@ function useGlobalEvents() {
       e.preventDefault(); depth = 0; setDrag(false);
       const files = [...(e.dataTransfer?.files ?? [])].filter((f) => /\.(gpx|xml)$/i.test(f.name));
       if (!files.length) { toast({ kind: 'warn', text: 'Bitte GPX-Dateien (.gpx) ablegen.' }); return; }
-      st().openDialog({ type: 'import', files, kind: st().tab === 'touren' ? st().toursKind : undefined });
+      st().openDialog({ type: 'import', files, kind: st().tab === 'touren' ? 'track' : st().tab === 'planen' ? 'plan' : undefined });
     };
     window.addEventListener('dragenter', enter);
     window.addEventListener('dragleave', leave);

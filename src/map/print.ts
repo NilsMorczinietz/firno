@@ -33,6 +33,7 @@ export const PRINT_LAYERS: { id: LayerId; label: string }[] = [
   { id: 'risk', label: 'Lawinen-Check' },
   { id: 'avalanche', label: 'Lawinenregionen' },
   { id: 'trails', label: 'Markierte Wanderwege' },
+  { id: 'steige', label: 'Klettersteige & Alpinwege' },
   { id: 'paths', label: 'Wege & Steige' },
   { id: 'pistes', label: 'Pisten & Loipen' },
   { id: 'lifts', label: 'Lifte & Bergbahnen' },
@@ -400,6 +401,7 @@ function estimateLegendRows(o: PrintOptions, layers: Record<LayerId, boolean>): 
   if (layers.forest) n++;
   if (layers.wildlife) n += 2;
   if (layers.trails) n++;
+  if (layers.steige) n += 2;
   if (layers.paths) n += 2;
   if (layers.pistes) n += 3;
   if (layers.lifts) n++;
@@ -433,6 +435,12 @@ function legendItems(o: PrintOptions, map: maplibregl.Map, state: { layers: Reco
   if (rendered('wildlife-line', 'wildlife-fill')) items.push({ label: 'Wildschutzgebiet', desc: 'Wege nicht verlassen', draw: box('rgba(214,51,108,.08)', '#d6336c', [1, 0.7]) });
   if (rendered('nature-line')) items.push({ label: 'Naturschutzgebiet', draw: line('#2f9e44', 0.45, [1.3, 0.7]) });
   if (rendered('trails-line')) items.push({ label: 'Markierter Wanderweg', draw: (c, x, y, w, px) => { line('#8b2fc9', 0.7)(c, x, y - px(0.7), w, px); line('#be185d', 0.7)(c, x, y + px(0.7), w, px); } });
+  if (rendered('steige-line')) {
+    const ks = new Set(map.queryRenderedFeatures({ layers: ['steige-line'] }).map((f) => f.properties?.k));
+    if (ks.has('vf')) items.push({ label: 'Klettersteig', desc: 'Ausrüstung nötig', draw: (c, x, y, w, px) => { line('#16191c', 0.5)(c, x, y, w, px); c.strokeStyle = '#16191c'; c.lineWidth = px(0.35); for (const cx of [x + w * 0.3, x + w * 0.7]) { c.beginPath(); c.moveTo(cx - px(0.8), y - px(0.8)); c.lineTo(cx + px(0.8), y + px(0.8)); c.moveTo(cx + px(0.8), y - px(0.8)); c.lineTo(cx - px(0.8), y + px(0.8)); c.stroke(); } } });
+    if (ks.has('rope')) items.push({ label: 'Gesicherter Steig', desc: 'Drahtseil, Leitern', draw: (c, x, y, w, px) => { line('#16191c', 0.5)(c, x, y, w, px); c.strokeStyle = '#16191c'; c.lineWidth = px(0.35); for (const cx of [x + w * 0.3, x + w * 0.7]) { c.beginPath(); c.moveTo(cx, y - px(0.9)); c.lineTo(cx, y + px(0.9)); c.stroke(); } } });
+  }
+  if (rendered('steige-alpin')) items.push({ label: 'Alpinweg', desc: 'SAC T4–T6', draw: line('#1971c2', 0.45, [1.1, 0.7]) });
   if (rendered('path')) items.push({ label: 'Pfad / Steig', draw: line('#7b4f2c', 0.4, [0.8, 0.55]) });
   if (rendered('track')) items.push({ label: 'Fahrweg / Forstweg', draw: line('#8a7f73', 0.45, [1.6, 0.6]) });
   if (rendered('pistes-down')) items.push({ label: 'Skipiste', desc: 'blau · rot · schwarz', draw: (c, x, y, w, px) => { const s = w / 3; line('#1c7ed6', 0.7)(c, x, y, s - px(0.4), px); line('#e03131', 0.7)(c, x + s, y, s - px(0.4), px); line('#212529', 0.7)(c, x + 2 * s, y, s - px(0.4), px); } });

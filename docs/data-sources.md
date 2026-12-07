@@ -16,6 +16,7 @@ Windy-Webcams und Mapillary (API-Schlüssel), Social-Media-Bilder (keine offenen
 | Luftbild Schweiz | swisstopo SWISSIMAGE (WMTS) | `wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg` | frei (OGD), Quellenangabe; deckt auch Grenzgebiete ab → unterste Luftbildebene |
 | Wanderwege | OpenStreetMap-Routen `route=hiking/foot` (Overpass) → eigene Vektorkacheln z8–13 | `public/data/trails/{z}/{x}/{y}.pbf`, erzeugt mit `npm run data:trails` | ODbL; nur Kerngebiet |
 | Wanderwege außerhalb | Waymarked Trails (Raster) | `tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png` über Protokoll `ext://` (lässt Kacheln ganz im Kerngebiet aus) | CC BY-SA |
+| Klettersteige & Alpinwege | OpenStreetMap via Overpass: `highway=via_ferrata`/`via_ferrata_scale`, `safety_rope`/`assisted_trail`, `sac_scale` T4–T6 → eigene Vektorkacheln z11–13 | `public/data/steige/{z}/{x}/{y}.pbf`, erzeugt mit `npm run data:steige` (scripts/fetch-steige.mjs); nur Kerngebiet | ODbL |
 | Pisten & Loipen | OpenStreetMap via Overpass (gebündelt, Vektor) | `public/data/pistes.geojson`, Skript `scripts/fetch-pistes.mjs` | ODbL; nur Kerngebiet |
 | Pisten außerhalb | OpenSnowMap (Raster) | `tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png` über `ext://` | CC BY-SA |
 | Wald | OpenMapTiles `landcover` class `wood` | aus den OpenFreeMap-Vektorkacheln (Ebene „Wald“) | ODbL |

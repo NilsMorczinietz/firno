@@ -55,6 +55,16 @@ function Category({ title, items, state, badge, children, defaultOpen = true }: 
   );
 }
 
+function SteigLegend() {
+  return (
+    <div className="steig-legend" aria-hidden="true">
+      <span><svg width="26" height="10" viewBox="0 0 26 10"><path d="M1 5h24" stroke="var(--ink)" strokeWidth="1.6" /><path d="M6 2.5l5 5M11 2.5l-5 5M17 2.5l5 5M22 2.5l-5 5" stroke="var(--ink)" strokeWidth="1.4" /></svg>Klettersteig</span>
+      <span><svg width="26" height="10" viewBox="0 0 26 10"><path d="M1 5h24" stroke="var(--ink)" strokeWidth="1.6" /><path d="M8 2v6M18 2v6" stroke="var(--ink)" strokeWidth="1.4" /></svg>gesichert (Drahtseil)</span>
+      <span><svg width="26" height="10" viewBox="0 0 26 10"><path d="M1 5h24" stroke="#1971c2" strokeWidth="1.6" strokeDasharray="4 2.5" /></svg>Alpinweg T4–T6</span>
+    </div>
+  );
+}
+
 function RiskLegend() {
   const report = useApp((s) => s.avalanche);
   return (
@@ -223,7 +233,8 @@ export function LayerPanel() {
   const hh = Math.floor(sunHour), mm = Math.round((sunHour - hh) * 60);
 
   return (
-    <div>
+    <div className="tours">
+      <div className="tours-body">
       {mobile && <QuickLayers />}
       <Category title="Gelände" items={[
         { id: 'hillshade', label: 'Schummerung', icon: <Mountain size={18} />, help: <p>Schattiertes Relief – macht Täler, Grate und Rinnen sichtbar.</p> },
@@ -262,6 +273,9 @@ export function LayerPanel() {
 
       <Category title="Wege" items={[
         { id: 'trails', label: 'Markierte Wanderwege', icon: <Signpost size={18} />, help: <p>Offiziell markierte Wanderrouten aus OpenStreetMap mit Wegnummern und Wegweisern. Fernwanderwege in Himbeerrot, regionale und örtliche Routen in Violett. Im Winter sind viele Sommerwege nicht gespurt oder lawinengefährdet.</p> },
+        { id: 'steige', label: 'Klettersteige & schwierige Steige', icon: <Spline size={18} />,
+          help: <><p>Aus OpenStreetMap (Allgäu bis Tiroler Unterland): <b>Klettersteige</b> mit Schwierigkeit A–F, <b>gesicherte Steige</b> mit Drahtseil, Leitern oder Eisenstiften und <b>Alpinwege</b> (SAC T4–T6). Antippen zeigt Details.</p><p>Führt eine geplante Route darüber, warnt firno bei den Sicherheits-Checks. Im Winter sind solche Wege meist nicht begehbar.</p></>,
+          extra: <SteigLegend /> },
         { id: 'paths', label: 'Pfade & Fahrwege', icon: <Route size={18} />, help: <p>Alle Pfade (fein gestrichelt) und Forst-/Fahrwege (grob gestrichelt).</p> },
         { id: 'roads', label: 'Straßen & Parkplätze', icon: <MapIcon size={18} /> },
         { id: 'transit', label: 'Bus & Bahn', icon: <Navigation size={18} />, help: <p>Haltestellen und Bahnlinien – für die Anreise ohne Auto.</p> },
@@ -289,9 +303,9 @@ export function LayerPanel() {
         { id: 'myTracks', label: 'Alle Touren anzeigen', icon: <Footprints size={18} />, help: <p>Zeigt deine gespeicherten Touren grau auf der Karte. Antippen zum Öffnen.</p> },
       ]} />
 
-      <div className="offline-cta">
-        <button type="button" className="btn" onClick={() => useApp.getState().openDialog({ type: 'offline' })}><CloudDownload size={18} /> Ausschnitt offline speichern</button>
-        <p className="small muted">Für Touren ohne Netz: Karte, Gelände und Lawinen-Check des sichtbaren Ausschnitts auf dem Gerät speichern.</p>
+      </div>
+      <div className="side-cta">
+        <button type="button" className="btn" title="Karte, Gelände und Lawinen-Check des sichtbaren Ausschnitts für Touren ohne Netz speichern" onClick={() => useApp.getState().openDialog({ type: 'offline' })}><CloudDownload size={18} /> Ausschnitt offline speichern</button>
       </div>
     </div>
   );

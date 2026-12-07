@@ -55,6 +55,15 @@ const add = (name: string, draw: () => ImageData, sdf = false) => { ICONS[name] 
   }));
   add('parking', () => make(18, 18, (c) => { c.fillStyle = '#fff'; roundRect(c, 0, 0, 18, 18, 4); c.fill(); c.fillStyle = '#1c64c8'; roundRect(c, 1.5, 1.5, 15, 15, 3); c.fill(); c.fillStyle = '#fff'; c.font = '700 12px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('P', 9, 9.8); }));
   add('bus', () => make(18, 18, (c) => { c.fillStyle = '#fff'; c.beginPath(); c.arc(9, 9, 8.5, 0, Math.PI * 2); c.fill(); c.fillStyle = '#2b8a3e'; c.beginPath(); c.arc(9, 9, 7, 0, Math.PI * 2); c.fill(); c.fillStyle = '#ffd43b'; c.font = '700 9px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('H', 9, 9.5); }));
+  // Linien-Signaturen: Kreuz = Klettersteig, Querstrich = gesicherter Steig (Drahtseil) – wie auf Alpenvereinskarten
+  add('steig-x', () => make(12, 12, (c) => {
+    c.lineCap = 'round';
+    for (const [col, w] of [['#ffffff', 4], ['#16191c', 2]] as const) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(3, 3); c.lineTo(9, 9); c.moveTo(9, 3); c.lineTo(3, 9); c.stroke(); }
+  }));
+  add('steig-bar', () => make(6, 12, (c) => {
+    c.lineCap = 'round';
+    for (const [col, w] of [['#ffffff', 3.6], ['#16191c', 1.8]] as const) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(3, 2); c.lineTo(3, 10); c.stroke(); }
+  }));
   add('tick', () => make(12, 12, (c) => { c.fillStyle = '#fff'; c.beginPath(); c.arc(6, 6, 5.5, 0, Math.PI * 2); c.fill(); c.fillStyle = '#0d9488'; c.beginPath(); c.arc(6, 6, 3.8, 0, Math.PI * 2); c.fill(); }));
 
   // Beobachtungen: Lawinenabgang (Hang mit Schneebrocken), Schneeprofil (Schichten)

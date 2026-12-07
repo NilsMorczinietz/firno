@@ -932,6 +932,8 @@ html, body { scrollbar-gutter: auto; }
 .cam-pano { aspect-ratio: auto; height: 170px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; cursor: grab; scrollbar-width: thin; touch-action: pan-x; }
 .cam-pano.dragging { cursor: grabbing; }
 .cam-pano img { width: auto; max-width: none; height: 100%; object-fit: initial; user-select: none; }
+.steig-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--ink-2); }
+.steig-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .export-layers { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 12px; }
 .export-layers label { display: flex; gap: 10px; align-items: center; min-height: 34px; cursor: pointer; font-size: 14px; }
 .pop-link-sm { font-size: 12.5px; font-weight: 600; color: var(--brand); }
@@ -971,9 +973,6 @@ html, body { scrollbar-gutter: auto; }
 a.scard, a.chipbtn { color: inherit; text-decoration: none; }
 
 /* Offline-Karten */
-.offline-cta { padding: 14px 16px 18px; display: grid; gap: 6px; }
-.offline-cta .btn { justify-self: start; }
-.offline-cta p { margin: 0; }
 .offline-list { display: grid; gap: 2px; }
 .offline-item { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line, var(--bg-3)); }
 .offline-item-text { flex: 1; min-width: 0; display: grid; }

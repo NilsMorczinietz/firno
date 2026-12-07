@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Upload, Search, Footprints, LogIn, ChevronDown, ArrowDownUp, FolderOpen, Map as MapIcon, Trash2, Route as RouteIcon, LogOut, PenLine } from 'lucide-react';
+import { Upload, Search, Footprints, LogIn, ChevronDown, ArrowDownUp, FolderOpen, Map as MapIcon, Trash2, LogOut, PenLine } from 'lucide-react';
 import { useApp, toast } from '../store/app';
 import { deleteTrack, removeEditor, isSharedIn } from '../services/db';
 import { flyToBounds } from '../map/controller';
@@ -95,29 +95,28 @@ const SORTS: { id: Sort; label: string }[] = [
 const fMonth = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' });
 const monthKey = (d: string | number | Date) => fMonth.format(new Date(d));
 
-export function ToursPanel() {
+/** Liste gespeicherter Touren einer Art (gemacht oder geplant) mit Suche, Sortierung und Aktionen. */
+export function TourList({ kind }: { kind: 'track' | 'plan' }) {
   const user = useApp((s) => s.user);
   const tracks = useApp((s) => s.tracks);
   const loaded = useApp((s) => s.tracksLoaded);
-  const err = useApp((s) => s.tracksError);
   const selectedId = useApp((s) => s.selectedId);
   const select = useApp((s) => s.select);
   const open = useApp((s) => s.openDialog);
   const [q, setQ] = useState('');
-  const kind = useApp((s) => s.toursKind);
-  const setKind = useApp((s) => s.setToursKind);
   const [sort, setSort] = useState<Sort>('neu');
+  const all = useMemo(() => tracks.filter((t) => t.kind === kind), [tracks, kind]);
 
   const list = useMemo(() => {
     const ql = q.trim().toLowerCase();
-    const l = tracks.filter((t) => t.kind === kind && (!ql || t.name.toLowerCase().includes(ql)));
+    const l = all.filter((t) => !ql || t.name.toLowerCase().includes(ql));
     const time = (t: typeof l[number]) => new Date(t.date).getTime();
     const cmp: Record<Sort, (a: typeof l[number], b: typeof l[number]) => number> = {
       neu: (a, b) => time(b) - time(a), alt: (a, b) => time(a) - time(b), name: (a, b) => a.name.localeCompare(b.name, 'de'),
       lang: (a, b) => b.stats.distance - a.stats.distance, hoch: (a, b) => b.stats.ascent - a.stats.ascent,
     };
     return [...l].sort(cmp[sort]);
-  }, [tracks, q, kind, sort]);
+  }, [all, q, sort]);
   const groups = useMemo(() => {
     if (sort !== 'neu' && sort !== 'alt') return [{ key: '', items: list }];
     const g: { key: string; items: typeof list }[] = [];
@@ -125,9 +124,77 @@ export function ToursPanel() {
     return g;
   }, [list, sort]);
   const previews = useMemo(() => new Map(list.map((t) => { try { return [t.id, decodeTrack(t.preview).map((p) => [p.lon, p.lat] as [number, number])]; } catch { return [t.id, []]; } })), [list]);
-  const plans = tracks.filter((t) => t.kind === 'plan').length;
+  if (!user) return null;
 
-  if (selectedId) return <TrackDetail />;
+  const remove = (t: typeof tracks[number]) => open({
+    type: 'confirm', title: t.kind === 'plan' ? 'Plan löschen?' : 'Tour löschen?', danger: true, confirmLabel: 'Endgültig löschen',
+    text: `„${t.name}“ wird mit allen Markierungen gelöscht${t.shareId ? ' und die Freigabe beendet' : ''}. Das lässt sich nicht rückgängig machen.`,
+    onConfirm: async () => { await deleteTrack(user.uid, t); toast({ kind: 'success', text: 'Gelöscht.' }); },
+  });
+  const leave = (t: typeof tracks[number]) => open({
+    type: 'confirm', title: 'Aus deiner Liste entfernen?', confirmLabel: 'Entfernen',
+    text: `Du kannst „${t.name}“ danach nicht mehr bearbeiten. ${t.ownerName ?? 'Die Besitzerin bzw. der Besitzer'} behält die Tour.`,
+    onConfirm: async () => { await removeEditor(t.ownerUid!, t.id, user.uid); toast({ kind: 'success', text: 'Aus deiner Liste entfernt.' }); },
+  });
+
+  return (
+    <>
+      {all.length > 4 && (
+        <div className="tbar">
+          <label className="tsearch">
+            <span className="sr">{kind === 'plan' ? 'Pläne durchsuchen' : 'Touren durchsuchen'}</span>
+            <Search size={16} aria-hidden="true" />
+            <input className="input" placeholder="Suchen …" value={q} onChange={(e) => setQ(e.target.value)} />
+          </label>
+          <label className="tsort"><span className="sr">Sortierung</span>
+            <ArrowDownUp size={15} aria-hidden="true" />
+            <select className="input" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>{SORTS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select>
+          </label>
+        </div>
+      )}
+      {!loaded && <div className="pane">{[0, 1, 2].map((i) => <div key={i} className="skel" style={{ height: 64 }} />)}</div>}
+      {loaded && all.length > 0 && list.length === 0 && <div className="empty"><p style={{ margin: 0 }}>Nichts passt zur Suche.</p></div>}
+      {groups.map((g) => (
+        <div key={g.key || 'all'} role="list" aria-label={g.key || (kind === 'plan' ? 'Pläne' : 'Touren')}>
+          {g.key && <div className="tgroup">{g.key} <span>({g.items.length})</span></div>}
+          {g.items.map((t) => (
+            <div key={t.id} role="listitem" className="titem" aria-current={t.id === selectedId}>
+              <button type="button" className="titem-main" onClick={() => select(t.id)}>
+                <TrackThumb coords={previews.get(t.id) ?? []} color={t.kind === 'plan' ? 'var(--plan)' : 'var(--track)'} />
+                <span className="titem-text">
+                  <span className="tname">{t.name}</span>
+                  <span className="tmeta">{km(t.stats.distance)} · ↑ {meters(t.stats.ascent)}{t.kind === 'plan' && t.plan?.predicted ? ` · ca. ${dur(t.plan.predicted.total)}` : t.stats.movingTime != null ? ` · ${dur(t.stats.movingTime)}` : ''}</span>
+                  <span className="tmeta">{t.kind === 'plan' ? `Für ${dateShort(t.date)}` : dateShort(t.date)} · {CONDITIONS.find((c) => c.id === t.condition)?.label ?? ''}{isSharedIn(t, user.uid) ? <span className="tmeta-shared"> · von {t.ownerName ?? 'anderen'}</span> : t.editors?.length ? <span className="tmeta-shared"> · gemeinsam</span> : t.shareId ? ' · geteilt' : ''}</span>
+                </span>
+              </button>
+              <KebabMenu label={`Aktionen für „${t.name}“`} items={[
+                { label: 'Öffnen', icon: <FolderOpen size={16} />, onClick: () => select(t.id) },
+                ...(t.kind === 'plan' ? [{ label: 'Route bearbeiten', icon: <PenLine size={16} />, onClick: () => editSavedPlan(t) }] : []),
+                { label: 'Auf Karte zeigen', icon: <MapIcon size={16} />, onClick: () => flyToBounds(t.bbox) },
+                isSharedIn(t, user.uid)
+                  ? { label: 'Aus meiner Liste entfernen', icon: <LogOut size={16} />, danger: true, onClick: () => leave(t) }
+                  : { label: 'Löschen', icon: <Trash2 size={16} />, danger: true, onClick: () => remove(t) },
+              ]} />
+            </div>
+          ))}
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Reiter „Touren“: gemachte (aufgezeichnete) Touren und das daraus gelernte Tempo. Geplante Touren liegen unter „Planen“. */
+export function ToursPanel() {
+  const user = useApp((s) => s.user);
+  const tracks = useApp((s) => s.tracks);
+  const loaded = useApp((s) => s.tracksLoaded);
+  const err = useApp((s) => s.tracksError);
+  const selectedId = useApp((s) => s.selectedId);
+  const open = useApp((s) => s.openDialog);
+  const done = tracks.filter((t) => t.kind === 'track').length;
+  const selected = selectedId ? tracks.find((t) => t.id === selectedId) : null;
+
+  if (selectedId && selected?.kind !== 'plan') return <TrackDetail />;
 
   if (!user) {
     return (
@@ -143,75 +210,17 @@ export function ToursPanel() {
     );
   }
 
-  const remove = (t: typeof tracks[number]) => open({
-    type: 'confirm', title: t.kind === 'plan' ? 'Plan löschen?' : 'Tour löschen?', danger: true, confirmLabel: 'Endgültig löschen',
-    text: `„${t.name}“ wird mit allen Markierungen gelöscht${t.shareId ? ' und die Freigabe beendet' : ''}. Das lässt sich nicht rückgängig machen.`,
-    onConfirm: async () => { await deleteTrack(user.uid, t); toast({ kind: 'success', text: 'Gelöscht.' }); },
-  });
-  const leave = (t: typeof tracks[number]) => open({
-    type: 'confirm', title: 'Aus deiner Liste entfernen?', confirmLabel: 'Entfernen',
-    text: `Du kannst „${t.name}“ danach nicht mehr bearbeiten. ${t.ownerName ?? 'Die Besitzerin bzw. der Besitzer'} behält die Tour.`,
-    onConfirm: async () => { await removeEditor(t.ownerUid!, t.id, user.uid); toast({ kind: 'success', text: 'Aus deiner Liste entfernt.' }); },
-  });
-
   return (
     <div className="tours">
       <div className="tours-body">
         <ModelSection />
         {err && <div className="pane"><Alert kind="danger">{err}</Alert></div>}
-        {tracks.length > 0 && (
-          <div className="kind-tabs" role="tablist" aria-label="Gemachte oder geplante Touren">
-            <button type="button" role="tab" aria-selected={kind === 'track'} onClick={() => setKind('track')}><Footprints size={16} aria-hidden="true" /> Gemacht <span>{tracks.length - plans}</span></button>
-            <button type="button" role="tab" aria-selected={kind === 'plan'} onClick={() => setKind('plan')}><RouteIcon size={16} aria-hidden="true" /> Geplant <span>{plans}</span></button>
-          </div>
+        {loaded && done === 0 && (
+          <div className="empty"><h3>Noch keine Touren</h3><p style={{ margin: 0 }}>Hier landen deine gemachten Touren. Exportiere sie als GPX (z. B. in komoot: Tour öffnen → „…“ → „GPX herunterladen“) und importiere sie unten – oder zieh die Dateien einfach auf die Karte. Geplante Touren findest du unter „Planen“.</p></div>
         )}
-        {tracks.length > 0 && (
-          <div className="tbar">
-            <label className="tsearch">
-              <span className="sr">Touren durchsuchen</span>
-              <Search size={16} aria-hidden="true" />
-              <input className="input" placeholder="Suchen …" value={q} onChange={(e) => setQ(e.target.value)} />
-            </label>
-            <label className="tsort"><span className="sr">Sortierung</span>
-              <ArrowDownUp size={15} aria-hidden="true" />
-              <select className="input" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>{SORTS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select>
-            </label>
-          </div>
-        )}
-        {!loaded && <div className="pane">{[0, 1, 2].map((i) => <div key={i} className="skel" style={{ height: 64 }} />)}</div>}
-        {loaded && tracks.length === 0 && (
-          <div className="empty"><h3>Noch keine Touren</h3><p style={{ margin: 0 }}>Exportiere deine letzten Touren als GPX (z. B. in komoot: Tour öffnen → „…“ → „GPX herunterladen“) und importiere sie unten. Du kannst Dateien auch einfach auf die Karte ziehen.</p></div>
-        )}
-        {loaded && tracks.length > 0 && list.length === 0 && (
-          <div className="empty"><p style={{ margin: 0 }}>{q.trim() ? 'Keine Tour passt zur Suche.' : kind === 'plan' ? 'Noch keine geplanten Touren. Zeichne im Bereich „Planen“ eine Route und speichere sie als Plan.' : 'Noch keine gemachten Touren. Importiere GPX-Aufzeichnungen deiner Touren.'}</p></div>
-        )}
-        {groups.map((g) => (
-          <div key={g.key || 'all'} role="list" aria-label={g.key || 'Touren'}>
-            {g.key && <div className="tgroup">{g.key} <span>({g.items.length})</span></div>}
-            {g.items.map((t) => (
-              <div key={t.id} role="listitem" className="titem" aria-current={t.id === selectedId}>
-                <button type="button" className="titem-main" onClick={() => select(t.id)}>
-                  <TrackThumb coords={previews.get(t.id) ?? []} color={t.kind === 'plan' ? 'var(--plan)' : 'var(--track)'} />
-                  <span className="titem-text">
-                    <span className="tname">{t.name}</span>
-                    <span className="tmeta">{km(t.stats.distance)} · ↑ {meters(t.stats.ascent)}{t.stats.movingTime != null ? ` · ${dur(t.stats.movingTime)}` : ''}</span>
-                    <span className="tmeta">{t.kind === 'plan' ? `Geplant für ${dateShort(t.date)}` : dateShort(t.date)} · {CONDITIONS.find((c) => c.id === t.condition)?.label ?? ''}{isSharedIn(t, user.uid) ? <span className="tmeta-shared"> · von {t.ownerName ?? 'anderen'}</span> : t.editors?.length ? <span className="tmeta-shared"> · gemeinsam</span> : t.shareId ? ' · geteilt' : ''}</span>
-                  </span>
-                </button>
-                <KebabMenu label={`Aktionen für „${t.name}“`} items={[
-                  { label: 'Öffnen', icon: <FolderOpen size={16} />, onClick: () => select(t.id) },
-                  { label: 'Auf Karte zeigen', icon: <MapIcon size={16} />, onClick: () => flyToBounds(t.bbox) },
-                  ...(t.kind === 'plan' ? [{ label: 'Route bearbeiten', icon: <PenLine size={16} />, onClick: () => editSavedPlan(t) }] : []),
-                  isSharedIn(t, user.uid)
-                    ? { label: 'Aus meiner Liste entfernen', icon: <LogOut size={16} />, danger: true, onClick: () => leave(t) }
-                    : { label: 'Löschen', icon: <Trash2 size={16} />, danger: true, onClick: () => remove(t) },
-                ]} />
-              </div>
-            ))}
-          </div>
-        ))}
+        <TourList kind="track" />
       </div>
-      <div className="side-cta"><GpxButton kind={kind} label={kind === 'plan' ? 'Geplante Tour importieren' : 'GPX importieren'} /></div>
+      <div className="side-cta"><GpxButton kind="track" label="GPX importieren" /></div>
     </div>
   );
 }

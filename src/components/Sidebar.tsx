@@ -38,12 +38,15 @@ export function Sidebar() {
   const { aside, headProps, mobile } = useBottomSheet();
   const shared = s.path.startsWith('/s/');
   const inspect = mobile ? s.inspect : null;
+  const nPlans = s.tracks.filter((t) => t.kind === 'plan').length, nDone = s.tracks.length - nPlans;
 
   const onTab = (t: Tab) => {
     if (mobile && t === s.tab && s.sheet !== 'peek') return;
     s.setTab(t);
     if (t !== 'planen' && s.plan.drawing) s.setPlan({ drawing: false });
-    if (t === 'planen' && s.selectedId) s.select(null); // Planen ersetzt die geöffnete Tour (wie „Route“ in Karten-Apps)
+    // Geöffnete Tour bzw. geöffneter Plan gehört zum jeweiligen Reiter; erneutes Tippen auf den aktiven Reiter führt zurück zur Liste
+    const sel = s.selectedId ? s.tracks.find((x) => x.id === s.selectedId) : null;
+    if (sel && (t === 'karte' ? false : t === s.tab ? !mobile : (t === 'planen') !== (sel.kind === 'plan'))) s.select(null);
     if (mobile && s.sheet === 'peek') s.setSheet('half');
   };
 
@@ -93,7 +96,7 @@ export function Sidebar() {
                 {TABS.map((t) => (
                   <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} aria-controls="side-panel" aria-selected={s.tab === t.id} className="tab" onClick={() => onTab(t.id)}>
                     <t.icon size={17} aria-hidden="true" /> {t.label}
-                    {t.id === 'touren' && s.tracks.length > 0 && <span className="count">{s.tracks.length}</span>}
+                    {t.id === 'touren' && nDone > 0 && <span className="count">{nDone}</span>}{t.id === 'planen' && nPlans > 0 && <span className="count">{nPlans}</span>}
                   </button>
                 ))}
               </div>

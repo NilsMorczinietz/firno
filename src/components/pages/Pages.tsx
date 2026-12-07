@@ -255,6 +255,7 @@ const SOURCES: [string, string, string, string][] = [
   ['Luftbild Schweiz', 'Bundesamt für Landestopografie swisstopo (SWISSIMAGE)', 'frei, Quellenangabe (OGD)', 'https://www.swisstopo.admin.ch'],
   ['Staatsgrenzen', 'Natural Earth', 'gemeinfrei', 'https://www.naturalearthdata.com'],
   ['Markierte Wanderwege', 'OpenStreetMap-Mitwirkende (Wanderrouten, eigene Vektorkacheln)', 'ODbL', 'https://www.openstreetmap.org/copyright'],
+  ['Klettersteige & Alpinwege', 'OpenStreetMap-Mitwirkende (Klettersteige, Drahtseil-Sicherungen, SAC-Skala; eigene Vektorkacheln)', 'ODbL', 'https://www.openstreetmap.org/copyright'],
   ['Pisten & Loipen', 'OpenStreetMap-Mitwirkende (gebündelt)', 'ODbL', 'https://www.openstreetmap.org/copyright'],
   ['Wetter', 'Open-Meteo.com (DWD ICON, ECMWF u. a.)', 'CC BY 4.0', 'https://open-meteo.com'],
   ['Wetterwarnungen Deutschland', 'Deutscher Wetterdienst via Bright Sky', 'DWD-Nutzungsbedingungen', 'https://brightsky.dev'],
@@ -293,6 +294,7 @@ export function QuellenPage() {
 }
 
 const FAQ: [string, ReactNode][] = [
+  ['Wo finde ich meine Touren und Pläne?', <><b>Touren</b> enthält deine gemachten Touren (GPX-Aufzeichnungen) – daraus lernt firno dein Tempo. <b>Planen</b> enthält alles Geplante: oben eine neue Route zeichnen oder laden, darunter „Meine Pläne“. Ein Plan öffnet sich mit Übersicht, Teilen und Notizen; „Route bearbeiten“ ändert ihn.</>],
   ['Wie lernt firno mein Tempo?', <>Lade unter <b>Touren</b> deine bisherigen GPX-Aufzeichnungen (mit Zeitstempeln) hoch. firno zerlegt jede Tour in 100-m-Abschnitte, erkennt Pausen und vergleicht dein Tempo bei jeder Steigung mit der DAV-Formel. Ab etwa 3 Touren wird die Prognose persönlich, ab 10–15 Touren sehr zuverlässig. Gib bei jeder Tour die Bedingung (schneefrei, Winterweg, Tiefschnee) an – das macht den größten Unterschied.</>],
   ['Wie genau ist die Zeitprognose?', <>firno zeigt neben der Zeit eine Spanne, in der 80 % deiner bisherigen Touren lagen. Die Genauigkeit wird durch „Kreuzvalidierung“ ermittelt: jede Tour wird mit einem Modell aus allen anderen Touren vorhergesagt.</>],
   ['Was bedeutet die Hangneigung?', <>Die Farbflächen zeigen Hänge ab 30° (gelb), 35° (orange), 40° (rot) und 45° (violett). Ab 30° können Schneebrettlawinen ausgelöst werden. Die Berechnung beruht auf einem Höhenmodell und kann kleine Geländeformen nicht erfassen.</>],

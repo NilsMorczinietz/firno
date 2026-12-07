@@ -18,7 +18,7 @@ export function ImportDialog({ files, kind }: { files: File[]; kind?: ImportItem
   const [done, setDone] = useState(0);
   const [skip, setSkip] = useState<Set<string>>(new Set());
 
-  // Art kommt aus dem Reiter „Gemacht“/„Geplant“ der Seitenleiste; ohne Reiter (z. B. Datei abgelegt) nach Dateiinhalt
+  // Art kommt aus dem Reiter „Touren“ (gemacht) bzw. „Planen“ (geplant); ohne Reiter (z. B. Datei abgelegt) nach Dateiinhalt
   useEffect(() => { parseFiles(files).then((raw) => { const today = localDateString(); const it = kind ? raw.map((x) => ({ ...x, kind, date: kind === 'plan' && x.date < today ? today : x.date })) : raw; setItems(it); setSkip(new Set(it.filter((x) => x.error || x.warn?.startsWith('Sieht aus')).map((x) => x.id))); }); }, [files, kind]);
 
   const ok = (items ?? []).filter((i) => !i.error);
@@ -42,7 +42,7 @@ export function ImportDialog({ files, kind }: { files: File[]; kind?: ImportItem
       }
       s.closeDialog();
       s.setTab('touren');
-      if (valid.length) s.setToursKind(nPlan > nTrack ? 'plan' : 'track');
+      if (valid.length) s.setTab(nPlan > nTrack ? 'planen' : 'touren');
       if (r.saved.length === 1) s.select(r.saved[0]);
     } catch (e) { toast({ kind: 'error', text: (e as Error).message }); }
     setBusy(false);
@@ -131,7 +131,7 @@ export function ImportDialog({ files, kind }: { files: File[]; kind?: ImportItem
               );
             })}
           </div>
-          {ok.length > 0 && <p className="small muted" style={{ margin: 0 }}>{kind === 'plan' ? 'Wird unter „Touren → Geplant“ gespeichert.' : kind === 'track' ? 'Wird unter „Touren → Gemacht“ gespeichert. Pausen, Höhenmeter (geglättet) und Gehzeit erkennt firno automatisch.' : 'Dateien mit Zeitstempeln werden als gemachte Touren gespeichert, Routen ohne Zeit als geplante.'}</p>}
+          {ok.length > 0 && <p className="small muted" style={{ margin: 0 }}>{kind === 'plan' ? 'Wird unter „Planen“ → „Meine Pläne“ gespeichert.' : kind === 'track' ? 'Wird unter „Touren“ gespeichert. Pausen, Höhenmeter (geglättet) und Gehzeit erkennt firno automatisch.' : 'Dateien mit Zeitstempeln landen als gemachte Touren unter „Touren“, Routen ohne Zeit als Pläne unter „Planen“.'}</p>}
         </>
       )}
     </Modal>

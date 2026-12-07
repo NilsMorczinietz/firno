@@ -555,6 +555,65 @@ export function protectedAreasAlong(pts: { lat: number; lon: number; d: number }
   return out;
 }
 
+export type SteigKind = 'vf' | 'rope' | 'alpin';
+export const STEIG_INFO: Record<SteigKind, { label: string; text: string }> = {
+  vf: { label: 'Klettersteig', text: 'Nur mit Klettersteigset, Helm und Erfahrung. Im Winter meist vereist oder eingeschneit – dann nicht begehbar.' },
+  rope: { label: 'Gesicherter Steig', text: 'Drahtseile, Leitern oder Eisenstifte an ausgesetzten Stellen. Trittsicherheit und Schwindelfreiheit nötig; mit Schnee und Eis gefährlich.' },
+  alpin: { label: 'Alpinweg', text: 'Schwieriger, teils wegloser Steig (SAC T4–T6): Trittsicherheit, Orientierung und alpine Erfahrung nötig.' },
+};
+/** Popup für Klettersteige, gesicherte Steige und Alpinwege */
+function steigPopup(pr: Record<string, string | number>): HTMLElement {
+  const k = (String(pr.k) as SteigKind) in STEIG_INFO ? String(pr.k) as SteigKind : 'rope';
+  const box = el('div', 'pop');
+  const grade = pr.g ? (k === 'vf' ? `Schwierigkeit ${pr.g}` : `SAC ${pr.g}`) : '';
+  box.append(el('div', 'pop-kicker', [STEIG_INFO[k].label, grade].filter(Boolean).join(' · ')), el('div', 'pop-title', String(pr.n ?? STEIG_INFO[k].label)));
+  box.append(el('div', 'pop-text', STEIG_INFO[k].text));
+  if (k === 'vf') box.append(el('div', 'pop-note', 'Skala A (leicht) bis F (extrem schwierig). Daten: OpenStreetMap – vor Ort prüfen.'));
+  else box.append(el('div', 'pop-note', 'Daten: OpenStreetMap – Angaben vor Ort prüfen.'));
+  return box;
+}
+
+/** Klettersteige, gesicherte Steige und Alpinwege entlang der Route (Abstand ≤ 15 m) – aus den geladenen Kacheln. */
+export function steigeAlong(pts: { lat: number; lon: number; d: number }[]): { k: SteigKind; g: string; n: string; from: number; to: number; path: { lat: number; lon: number }[] }[] {
+  if (!map || !map.getSource('steige') || !pts.length) return [];
+  let feats: GeoJSON.Feature[] = [];
+  try { feats = map.querySourceFeatures('steige', { sourceLayer: 'steige' }) as unknown as GeoJSON.Feature[]; } catch { return []; }
+  if (!feats.length) return [];
+  // Nur Linien in der Nähe der Route (Bounding Box + Rand)
+  let w = 180, s = 90, e = -180, n = -90;
+  for (const q of pts) { w = Math.min(w, q.lon); e = Math.max(e, q.lon); s = Math.min(s, q.lat); n = Math.max(n, q.lat); }
+  const pad = 0.001;
+  const kx = 111320 * Math.cos((((s + n) / 2) * Math.PI) / 180), ky = 110570;
+  const segs: { ax: number; ay: number; bx: number; by: number; k: SteigKind; g: string; n: string }[] = [];
+  for (const f of feats) {
+    const lines = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [];
+    const pr = f.properties ?? {};
+    for (const l of lines) for (let i = 1; i < l.length; i++) {
+      const [x1, y1] = l[i - 1], [x2, y2] = l[i];
+      if (Math.max(x1, x2) < w - pad || Math.min(x1, x2) > e + pad || Math.max(y1, y2) < s - pad || Math.min(y1, y2) > n + pad) continue;
+      segs.push({ ax: x1 * kx, ay: y1 * ky, bx: x2 * kx, by: y2 * ky, k: pr.k as SteigKind, g: String(pr.g ?? ''), n: String(pr.n ?? '') });
+    }
+  }
+  if (!segs.length) return [];
+  const RANK: Record<SteigKind, number> = { vf: 3, rope: 2, alpin: 1 };
+  const out: { k: SteigKind; g: string; n: string; from: number; to: number; path: { lat: number; lon: number }[] }[] = [];
+  let cur: (typeof out)[number] | null = null;
+  for (const q of pts) {
+    const px = q.lon * kx, py = q.lat * ky;
+    let best: (typeof segs)[number] | null = null;
+    for (const sg of segs) {
+      const dx = sg.bx - sg.ax, dy = sg.by - sg.ay, l2 = dx * dx + dy * dy;
+      const t = l2 ? Math.max(0, Math.min(1, ((px - sg.ax) * dx + (py - sg.ay) * dy) / l2)) : 0;
+      const ex = sg.ax + t * dx - px, ey = sg.ay + t * dy - py;
+      if (ex * ex + ey * ey <= 225 && (!best || RANK[sg.k] > RANK[best.k])) best = sg;
+    }
+    if (best && cur && cur.k === best.k && q.d - cur.to <= 60) { cur.to = q.d; cur.path.push({ lat: q.lat, lon: q.lon }); if (!cur.g && best.g) cur.g = best.g; if (!cur.n && best.n) cur.n = best.n; }
+    else if (best) { if (cur) out.push(cur); cur = { k: best.k, g: best.g, n: best.n, from: q.d, to: q.d, path: [{ lat: q.lat, lon: q.lon }] }; }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
 export function setTimeTicks(ticks: { lat: number; lon: number; label: string }[]) {
   setData('timeticks', { type: 'FeatureCollection', features: ticks.map((t) => point(t.lon, t.lat, { label: t.label })) });
 }
@@ -598,7 +657,7 @@ function syncInspect() {
 }
 
 // ---------- Interaktion ----------
-const INTERACTIVE = ['emergency', 'aed', 'mytracks-hit', 'stations', 'obs-incidents', 'obs-profiles', 'webcams', 'sel-markers'];
+const INTERACTIVE = ['emergency', 'aed', 'mytracks-hit', 'stations', 'obs-incidents', 'obs-profiles', 'webcams', 'sel-markers', 'steige-hit'];
 
 function el(tag: string, cls?: string, text?: string) {
   const e = document.createElement(tag);
@@ -632,7 +691,8 @@ function onClick(e: MapMouseEvent) {
   if (f) {
     const lp = f.layer.id;
     const pr = f.properties as Record<string, string | number>;
-    if (lp === 'mytracks-hit') { s.select(String(pr.id)); s.setTab('touren'); return; }
+    if (lp === 'mytracks-hit') { s.select(String(pr.id)); return; }
+    if (lp === 'steige-hit') { showPopup([e.lngLat.lng, e.lngLat.lat], steigPopup(pr)); return; }
     const c = (f.geometry as GeoJSON.Point).coordinates as [number, number];
     if (lp === 'emergency' || lp === 'aed') {
       const k = pr.k as EmergencyKind;

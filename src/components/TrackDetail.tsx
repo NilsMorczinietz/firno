@@ -211,7 +211,6 @@ export function TrackDetail() {
           <div className="detail-title">
             <h2>{t.name}</h2>
             <KebabMenu label="Weitere Aktionen" items={[
-              ...(t.kind === 'plan' ? [{ label: inPlanner ? 'Route weiter bearbeiten' : 'Route bearbeiten', icon: <Route size={16} />, onClick: () => editSavedPlan(t) }] : []),
               { label: 'Umbenennen', icon: <Pencil size={16} />, onClick: () => setEditing(true) },
               { label: 'Gebiet offline speichern', icon: <CloudDownload size={16} />, disabled: !s.selectedPoints, onClick: () => s.selectedPoints && s.openDialog({ type: 'offline', bbox: bboxAround(s.selectedPoints), name: t.name }) },
               ...(t.kind === 'track' ? [{ label: 'Als neuen Plan öffnen', icon: <Route size={16} />, onClick: asPlan, disabled: !s.selectedPoints }] : []),
@@ -223,6 +222,7 @@ export function TrackDetail() {
         )}
         <div className="small muted">{t.kind === 'plan' ? `Geplant für ${dateLong(t.date)}` : dateLong(t.date)}{t.kind !== 'plan' && t.stats.startTime ? ` · ${clock(t.stats.startTime)}–${clock(t.stats.endTime)} Uhr` : ''}{timingText(timing)}</div>
         <div className="detail-actions">
+          {t.kind === 'plan' && <button type="button" className="btn plan sm" onClick={() => editSavedPlan(t)}><Route size={16} /> {inPlanner ? 'Weiter bearbeiten' : 'Route bearbeiten'}</button>}
           <button type="button" className="btn primary sm" onClick={() => s.openDialog({ type: 'export', source: 'track' })}><Download size={16} /> Exportieren</button>
           <button type="button" className="btn primary sm" onClick={() => s.openDialog({ type: 'share' })}><Share2 size={16} /> {t.shareId ? 'Geteilt' : 'Teilen'}</button>
         </div>

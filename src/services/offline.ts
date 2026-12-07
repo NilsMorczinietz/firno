@@ -84,6 +84,7 @@ export async function planArea(b: BBox, opts: { trailsOverlay?: boolean } = {}):
   if (intersects(b, CORE_BOUNDS)) {
     add(tilesFor(b, 8, 13).map((t) => fill(`${location.origin}/data/trails/{z}/{x}/{y}.pbf`, t)), 15_000);
     add(tilesFor(b, 10, 13).map((t) => fill(`${location.origin}/data/contours/{z}/{x}/{y}.pbf`, t)), 60_000);
+    add(tilesFor(b, 11, 13).map((t) => fill(`${location.origin}/data/steige/{z}/{x}/{y}.pbf`, t)), 1_500);
   }
   // Wanderweg-Overlay außerhalb des Kerngebiets
   if (opts.trailsOverlay) add(tilesFor(b, 8, 15, (z, x, y) => !insideCore(z, x, y)).map((t) => fill('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', t)), 12_000);
