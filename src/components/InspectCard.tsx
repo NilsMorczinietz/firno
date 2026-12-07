@@ -1,0 +1,203 @@
+import { useEffect, useState } from 'react';
+import { X, Copy, Route, Phone, Wind, Snowflake, Thermometer, Mountain } from 'lucide-react';
+import { useApp, toast } from '../store/app';
+import { elevationAt, slopeAt, aspectName } from '../lib/dem';
+import { forecastAt, weatherLabel, windDirName, type Forecast } from '../services/weather';
+import { regionAt, bulletinFor, DANGER, PROBLEMS } from '../services/avalanche';
+import { riskParams, judge, coreText, ASPECTS, ASPECT_DE, aspectIndex, type RunoutInfo } from '../lib/risk';
+import { runoutAt } from '../map/controller';
+import { sunTimes } from '../lib/sun';
+import { formatCoord, toUTM } from '../lib/geo';
+import { clock, temp, num, meters, weekday } from '../lib/format';
+import { friendlyError } from '../lib/net';
+import { addWaypoint } from '../services/planner';
+import { WxIcon, DangerBadge, InfoTip, Alert } from './ui';
+
+import type { SheetHeadProps } from './useSheet';
+import { useIsMobile } from '../hooks';
+import type { LatLon } from '../lib/geo';
+
+/** Schwebende Ortsinfo (Desktop/Tablet). Auf dem Handy zeigt die Seitenleiste sie als Sheet. */
+export function InspectCard() {
+  const p = useApp((s) => s.inspect);
+  const mobile = useIsMobile();
+  if (!p || mobile) return null;
+  return <InspectView p={p} />;
+}
+
+/** Ortsinfo; mit `head` als Inhalt des Bottom-Sheets (Kopfzeile ziehbar, Kurzinfo für die eingeklappte Stufe). */
+export function InspectView({ p, head }: { p: LatLon; head?: SheetHeadProps }) {
+  const setInspect = useApp((s) => s.setInspect);
+  const report = useApp((s) => s.avalanche);
+  const openDialog = useApp((s) => s.openDialog);
+  const [ele, setEle] = useState<number | null>(null);
+  const [slope, setSlope] = useState<{ slope: number; aspect: number } | null>(null);
+  const [fc, setFc] = useState<Forecast | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [region, setRegion] = useState<{ id: string; name: string } | null>(null);
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    if (!p) return;
+    let alive = true;
+    setEle(null); setSlope(null); setFc(null); setErr(null); setRegion(null);
+    const ctrl = new AbortController();
+    (async () => {
+      const e = await elevationAt(p.lat, p.lon).catch(() => null);
+      if (!alive) return;
+      setEle(e);
+      slopeAt(p.lat, p.lon).then((s) => alive && setSlope(s)).catch(() => {});
+      regionAt(p.lat, p.lon).then((r) => alive && setRegion(r)).catch(() => {});
+      forecastAt(p.lat, p.lon, e, ctrl.signal).then((f) => alive && setFc(f)).catch((er) => alive && setErr(friendlyError(er)));
+    })();
+    return () => { alive = false; ctrl.abort(); };
+  }, [p, retry]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setInspect(null); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [setInspect]);
+
+  const sun = sunTimes(p.lat, p.lon);
+  const b = region ? bulletinFor(report, region.id) : null;
+  const verdict = b && slope && ele != null && b.maxLevel > 0 ? judge(riskParams(b), slope.slope, ele, slope.aspect) : null;
+  // Auslaufbereich: kann eine Lawine aus einem kritischen Hang oberhalb diese Stelle erreichen?
+  const [run, setRun] = useState<RunoutInfo | null>(null);
+  const hasBulletin = !!b && b.maxLevel > 0;
+  useEffect(() => {
+    setRun(null);
+    if (!hasBulletin) return;
+    let alive = true;
+    runoutAt([p]).then(([h]) => alive && setRun(h)).catch(() => {});
+    return () => { alive = false; };
+  }, [p, hasBulletin]);
+  const runText = run && `${run.cls === 2 ? 'Lawinen' : 'Große Lawinen'} aus einem ${run.slope}° steilen ${ASPECT_DE[ASPECTS[aspectIndex(run.aspect)]]}-Hang (${meters(run.ele)}, ${meters(run.dist)} entfernt, ${meters(run.drop)} höher) können diese Stelle erreichen.`;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(`${formatCoord(p.lat, p.lon)} (UTM ${toUTM(p.lat, p.lon)})`); toast({ kind: 'success', text: 'Koordinaten kopiert.' }); }
+    catch { toast({ kind: 'warn', text: 'Kopieren nicht möglich – bitte Koordinaten markieren.' }); }
+  };
+
+  const title = <h3>{ele != null ? `${meters(ele)} ü. NN` : 'Ort'}</h3>;
+  const buttons = (
+    <>
+      <button type="button" className="btn ghost icon sm" onClick={copy} aria-label="Koordinaten kopieren"><Copy size={16} /></button>
+      <button type="button" className="btn ghost icon sm" onClick={() => setInspect(null)} aria-label="Schließen"><X size={18} /></button>
+    </>
+  );
+  const actions = (
+    <div className="toolbar">
+      <button type="button" className="btn sm" onClick={() => { const s = useApp.getState(); s.setTab('planen'); s.setPlan({ drawing: true }); addWaypoint(p); s.setInspect(null); }}><Route size={16} /> Route ab hier</button>
+      <button type="button" className="btn sm" onClick={() => openDialog({ type: 'emergency', lat: p.lat, lon: p.lon })}><Phone size={16} /> Notfall</button>
+    </div>
+  );
+  const content = (
+      <div className="inspect-body">
+        {head && actions}
+        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 13.5 }}>
+          {!head && <span><Mountain size={14} /> Hang <b>{slope ? `${Math.round(slope.slope)}°` : '…'}</b>{slope && slope.slope > 5 ? ` · ${aspectName(slope.aspect)}` : ''}</span>}
+          <span>Sonne <b>{clock(sun.sunrise)}–{clock(sun.sunset)}</b></span>
+          <InfoTip><p>Höhe und Hangneigung aus dem Geländemodell (Mapterhorn). Exposition = Himmelsrichtung, in die der Hang abfällt.</p></InfoTip>
+        </div>
+        {slope && verdict && slope.slope >= 20 ? (
+          <Alert kind={verdict.cls === 2 ? 'danger' : verdict.cls === 1 ? 'warn' : 'ok'}>
+            <b>Lawinen-Check: {verdict.cls === 2 ? 'meiden' : verdict.cls === 1 ? 'Grenzbereich' : 'im Rahmen'}</b> – Hang {Math.round(slope.slope)}°, Grenze {verdict.limit >= 90 ? 'keine' : `${verdict.limit}°`} ({verdict.core ? `Stufe ${verdict.level - 1}, in der Kernzone wie Stufe ${verdict.level}` : `Stufe ${verdict.level}`}).
+            {verdict.core && <><br /><span className="small">Kernzone: {coreText(verdict.core, (t) => PROBLEMS[t]?.label ?? t)}</span></>}
+          </Alert>
+        ) : slope && slope.slope >= 30 && <Alert kind="warn">Steiles Gelände ({Math.round(slope.slope)}°): lawinenrelevant bei entsprechender Schneelage.</Alert>}
+        {run && (!verdict || verdict.cls < run.cls) && (
+          <Alert kind={run.cls === 2 ? 'danger' : 'warn'}>
+            <b>Auslaufbereich{run.cls === 2 ? ' – meiden' : ''}</b>: {runText}
+            <InfoTip label="Wie wird der Auslaufbereich berechnet?"><p>firno sucht Hänge mit 30–60°, die laut Lawinenbericht heute kritisch sind (ab wirksamer Stufe 3), und verfolgt die Lawinenbahn hangabwärts mit dem Pauschalgefälle: rot = Reichweite typischer Schneebretter (α 28°), orange = große Lawinen (α 22°). Wald, Schneemenge und Lawinengröße sind nicht berücksichtigt – eine Orientierung, keine Gefahrenkarte.</p></InfoTip>
+          </Alert>
+        )}
+
+        {b && (
+          <button type="button" className="card" style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer', textAlign: 'left', width: '100%', padding: 10 }} onClick={() => openDialog({ type: 'avalanche', regionId: b.regionId })}>
+            <DangerBadge level={b.maxLevel} />
+            <span style={{ flex: 1 }} className="small"><b>Lawinengefahr {DANGER[b.maxLevel].label}</b><br /><span className="muted">{b.regionName} · Bericht öffnen</span></span>
+          </button>
+        )}
+
+        {err && <Alert kind="warn" action={<button type="button" className="btn sm" onClick={() => setRetry((r) => r + 1)}>Erneut versuchen</button>}>{err}</Alert>}
+        {!fc && !err && (
+          <div className="skel-lines" role="status" aria-label="Wetter wird geladen">
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}><span className="skel" style={{ width: 38, height: 38, borderRadius: '50%' }} /><span className="skel" style={{ width: 90, height: 22 }} /></div>
+            <span className="skel" style={{ width: '85%' }} /><span className="skel" style={{ width: '60%' }} />
+            <span className="skel" style={{ height: 54 }} />
+          </div>
+        )}
+        {fc && (
+          <>
+            <div className="wx-now">
+              <WxIcon code={fc.now.code} isDay={fc.now.isDay} size={38} />
+              <span className="t">{temp(fc.now.temp)}</span>
+              <span className="small" style={{ flex: 1 }}><b>{weatherLabel(fc.now.code)}</b><br /><span className="muted">gefühlt {temp(fc.now.feels)}</span></span>
+            </div>
+            <dl className="dl">
+              <dt><Wind size={13} /> Wind</dt><dd>{num(fc.now.wind)} km/h {windDirName(fc.now.windDir)}, Böen {num(fc.now.gust)}</dd>
+              <dt><Snowflake size={13} /> Schneehöhe (Modell)</dt><dd>{fc.now.snowDepth != null ? `${num(fc.now.snowDepth * 100)} cm` : '–'}</dd>
+              <dt>Neuschnee 24 h / 72 h</dt><dd>{num(fc.newSnow24)} / {num(fc.newSnow72)} cm</dd>
+              <dt><Thermometer size={13} /> Nullgradgrenze</dt><dd>{fc.freezingNow != null ? meters(fc.freezingNow) : '–'}</dd>
+            </dl>
+            <div className="wx-days" aria-label="Vorhersage nächste Tage">
+              {fc.days.slice(0, 5).map((d) => (
+                <div className="wx-day" key={d.date} title={weatherLabel(d.code)}>
+                  <span>{weekday(d.date)}</span>
+                  <WxIcon code={d.code} size={20} />
+                  <b>{Math.round(d.tmax)}° / {Math.round(d.tmin)}°</b>
+                  <span className="muted">{d.snow >= 0.5 ? `❄ ${Math.round(d.snow)} cm` : `${Math.round(d.sunshine)} h ☀`}</span>
+                </div>
+              ))}
+            </div>
+            <p className="small muted" style={{ margin: 0 }}>Modellwerte (Open-Meteo) für {meters(fc.elevation)} Höhe.</p>
+          </>
+        )}
+        {!head && actions}
+      </div>
+  );
+
+  if (head) {
+    const slopeTone = verdict && slope && slope.slope >= 20 ? verdict.cls : null;
+    const worst = Math.max(slopeTone ?? 0, run?.cls ?? 0);
+    const fromRun = !!run && run.cls > (slopeTone ?? 0);
+    const tone = slopeTone == null && !run ? null : worst === 2 ? 'danger' : worst === 1 ? 'warn' : 'ok';
+    const toneLabel = fromRun ? (worst === 2 ? 'Auslauf meiden' : 'Lawinenauslauf') : tone === 'danger' ? 'Hang meiden' : tone === 'warn' ? 'Grenzbereich' : 'Hang im Rahmen';
+    return (
+      <>
+        <div {...head} className={`${head.className} inspect-head`} aria-label="Ortsinfo – ziehen zum Vergrößern">
+          <div className="grabber" aria-hidden="true" />
+          <div className="ins-row">
+            <div className="ins-main">
+              {title}
+              <div className="ins-sum">
+                {slope ? <span><Mountain size={14} aria-hidden="true" /> {Math.round(slope.slope)}°{slope.slope > 5 ? ` ${aspectName(slope.aspect)}` : ''}</span> : <span className="skel" style={{ width: 54, height: 12 }} />}
+                {fc ? <span><WxIcon code={fc.now.code} isDay={fc.now.isDay} size={15} /> {temp(fc.now.temp)}</span> : !err && <span className="skel" style={{ width: 40, height: 12 }} />}
+                {b && <span><DangerBadge level={b.maxLevel} size={16} /> {DANGER[b.maxLevel].label}</span>}
+                {tone && <span className={`ins-verdict ${tone}`}>{toneLabel}</span>}
+              </div>
+            </div>
+            {buttons}
+          </div>
+        </div>
+        <div className="side-body inspect-sheet">
+          <div className="small muted ins-coord">{formatCoord(p.lat, p.lon)}</div>
+          {content}
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <section className="inspect" aria-label="Informationen zum gewählten Ort">
+      <div className="inspect-head">
+        <div style={{ flex: 1 }}>
+          {title}
+          <div className="small muted">{formatCoord(p.lat, p.lon)}</div>
+        </div>
+        {buttons}
+      </div>
+      {content}
+    </section>
+  );
+}

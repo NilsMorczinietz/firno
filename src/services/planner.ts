@@ -1,0 +1,228 @@
+// Routenplanung: Wegpunkte → Abschnitte (BRouter auf Wanderwegen oder gerade Linie), Höhen aus dem DEM.
+import { useApp, toast } from '../store/app';
+import { routeBetween, straightLine, ROUTING_MODES, type AvoidSpot, type RoutingMode } from './places';
+import { elevationsFor } from '../lib/dem';
+import { friendlyError, NetError } from '../lib/net';
+import { haversine, type TrackPoint } from '../lib/geo';
+import { loadGeometry, ownerOf, type TrackDoc } from './db';
+import { flyToBounds } from '../map/controller';
+
+type WP = { lat: number; lon: number };
+const history: { waypoints: WP[]; legs: TrackPoint[][]; avoid: AvoidSpot[] }[] = [];
+let ctrl: AbortController | null = null;
+
+export function planPoints(): TrackPoint[] {
+  const p = useApp.getState().plan;
+  if (p.imported) return p.imported;
+  const out: TrackPoint[] = [];
+  p.legs.forEach((leg, i) => out.push(...(i === 0 ? leg : leg.slice(1))));
+  return out;
+}
+
+async function withEle(pts: TrackPoint[]): Promise<TrackPoint[]> {
+  if (pts.every((p) => p.ele != null)) return pts;
+  const e = await elevationsFor(pts);
+  return pts.map((p, i) => ({ ...p, ele: p.ele ?? e[i] }));
+}
+
+async function computeLeg(a: WP, b: WP, signal: AbortSignal): Promise<TrackPoint[]> {
+  const { routing: mode, avoid } = useApp.getState().plan;
+  if (mode === 'straight') return withEle(straightLine(a, b));
+  try {
+    // Sperrstellen direkt an Start/Ziel des Abschnitts ignorieren – sonst findet der Router keinen Anschluss
+    const near = avoid.filter((s) => haversine(s, a) > s.r + 80 && haversine(s, b) > s.r + 80);
+    return await withEle(await routeBetween(a, b, mode, signal, near));
+  } catch (e) {
+    if (e instanceof NetError && e.kind === 'aborted') throw e;
+    toast({ kind: 'warn', text: `${friendlyError(e)} Abschnitt wird als gerade Linie gezeichnet.` });
+    return withEle(straightLine(a, b));
+  }
+}
+
+function snapshot() {
+  const p = useApp.getState().plan;
+  history.push({ waypoints: p.waypoints, legs: p.legs, avoid: p.avoid });
+  if (history.length > 50) history.shift();
+}
+
+async function recompute(waypoints: WP[], legs: (TrackPoint[] | null)[]) {
+  const set = useApp.getState().setPlan;
+  ctrl?.abort();
+  ctrl = new AbortController();
+  const signal = ctrl.signal;
+  set({ waypoints, legs: legs.map((l, i) => l ?? straightLine(waypoints[i], waypoints[i + 1])), busy: legs.some((l) => !l), error: null, dirty: true });
+  try {
+    const done = await Promise.all(legs.map((l, i) => (l ? Promise.resolve(l) : computeLeg(waypoints[i], waypoints[i + 1], signal))));
+    if (signal.aborted) return;
+    set({ legs: done, busy: false });
+  } catch (e) {
+    if (signal.aborted) return;
+    set({ busy: false, error: friendlyError(e) });
+  }
+}
+
+export function addWaypoint(w: WP) {
+  const p = useApp.getState().plan;
+  snapshot();
+  const waypoints = [...p.waypoints, w];
+  const legs: (TrackPoint[] | null)[] = [...p.legs];
+  if (waypoints.length > 1) legs.push(null);
+  void recompute(waypoints, legs);
+}
+
+export function moveWaypoint(i: number, w: WP) {
+  const p = useApp.getState().plan;
+  if (i < 0 || i >= p.waypoints.length) return;
+  snapshot();
+  const waypoints = p.waypoints.map((x, k) => (k === i ? w : x));
+  const legs: (TrackPoint[] | null)[] = p.legs.map((l, k) => (k === i - 1 || k === i ? null : l));
+  void recompute(waypoints, legs);
+}
+
+export function removeWaypoint(i: number) {
+  const p = useApp.getState().plan;
+  if (i < 0 || i >= p.waypoints.length) return;
+  snapshot();
+  const waypoints = p.waypoints.filter((_, k) => k !== i);
+  let legs: (TrackPoint[] | null)[] = [...p.legs];
+  if (i === 0) legs = legs.slice(1);
+  else if (i === p.waypoints.length - 1) legs = legs.slice(0, -1);
+  else legs.splice(i - 1, 2, null);
+  void recompute(waypoints, legs);
+}
+
+export function undo() {
+  const h = history.pop();
+  if (!h) return;
+  ctrl?.abort();
+  useApp.getState().setPlan({ waypoints: h.waypoints, legs: h.legs, avoid: h.avoid, busy: false, dirty: true });
+}
+export const canUndo = () => history.length > 0;
+
+export function reverseRoute() {
+  const p = useApp.getState().plan;
+  snapshot();
+  if (p.imported) { useApp.getState().setPlan({ imported: [...p.imported].reverse(), dirty: true }); return; }
+  useApp.getState().setPlan({ waypoints: [...p.waypoints].reverse(), legs: [...p.legs].reverse().map((l) => [...l].reverse()), dirty: true });
+}
+
+/** Rundtour: zurück zum Start */
+export function closeLoop() {
+  const p = useApp.getState().plan;
+  if (p.waypoints.length < 2) return;
+  addWaypoint(p.waypoints[0]);
+}
+
+export function setRouting(mode: RoutingMode) {
+  const p = useApp.getState().plan;
+  useApp.getState().setPlan({ routing: mode, dirty: p.dirty || p.waypoints.length > 1 });
+  if (p.waypoints.length > 1) { snapshot(); void recompute(p.waypoints, p.waypoints.slice(1).map(() => null)); }
+}
+
+/** Route neu berechnen und dabei die angegebenen Stellen (steile/kritische Hänge, Auslaufbereiche) möglichst umgehen.
+ *  Die Stellen bleiben gemerkt, bis sie zurückgesetzt werden – auch beim Verschieben von Wegpunkten. */
+export async function rerouteAvoiding(spots: AvoidSpot[]) {
+  const p = useApp.getState().plan;
+  if (p.waypoints.length < 2 || p.routing === 'straight') return;
+  const merged = [...p.avoid];
+  for (const s of spots) if (!merged.some((m) => haversine(m, s) < Math.max(m.r, s.r) * 0.6)) merged.push(s);
+  snapshot();
+  useApp.getState().setPlan({ avoid: merged.slice(-30) });
+  await recompute(p.waypoints, p.waypoints.slice(1).map(() => null));
+}
+
+export function clearAvoid() {
+  const p = useApp.getState().plan;
+  if (!p.avoid.length) return;
+  snapshot();
+  useApp.getState().setPlan({ avoid: [] });
+  void recompute(p.waypoints, p.waypoints.slice(1).map(() => null));
+}
+
+export async function importRoute(points: TrackPoint[], name: string) {
+  const set = useApp.getState().setPlan;
+  history.length = 0;
+  set({ imported: points, waypoints: [], legs: [], name, busy: true, drawing: false, error: null, savedId: null, savedOwner: null, dirty: true });
+  try {
+    const filled = await withEle(points);
+    set({ imported: filled, busy: false });
+  } catch (e) {
+    set({ busy: false, error: friendlyError(e) });
+  }
+}
+
+export function clearPlan() {
+  ctrl?.abort();
+  history.length = 0;
+  useApp.getState().resetPlan();
+}
+
+/** Gespeicherte Route an den Wegpunkten in Abschnitte teilen – so bleibt die Route erhalten und ist trotzdem bearbeitbar. */
+export function splitAtWaypoints(points: TrackPoint[], waypoints: WP[]): TrackPoint[][] | null {
+  if (waypoints.length < 2 || points.length < 2) return null;
+  const idx = [0];
+  for (let k = 1; k < waypoints.length - 1; k++) {
+    const from = idx[k - 1];
+    let best = Infinity;
+    const dist = points.map((q, i) => (i < from ? Infinity : haversine(q, waypoints[k])));
+    for (const d of dist) best = Math.min(best, d);
+    if (best > 500) return null; // Wegpunkt liegt nicht an der Route
+    // erster Durchgang in Reichweite (bei Rundtouren kommt die Route mehrfach vorbei)
+    idx.push(dist.findIndex((d) => d <= best + 25));
+  }
+  idx.push(points.length - 1);
+  const legs: TrackPoint[][] = [];
+  for (let k = 0; k < idx.length - 1; k++) {
+    const leg = points.slice(idx[k], idx[k + 1] + 1);
+    legs.push(leg.length > 1 ? leg : [points[idx[k]], points[idx[k]]]);
+  }
+  return legs;
+}
+
+/** Gespeicherten Plan zum Bearbeiten in den Planer laden. „Speichern“ aktualisiert dann diesen Plan. */
+export async function openSavedPlan(t: TrackDoc, points: TrackPoint[]) {
+  ctrl?.abort();
+  history.length = 0;
+  const s = useApp.getState();
+  s.resetPlan();
+  const routing = ROUTING_MODES.find((r) => r === t.plan?.profile) ?? 'hiking-mountain';
+  const base = {
+    name: t.name, date: t.date, condition: t.condition, activity: t.activity, routing, avoid: t.plan?.avoid ?? [],
+    startTime: t.plan?.startTime ?? s.plan.startTime, buffer: t.plan?.buffer ?? 1,
+    savedId: t.id, savedOwner: t.ownerUid && t.ownerUid !== s.user?.uid ? t.ownerUid : null, dirty: false, drawing: false, error: null,
+  };
+  const filled = await withEle(points).catch(() => points);
+  const wps = t.plan?.waypoints ?? [];
+  const legs = splitAtWaypoints(filled, wps);
+  useApp.getState().setPlan(legs ? { ...base, waypoints: wps, legs, imported: null, busy: false } : { ...base, waypoints: [], legs: [], imported: filled, busy: false });
+}
+
+/** Vor dem Ersetzen der aktuellen Planung nachfragen, falls es ungespeicherte Änderungen gibt. */
+export function confirmReplacePlan(run: () => void, keepId?: string) {
+  const s = useApp.getState();
+  const p = s.plan;
+  if (!p.dirty || (keepId && p.savedId === keepId) || planPoints().length < 2) { run(); return; }
+  s.openDialog({
+    type: 'confirm', title: 'Ungespeicherte Planung ersetzen?', confirmLabel: 'Ersetzen', danger: true,
+    text: `„${p.name}“ hat Änderungen, die noch nicht gespeichert sind. Sie gehen verloren.`,
+    onConfirm: run,
+  });
+}
+
+/** „Route bearbeiten“ an einem gespeicherten Plan: im Planer öffnen (läuft die Bearbeitung schon, einfach dorthin wechseln). */
+export function editSavedPlan(t: TrackDoc) {
+  const s = useApp.getState();
+  const go = () => { s.select(null); s.setTab('planen'); flyToBounds(t.bbox); };
+  if (s.plan.savedId === t.id) { go(); return; }
+  confirmReplacePlan(async () => {
+    const uid = s.user?.uid;
+    if (!uid) return;
+    try {
+      const pts = await loadGeometry(ownerOf(t, uid), t.id);
+      await openSavedPlan(t, pts);
+      go();
+    } catch (e) {
+      toast({ kind: 'error', text: friendlyError(e, 'Der Plan konnte nicht geladen werden.') });
+    }
+  });
+}

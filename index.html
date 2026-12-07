@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#17322b" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="firno – Winterwanderungen und Skitouren in den Alpen in 3D planen: Lawinenlage, Schnee, Wetter, Sonnenzeiten und deine persönliche Gehzeit-Prognose. Für Bayern, Österreich und die Schweiz." />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- Schneller Kartenstart: Verbindungen zu den Kartenservern schon aufbauen, während das JavaScript lädt,
+         und Kachel-Verzeichnis sowie Schrift der Beschriftungen vorab holen (sonst erst nach dem Start der Karte). -->
+    <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
+    <link rel="preconnect" href="https://tiles.mapterhorn.com" crossorigin />
+    <link rel="preconnect" href="https://api.open-meteo.com" crossorigin />
+    <link rel="preconnect" href="https://static.avalanche.report" crossorigin />
+    <link rel="preload" href="https://tiles.openfreemap.org/planet" as="fetch" crossorigin />
+    <link rel="preload" href="https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/0-255.pbf" as="fetch" crossorigin />
+    <link rel="preload" href="https://tiles.openfreemap.org/fonts/Noto%20Sans%20Bold/0-255.pbf" as="fetch" crossorigin />
+    <title>firno – Winterwandern & Skitouren planen</title>
+    <!-- Vorschau beim Teilen (WhatsApp, Signal, Messenger, soziale Netzwerke) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="firno" />
+    <meta property="og:locale" content="de_DE" />
+    <link rel="canonical" href="https://firno.de/" />
+    <meta property="og:url" content="https://firno.de/" />
+    <meta property="og:title" content="firno – Winterwandern & Skitouren planen" />
+    <meta property="og:description" content="Lawinenlage, Hangneigung, Wetter und Sonnenzeiten auf einer Karte – mit deiner persönlichen Gehzeit-Prognose. Für Bayern, Österreich und die Schweiz." />
+    <meta property="og:image" content="https://firno.de/og-image.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Schriftzug firno vor Höhenlinien" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="firno – Winterwandern & Skitouren planen" />
+    <meta name="twitter:description" content="Lawinenlage, Hangneigung, Wetter und persönliche Gehzeit-Prognose auf einer Karte." />
+    <meta name="twitter:image" content="https://firno.de/og-image.jpg" />
+    <script>
+      // Design vor dem ersten Rendern setzen (kein Aufblitzen im Dunkelmodus)
+      try {
+        var t = (JSON.parse(localStorage.getItem('firno.ui.v2') || '{}').theme) || 'light'; // Standard beim ersten Öffnen: hell (wie DEFAULT_THEME)
+        if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <noscript>firno benötigt JavaScript.</noscript>
+    <div id="root"><!--boot-shell--></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,111 @@
+// Höhenmodell (Mapterhorn, Terrarium-Kodierung, 512-px-Kacheln) – Höhen und Hangneigung abfragen.
+
+import type { LatLon } from './geo';
+
+export const DEM_URL = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';
+export const DEM_TILE = 512;
+
+const cache = new Map<string, Promise<Float32Array | null>>();
+
+export function decodeTerrarium(data: Uint8ClampedArray, out?: Float32Array): Float32Array {
+  const n = data.length / 4;
+  const h = out ?? new Float32Array(n);
+  for (let i = 0; i < n; i++) h[i] = data[i * 4] * 256 + data[i * 4 + 1] + data[i * 4 + 2] / 256 - 32768;
+  return h;
+}
+
+async function loadTile(z: number, x: number, y: number): Promise<Float32Array | null> {
+  const key = `${z}/${x}/${y}`;
+  let p = cache.get(key);
+  if (!p) {
+    p = (async () => {
+      const res = await fetch(DEM_URL.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)));
+      if (!res.ok) return null;
+      const bmp = await createImageBitmap(await res.blob());
+      const c = new OffscreenCanvas(bmp.width, bmp.height);
+      const ctx = c.getContext('2d', { willReadFrequently: true })!;
+      ctx.drawImage(bmp, 0, 0);
+      return decodeTerrarium(ctx.getImageData(0, 0, bmp.width, bmp.height).data);
+    })().catch(() => null);
+    cache.set(key, p);
+    if (cache.size > 200) cache.delete(cache.keys().next().value!);
+  }
+  return p;
+}
+
+function project(lat: number, lon: number, z: number) {
+  const n = 2 ** z;
+  const x = ((lon + 180) / 360) * n;
+  const s = Math.sin((lat * Math.PI) / 180);
+  const y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n;
+  return { x, y };
+}
+
+/** Höhe (m) an einer Koordinate, bilinear interpoliert. */
+export async function elevationAt(lat: number, lon: number, z = 13): Promise<number | null> {
+  const { x, y } = project(lat, lon, z);
+  const tx = Math.floor(x), ty = Math.floor(y);
+  const t = await loadTile(z, tx, ty);
+  if (!t) return null;
+  const px = (x - tx) * DEM_TILE - 0.5, py = (y - ty) * DEM_TILE - 0.5;
+  const x0 = Math.max(0, Math.min(DEM_TILE - 2, Math.floor(px))), y0 = Math.max(0, Math.min(DEM_TILE - 2, Math.floor(py)));
+  const fx = Math.max(0, Math.min(1, px - x0)), fy = Math.max(0, Math.min(1, py - y0));
+  const i = y0 * DEM_TILE + x0;
+  const a = t[i], b = t[i + 1], c = t[i + DEM_TILE], d = t[i + DEM_TILE + 1];
+  return a * (1 - fx) * (1 - fy) + b * fx * (1 - fy) + c * (1 - fx) * fy + d * fx * fy;
+}
+
+/** Hangneigung (Grad) und Exposition (Grad, 0 = Nord) nach Horn. */
+export async function slopeAt(lat: number, lon: number, z = 14): Promise<{ slope: number; aspect: number } | null> {
+  const { x, y } = project(lat, lon, z);
+  const tx = Math.floor(x), ty = Math.floor(y);
+  const t = await loadTile(z, tx, ty);
+  if (!t) return null;
+  const px = Math.max(1, Math.min(DEM_TILE - 2, Math.floor((x - tx) * DEM_TILE)));
+  const py = Math.max(1, Math.min(DEM_TILE - 2, Math.floor((y - ty) * DEM_TILE)));
+  const res = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (DEM_TILE * 2 ** z);
+  const g = (dx: number, dy: number) => t[(py + dy) * DEM_TILE + px + dx];
+  const dzdx = ((g(1, -1) + 2 * g(1, 0) + g(1, 1)) - (g(-1, -1) + 2 * g(-1, 0) + g(-1, 1))) / (8 * res);
+  const dzdy = ((g(-1, 1) + 2 * g(0, 1) + g(1, 1)) - (g(-1, -1) + 2 * g(0, -1) + g(1, -1))) / (8 * res);
+  const slope = (Math.atan(Math.hypot(dzdx, dzdy)) * 180) / Math.PI;
+  // Gefälle zeigt nach „unten“: Exposition = Richtung des stärksten Abfalls
+  let aspect = (Math.atan2(-dzdx, dzdy) * 180) / Math.PI; // dy wächst nach Süden
+  aspect = (aspect + 360) % 360;
+  return { slope, aspect };
+}
+
+/** Höhen für viele Punkte (für Routen ohne Höhenangabe). */
+export async function elevationsFor(points: LatLon[], z = 13): Promise<(number | null)[]> {
+  return Promise.all(points.map((p) => elevationAt(p.lat, p.lon, z)));
+}
+
+export interface SlopeSample { d: number; slope: number; aspect: number; lat: number; lon: number; ele: number | null }
+export interface SlopeStats { samples: SlopeSample[]; over30: number; over35: number; over40: number; max: number }
+
+/** Hangneigung (und Exposition, Höhe) entlang einer Linie in festen Abständen. */
+export async function slopeAlong(points: (LatLon & { ele?: number | null })[], cum: number[], step = 25): Promise<SlopeStats> {
+  const total = cum[cum.length - 1] ?? 0;
+  const samples: SlopeSample[] = [];
+  let j = 0;
+  const tasks: Promise<void>[] = [];
+  for (let d = 0; d <= total; d += step) {
+    while (j < cum.length - 2 && cum[j + 1] < d) j++;
+    const f = Math.max(0, Math.min(1, (d - cum[j]) / ((cum[j + 1] ?? cum[j]) - cum[j] || 1)));
+    const a = points[j], b = points[j + 1] ?? a;
+    const lat = a.lat + (b.lat - a.lat) * f, lon = a.lon + (b.lon - a.lon) * f;
+    const ele = a.ele != null && b.ele != null ? a.ele + (b.ele - a.ele) * f : a.ele ?? b.ele ?? null;
+    const idx = samples.length;
+    samples.push({ d, slope: 0, aspect: 0, lat, lon, ele });
+    tasks.push(slopeAt(lat, lon).then((r) => { samples[idx].slope = r?.slope ?? 0; samples[idx].aspect = r?.aspect ?? 0; }));
+  }
+  await Promise.all(tasks);
+  // fehlende Höhen aus dem Geländemodell
+  const miss = samples.filter((x) => x.ele == null);
+  if (miss.length) await Promise.all(miss.map(async (x) => { x.ele = await elevationAt(x.lat, x.lon); }));
+  const share = (deg: number) => (samples.length ? samples.filter((s) => s.slope >= deg).length / samples.length : 0);
+  return { samples, over30: share(30), over35: share(35), over40: share(40), max: samples.reduce((m, s) => Math.max(m, s.slope), 0) };
+}
+
+export function aspectName(deg: number): string {
+  return ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8];
+}

@@ -1,0 +1,298 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useIsMobile } from '../hooks';
+import { ChevronDown, Mountain, Spline, Sun, TriangleAlert, Snowflake, CableCar, ShieldAlert, Signpost, Footprints, Map as MapIcon, Navigation, MountainSnow, House, Waves, Globe, Thermometer, Gauge, LifeBuoy, HeartPulse, Route, Satellite, CloudRain, CloudSnow, Play, Pause, Camera, Droplet, Trees, CloudDownload } from 'lucide-react';
+import { useApp, type LayerId } from '../store/app';
+import { InfoTip, DangerBadge, Spinner, Seg } from './ui';
+import { SAT_MODES, type SatMode } from '../services/satellite';
+import { WX_LEGEND, type WxLayer } from '../services/dwdmaps';
+import { DANGER, providerOf, regionAt } from '../services/avalanche';
+
+interface Item { id: LayerId; label: string; icon: ReactNode; help?: ReactNode; extra?: ReactNode; warn?: boolean }
+
+function Category({ title, items, state, badge, children, defaultOpen = true }: { title: string; items: Item[]; state?: 'ok' | 'warn'; badge?: ReactNode; children?: ReactNode; defaultOpen?: boolean }) {
+  const mobile = useIsMobile();
+  // Handy: Kategorien eingeklappt – die wichtigsten Ebenen stehen in der Schnellwahl darüber
+  const [open, setOpen] = useState(defaultOpen && !mobile);
+  const layers = useApp((s) => s.layers);
+  const toggle = useApp((s) => s.toggleLayer);
+  const loading = useApp((s) => s.layerLoading);
+  const active = items.filter((i) => layers[i.id]).length;
+  // Wird eine Ebene mit Einstellungen/Legende eingeschaltet (z. B. über die Schnellwahl), Kategorie aufklappen
+  const withExtra = items.filter((i) => i.extra && layers[i.id]).map((i) => i.id);
+  const prevExtra = useRef(withExtra);
+  useEffect(() => {
+    if (withExtra.some((id) => !prevExtra.current.includes(id))) setOpen(true);
+    prevExtra.current = withExtra;
+  }, [withExtra.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <section className="cat" data-open={open}>
+      <button type="button" className="cat-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <h3>{title}</h3>
+        {badge ?? <span className="cat-count" data-state={state} aria-label={`${active} von ${items.length} Ebenen aktiv`}>{active}</span>}
+        <ChevronDown size={18} className="cat-chev" aria-hidden="true" />
+      </button>
+      {open && (
+        <div>
+          {children}
+          {items.map((it) => (
+            <div key={it.id}>
+              <div className="row">
+                <label>
+                  <input type="checkbox" className="check" checked={!!layers[it.id]} onChange={() => toggle(it.id)} />
+                  <span className="ico" aria-hidden="true">{it.icon}</span>
+                  <span className="lbl">{it.label}</span>
+                </label>
+                {it.warn && <span className="hint" title="Achtung"><TriangleAlert size={17} /></span>}
+                {loading[it.id] ? <span className="layer-spin"><Spinner size={15} label={`${it.label} wird geladen`} /></span>
+                  : it.help && <InfoTip label={`Was zeigt „${it.label}“?`}>{it.help}</InfoTip>}
+              </div>
+              {layers[it.id] && it.extra && <div className="sub">{it.extra}</div>}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function RiskLegend() {
+  const report = useApp((s) => s.avalanche);
+  return (
+    <div className="risk-legend">
+      <span><i style={{ background: '#d6203c' }} />laut Methode meiden</span>
+      <span><i style={{ background: '#f5a623' }} />Grenzbereich (bis 5° darunter)</span>
+      <span><i className="hatch" style={{ color: '#d6203c' }} />Auslauf eines zu meidenden Hangs</span>
+      <span><i className="hatch" style={{ color: '#f5a623' }} />Auslauf großer Lawinen</span>
+      {!report && <span className="muted">Wartet auf den Lawinenbericht …</span>}
+    </div>
+  );
+}
+
+const fWd = new Intl.DateTimeFormat('de-DE', { weekday: 'short' });
+const fHm = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
+const dayLabel = (d: string) => { const t = new Date(`${d}T12:00:00`); return `${fWd.format(t).replace('.', '')} ${t.getDate()}.${t.getMonth() + 1}.`; };
+
+function SatControls() {
+  const sat = useApp((s) => s.sat);
+  const setSat = useApp((s) => s.setSat);
+  const busy = useApp((s) => s.layerLoading.satNow);
+  const m = SAT_MODES[sat.mode];
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <div className="sat-ctl">
+      <Seg<SatMode> label="Auflösung" value={sat.mode} onChange={(mode) => mode !== sat.mode && setSat({ mode, date: null, picked: false, dates: null })}
+        options={(Object.keys(SAT_MODES) as SatMode[]).map((id) => ({ id, label: `${SAT_MODES[id].label} · ${SAT_MODES[id].res}` }))} />
+      {!sat.dates || (busy && !sat.dates.length) ? (
+        <div className="sat-dates" aria-busy="true" aria-label="Aufnahmetage werden gesucht">{[0, 1, 2, 3].map((i) => <span key={i} className="skel sat-chip-skel" />)}</div>
+      ) : sat.dates.length === 0 ? (
+        <p className="muted small">Keine Aufnahme der letzten {m.days} Tage an dieser Stelle{sat.mode === 'hls' ? ' – „Täglich“ versuchen' : ''}.</p>
+      ) : (
+        <div className="sat-dates" role="group" aria-label="Aufnahmetag">
+          {sat.dates.map((d) => (
+            <button key={d.date} type="button" className="sat-chip" aria-pressed={sat.date === d.date} onClick={() => setSat({ date: d.date, picked: true })}
+              title={`${Math.round(d.cover * 100)} % Abdeckung an der Kartenmitte`}>
+              <b>{d.date === today ? 'Heute' : dayLabel(d.date)}</b>
+              <span className="sat-cov" aria-hidden="true"><i style={{ width: `${Math.round(d.cover * 100)}%` }} /></span>
+            </button>
+          ))}
+        </div>
+      )}
+      <label className="field"><span>Deckkraft {Math.round(sat.opacity * 100)} %</span>
+        <input className="range" type="range" min={0.2} max={1} step={0.05} value={sat.opacity} onChange={(e) => setSat({ opacity: Number(e.target.value) })} /></label>
+    </div>
+  );
+}
+
+const wd = (t: number) => fWd.format(new Date(t)).replace('.', '');
+const hm = (t: number) => fHm.format(new Date(t));
+const isToday = (t: number) => new Date(t).toDateString() === new Date().toDateString();
+
+function WxLegend({ id }: { id: WxLayer }) {
+  const l = WX_LEGEND[id];
+  return (
+    <div className="wx-legend" aria-label={`Legende in ${l.unit}`}>
+      <div className="wx-bar">{l.stops.map(([c]) => <i key={c} style={{ background: c }} />)}</div>
+      <div className="wx-ticks">{l.stops.map(([c, v]) => <span key={c}>{v}</span>)}</div>
+      <div className="muted">{l.unit}</div>
+    </div>
+  );
+}
+
+function WxControl({ id }: { id: WxLayer }) {
+  const st = useApp((s) => s.wx[id]);
+  const setWx = useApp((s) => s.setWx);
+  const playing = useApp((s) => s.radarPlaying);
+  const setPlaying = useApp((s) => s.setRadarPlaying);
+  const { caps, t, error } = st;
+  if (error) return <span className="err-text">{error}</span>;
+  if (!caps || t == null) return <div className="skel-lines" aria-busy="true"><span className="skel" style={{ width: '70%' }} /><span className="skel" style={{ height: 8 }} /></div>;
+  const n = Math.round((caps.end - caps.start) / caps.step);
+  const i = Math.round((t - caps.start) / caps.step);
+  const fc = id === 'radar' && t > caps.ref;
+  const label = id === 'radar'
+    ? <><b>{isToday(t) ? '' : `${wd(t)} `}{hm(t)} Uhr</b> · {fc ? <span className="wx-fc">Vorhersage +{Math.round((t - caps.ref) / 60000)} min</span> : t === caps.ref ? 'letzte Messung' : `vor ${Math.round((caps.ref - t) / 60000)} min`}</>
+    : <><b>bis {wd(t)} {hm(t)} Uhr</b> · Summe ab {wd(caps.ref)} {hm(caps.ref)}</>;
+  return (
+    <div className="wx-ctl">
+      <div className="wx-time">
+        {id === 'radar' && (
+          <button type="button" className="btn icon sm" onClick={() => setPlaying(!playing)} aria-label={playing ? 'Anhalten' : 'Abspielen'} aria-pressed={playing}>
+            {playing ? <Pause size={16} /> : <Play size={16} />}
+          </button>
+        )}
+        <span className="small" aria-live="polite">{label}</span>
+        {id === 'radar' && t !== caps.ref && <button type="button" className="btn ghost sm" onClick={() => { setPlaying(false); setWx(id, { t: caps.ref }); }}>Jetzt</button>}
+      </div>
+      <input className="range" type="range" min={0} max={n} step={1} value={i} aria-label="Zeitpunkt"
+        onChange={(e) => { setPlaying(false); setWx(id, { t: caps.start + Number(e.target.value) * caps.step }); }}
+        style={id === 'radar' ? { ['--now' as string]: `${((caps.ref - caps.start) / (caps.end - caps.start)) * 100}%` } : undefined}
+        data-now={id === 'radar' ? '' : undefined} />
+      <WxLegend id={id} />
+    </div>
+  );
+}
+
+function ObsLegend({ kind }: { kind: 'incidents' | 'profiles' }) {
+  return kind === 'incidents'
+    ? <div className="risk-legend"><span><i style={{ background: '#c92a2a', borderRadius: '50%', width: 10 }} />Lawine (frisch kräftig, älter blass)</span></div>
+    : <div className="risk-legend"><span><i style={{ background: '#1971c2' }} />Profil</span><span><i style={{ background: '#e8590c' }} />Bruchausbreitung im Test</span></div>;
+}
+
+function SlopeLegend() {
+  const c: [string, string][] = [['#f0d600', '30–35°'], ['#f28c00', '35–40°'], ['#e8251f', '40–45°'], ['#b0168d', '> 45°']];
+  return (
+    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 12.5 }}>
+      {c.map(([col, l]) => <span key={l} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><i style={{ width: 14, height: 10, background: col, borderRadius: 2, display: 'inline-block' }} />{l}</span>)}
+    </div>
+  );
+}
+
+interface Quick { id: LayerId; label: string; icon: typeof Mountain }
+/** Schnellwahl nach Jahreszeit: das, was man vor und auf der Tour am häufigsten braucht. */
+const QUICK_WINTER: Quick[] = [
+  { id: 'risk', label: 'Lawinen-Check', icon: TriangleAlert },
+  { id: 'slope', label: 'Hangneigung', icon: Mountain },
+  { id: 'snowFc', label: 'Neuschnee', icon: CloudSnow },
+  { id: 'satNow', label: 'Satellit', icon: Satellite },
+  { id: 'radar', label: 'Radar', icon: CloudRain },
+  { id: 'webcams', label: 'Webcams', icon: Camera },
+];
+const QUICK_SUMMER: Quick[] = [
+  { id: 'trails', label: 'Wanderwege', icon: Signpost },
+  { id: 'huts', label: 'Hütten', icon: House },
+  { id: 'water', label: 'Trinkwasser', icon: Droplet },
+  { id: 'radar', label: 'Radar', icon: CloudRain },
+  { id: 'satNow', label: 'Satellit', icon: Satellite },
+  { id: 'webcams', label: 'Webcams', icon: Camera },
+];
+
+function QuickLayers() {
+  const layers = useApp((s) => s.layers);
+  const toggle = useApp((s) => s.toggleLayer);
+  const loading = useApp((s) => s.layerLoading);
+  const m = new Date().getMonth();
+  const list = m >= 10 || m <= 3 ? QUICK_WINTER : QUICK_SUMMER;
+  return (
+    <div className="quick" role="group" aria-label="Schnellwahl">
+      {list.map((q) => (
+        <button key={q.id} type="button" className="qbtn" aria-pressed={!!layers[q.id]} onClick={() => toggle(q.id)}>
+          {loading[q.id] ? <Spinner size={18} label={`${q.label} wird geladen`} /> : <q.icon size={18} aria-hidden="true" />}
+          <span>{q.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function LayerPanel() {
+  const mobile = useIsMobile();
+  const sunHour = useApp((s) => s.sunHour);
+  const setSunHour = useApp((s) => s.setSunHour);
+  const report = useApp((s) => s.avalanche);
+  const avErr = useApp((s) => s.avalancheError);
+
+  // Höchste Stufe beim Warndienst in der Kartenmitte (z. B. ganz Tirol oder die ganze Schweiz) – nicht im ganzen Alpenraum
+  const focus = useApp((s) => s.focus);
+  const [prov, setProv] = useState('DE-BY');
+  useEffect(() => {
+    let alive = true;
+    const t = setTimeout(() => regionAt(focus.lat, focus.lon).then((r) => { if (alive && r) setProv(providerOf(r.id)); }).catch(() => {}), 500);
+    return () => { alive = false; clearTimeout(t); };
+  }, [focus.lat.toFixed(1), focus.lon.toFixed(1)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const maxLevel = report ? Math.max(0, ...[...report.byRegion.values()].filter((b) => providerOf(b.regionId) === prov).map((b) => b.maxLevel)) : 0;
+  const hh = Math.floor(sunHour), mm = Math.round((sunHour - hh) * 60);
+
+  return (
+    <div>
+      {mobile && <QuickLayers />}
+      <Category title="Gelände" items={[
+        { id: 'hillshade', label: 'Schummerung', icon: <Mountain size={18} />, help: <p>Schattiertes Relief – macht Täler, Grate und Rinnen sichtbar.</p> },
+        { id: 'forest', label: 'Wald', icon: <Trees size={18} />, help: <><p>Wald- und Forstflächen aus OpenStreetMap, kräftig grün mit Rand – auch über Luft- und Satellitenbildern.</p><p>Für die Planung: Dichter Wald bremst Lawinen und bietet bei Sturm und schlechter Sicht Schutz, ist mit Ski aber oft mühsam. Lichter Wald und Schneisen schützen kaum vor Lawinen. Im Winter sind Waldränder wichtige Rückzugsräume für Wildtiere.</p></> },
+        { id: 'contours', label: 'Höhenlinien', icon: <Spline size={18} />, help: <p>Berechnet aus dem Höhenmodell. Abstand je nach Zoom 10 bis 200 m, dicke Linien mit Höhenangabe.</p> },
+        { id: 'slope', label: 'Hangneigung', icon: <TriangleAlert size={18} />, help: <><p>Färbt Hänge ab 30° ein – ab hier können Schneebrettlawinen ausgelöst werden.</p><p>Berechnet aus einem hochaufgelösten Geländemodell. Auch Hänge <b>über und neben</b> dem Weg beachten!</p></>, extra: <SlopeLegend /> },
+        { id: 'sunshade', label: 'Sonnenstand', icon: <Sun size={18} />, help: <p>Beleuchtet das Relief so, wie die Sonne zur gewählten Uhrzeit steht (Datum aus der Planung). Zeigt grob, welche Hänge in der Sonne liegen – Schlagschatten von Nachbarbergen werden nicht berechnet.</p>,
+          extra: <label className="field"><span>Uhrzeit {String(hh).padStart(2, '0')}:{String(mm).padStart(2, '0')} Uhr</span><input className="range" type="range" min={6} max={19} step={0.25} value={sunHour} onChange={(e) => setSunHour(Number(e.target.value))} /></label> },
+      ]} />
+
+      <Category title="Winter" state={maxLevel >= 3 ? 'warn' : report ? 'ok' : undefined} items={[
+        { id: 'avalanche', label: 'Lawinenlage', icon: <ShieldAlert size={18} />, warn: maxLevel >= 3,
+          help: <><p>Gefahrenstufen der Lawinenwarndienste in Bayern, Österreich, der Schweiz (SLF) und Südtirol (europäische Skala 1–5). Region auf der Karte antippen für den vollständigen Bericht.</p><p>Ab 17 Uhr wird der Bericht für den Folgetag angezeigt.</p></>,
+          extra: avErr ? <span className="err-text">{avErr}</span> : report ? <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5 }}>{DANGER.slice(1).map((d) => <span key={d.level} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><DangerBadge level={d.level} size={20} />{d.label}</span>)}</div> : <span className="muted small">Wird geladen …</span> },
+        { id: 'risk', label: 'Lawinen-Check (Hänge)', icon: <TriangleAlert size={18} />, extra: <RiskLegend />,
+          help: <><p>Verbindet Hangneigung und Exposition aus dem Geländemodell mit dem <b>heutigen Lawinenbericht</b> – nach der <b>Elementaren Reduktionsmethode</b>: bei Stufe 2 Hänge ab 40° meiden, bei Stufe 3 ab 35°, bei Stufe 4 ab 30°.</p><p>In den Expositionen und Höhenlagen, die der Bericht für Neuschnee-, Triebschnee-, Altschnee- oder Nassschneeprobleme nennt, gilt eine Stufe strenger. Höhenabhängige Stufen werden berücksichtigt, Vor- und Nachmittag konservativ zusammengefasst.</p><p><b>Auslaufbereiche (schraffiert):</b> Ab wirksamer Stufe 3 zählt laut Reduktionsmethode nicht nur die Spur, sondern der ganze Hang samt Umgebung. firno verfolgt deshalb von jedem kritischen Hang die mögliche Lawinenbahn talwärts – mit dem Pauschalgefälle (α-Winkel): rot bis 28° (typische Schneebretter), orange bis 22° (große Lawinen). So werden auch flache Wege unter steilen Hängen markiert. Rücken und Gegenhänge bremsen die Bahn, Wald wird nicht berücksichtigt.</p><p>Überall, wo ein Lawinenbericht vorliegt (Bayern, Österreich, Schweiz, Südtirol), ab Zoom 11. Das Geländemodell glättet – Steilstufen können steiler sein. <b>Orientierungshilfe für die Planung, ersetzt nicht die Beurteilung vor Ort.</b></p></> },
+        { id: 'incidents', label: 'Lawinenabgänge', icon: <Mountain size={18} />, extra: <ObsLegend kind="incidents" />,
+          help: <><p>Von den Lawinenwarndiensten Tirol und Kärnten erfasste Lawinen dieser Saison (andere Dienste veröffentlichen ihre Abgänge nicht als offene Daten) – mit Ort, Exposition, Höhe, Hangneigung, Auslösung und Lawinenproblem. Antippen für Details.</p><p>Frische Abgänge sind kräftig, ältere blasser dargestellt. Achte auf Muster: In welchen Expositionen und Höhen gehen gerade Lawinen ab?</p></> },
+        { id: 'profiles', label: 'Schneeprofile', icon: <Snowflake size={18} />, extra: <ObsLegend kind="profiles" />,
+          help: <><p>Schneeprofile der Warndienste und Beobachter der letzten drei Wochen (Bayern, Österreich, Südtirol; das SLF veröffentlicht seine Profile nicht als offene Daten) mit Schichtaufbau und Stabilitätstests.</p><p><b>Orange</b> = im Test hat sich ein Bruch ausgebreitet (z. B. ECTP) – ein deutlicher Hinweis auf eine störanfällige Schwachschicht. Antippen zeigt das Härteprofil.</p></> },
+        { id: 'pistes', label: 'Skipisten & Loipen', icon: <Snowflake size={18} />, help: <p>Aus OpenStreetMap. <b>Pisten</b> in Pistenplan-Farben (grün, blau, rot, schwarz; Freeride orange gestrichelt), <b>Loipen</b> violett gestrichelt, <b>Winterwanderwege</b> rosa gepunktet, <b>Skitouren</b> orange gestrichelt, <b>Rodelbahnen</b> braun. Pisten sind für Fußgänger und Tourengeher meist gesperrt oder nur am Rand erlaubt – Regeln vor Ort beachten.</p> },
+        { id: 'lifts', label: 'Lifte & Bergbahnen', icon: <CableCar size={18} />, help: <p>Seilbahnen, Gondeln, Sessel- und Schlepplifte mit Stationen.</p> },
+        { id: 'wildlife', label: 'Wildschutzgebiete', icon: <Footprints size={18} />, help: <p>Wald-Wild-Schongebiete und Schutzgebiete (rot gestrichelt). Im Winter oft Betretungsverbot abseits markierter Wege – Wildtiere brauchen Ruhe zum Überleben.</p> },
+      ]} />
+
+      <Category title="Aktuell" items={[
+        { id: 'satNow', label: 'Satellitenbild aktuell', icon: <Satellite size={18} />, extra: <SatControls />,
+          help: <><p>Echte, aktuelle Satellitenaufnahmen – zeigt, wo jetzt Schnee liegt, wo apere Südhänge sind und wie weit die Schneegrenze reicht.</p><p><b>Detail (30 m):</b> Sentinel-2 und Landsat (NASA HLS), je nach Überflug alle 2–5 Tage, oft nur Streifen. <b>Täglich (375 m):</b> VIIRS-Echtfarben, grob, aber jeden Tag.</p><p>Der Balken unter dem Datum zeigt, wie viel der Kartenmitte abgedeckt ist. Wolken sind möglich: weiß und strukturlos = Wolke, Schnee zeigt Grate und Täler. Quelle: NASA GIBS.</p></> },
+        { id: 'radar', label: 'Niederschlagsradar', icon: <CloudRain size={18} />, extra: <WxControl id="radar" />,
+          help: <><p>Radarbild des Deutschen Wetterdienstes: wo es gerade regnet oder schneit, alle 5 Minuten neu. Regler nach rechts = Vorhersage für die nächsten 2 Stunden, ▶ spielt die letzten 2 Stunden ab.</p><p>Deckt Deutschland und die Grenzregionen ab (in Tirol bis etwa zum Inntal). In den Bergen kann das Radar Niederschlag hinter Gipfeln unterschätzen.</p></> },
+        { id: 'webcams', label: 'Webcams', icon: <Camera size={18} />,
+          help: <><p>Hochauflösende Webcams von foto-webcam.eu – Gipfel, Hütten und Täler. Antippen zeigt das aktuelle Bild und das Blickfeld auf der Karte; der Link führt zum Bilderverlauf.</p><p>Ideal, um Schneelage, Wolken und Spuren am Tourentag zu prüfen.</p></> },
+        { id: 'snowFc', label: 'Neuschnee-Vorhersage', icon: <CloudSnow size={18} />, extra: <WxControl id="snowFc" />,
+          help: <><p>Summe des festen Niederschlags aus dem Wettermodell ICON-EU (DWD, ca. 7 km), bis zu 5 Tage voraus. 1 mm Wasser ergibt grob 1 cm Neuschnee (bei Pulverschnee mehr).</p><p>Viel Neuschnee mit Wind = Triebschnee und erhöhte Lawinengefahr – den Lawinenbericht beachten.</p></> },
+      ]} />
+
+      <Category title="Wege" items={[
+        { id: 'trails', label: 'Markierte Wanderwege', icon: <Signpost size={18} />, help: <p>Offiziell markierte Wanderrouten aus OpenStreetMap mit Wegnummern und Wegweisern. Fernwanderwege in Himbeerrot, regionale und örtliche Routen in Violett. Im Winter sind viele Sommerwege nicht gespurt oder lawinengefährdet.</p> },
+        { id: 'paths', label: 'Pfade & Fahrwege', icon: <Route size={18} />, help: <p>Alle Pfade (fein gestrichelt) und Forst-/Fahrwege (grob gestrichelt).</p> },
+        { id: 'roads', label: 'Straßen & Parkplätze', icon: <MapIcon size={18} /> },
+        { id: 'transit', label: 'Bus & Bahn', icon: <Navigation size={18} />, help: <p>Haltestellen und Bahnlinien – für die Anreise ohne Auto.</p> },
+      ]} />
+
+      <Category title="Orte" items={[
+        { id: 'peaks', label: 'Gipfel & Aussicht', icon: <MountainSnow size={18} /> },
+        { id: 'huts', label: 'Hütten', icon: <House size={18} />, help: <p>Alpenvereins- und Selbstversorgerhütten, Schutzhütten. Öffnungszeiten im Winter vorab prüfen.</p> },
+        { id: 'water', label: 'Trinkwasser', icon: <Droplet size={18} />, help: <p>Trinkwasserstellen und Brunnen aus OpenStreetMap (ab Zoom 13) – vor allem für Sommertouren. Ob Wasser fließt und trinkbar ist, vor Ort prüfen; im Winter sind Brunnen oft abgestellt.</p> },
+        { id: 'lakes', label: 'Seen & Gewässer', icon: <Waves size={18} />, help: <p>Achtung: Zugefrorene Seen nur betreten, wenn sie offiziell freigegeben sind.</p> },
+        { id: 'places', label: 'Orte', icon: <Globe size={18} /> },
+      ]} />
+
+      <Category title="Wetter" items={[
+        { id: 'weatherSpots', label: 'Wetter an Gipfeln & Tälern', icon: <Thermometer size={18} />, help: <p>Aktuelle Temperatur, Schneehöhe (Modell), Wind und Neuschnee an ausgewählten Gipfeln und Talorten in Bayern, Österreich und der Schweiz – berechnet für die jeweilige Höhe. Antippen für die Vorhersage.</p> },
+        { id: 'stations', label: 'Schnee-Messstationen', icon: <Gauge size={18} />, help: <><p>Gemessene Schneehöhen und Temperaturen: Messnetze der Lawinenwarndienste (Tirol u. a.) und die Wetterstationen von GeoSphere Austria (ganz Österreich) und die automatischen Schneemessstationen von MeteoSchweiz. Aktualisierung alle 10–60 Minuten.</p><p>Farbe = Schneehöhe (grau: kein Schnee, dunkelblau: viel). Bayerische Stationen kann der Lawinenwarndienst Bayern technisch noch nicht für andere Apps freigeben.</p></> },
+      ]} />
+
+      <Category title="Notfall" defaultOpen={false} items={[
+        { id: 'emergency', label: 'Bergwacht, Feuerwehr, Kliniken', icon: <LifeBuoy size={18} />, help: <p>Standorte von Bergwacht/Bergrettung, Feuerwehren, Kliniken mit Notaufnahme, Hubschrauber-Landeplätzen und Polizei (OpenStreetMap). Im Notfall immer zuerst den Notruf wählen: <b>112</b> (Österreich <b>140</b>, Schweiz <b>1414</b>).</p> },
+        { id: 'aed', label: 'Defibrillatoren (AED)', icon: <HeartPulse size={18} />, help: <p>Öffentlich zugängliche Defibrillatoren ab Zoomstufe 12.</p> },
+      ]} />
+
+      <Category title="Meine Touren" items={[
+        { id: 'myTracks', label: 'Alle Touren anzeigen', icon: <Footprints size={18} />, help: <p>Zeigt deine gespeicherten Touren grau auf der Karte. Antippen zum Öffnen.</p> },
+      ]} />
+
+      <div className="offline-cta">
+        <button type="button" className="btn" onClick={() => useApp.getState().openDialog({ type: 'offline' })}><CloudDownload size={18} /> Ausschnitt offline speichern</button>
+        <p className="small muted">Für Touren ohne Netz: Karte, Gelände und Lawinen-Check des sichtbaren Ausschnitts auf dem Gerät speichern.</p>
+      </div>
+    </div>
+  );
+}

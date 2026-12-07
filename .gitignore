@@ -1,0 +1,18 @@
+node_modules
+dist
+functions/lib
+functions/node_modules
+.firebase
+*.log
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+.env*
+!.env.example
+test-results
+playwright-report
+
+# lokal: Design-Referenzen Dritter (nicht veröffentlichen), Build-Zwischenstände
+docs/reference/
+*.tsbuildinfo
+functions/src/*.gen.ts

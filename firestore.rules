@@ -1,0 +1,90 @@
+rules_version = '2';
+
+// Firno – Firestore-Sicherheitsregeln
+// Grundsatz: Jede Person liest und schreibt nur ihre eigenen Daten unter users/{uid}.
+// Ausnahme „gemeinsam bearbeiten“: wer über den Bearbeiten-Link beigetreten ist (editors), darf die Inhalte einer Tour lesen und ändern.
+// Freigaben (shares) sind öffentlich lesbar, ändern darf sie nur die Besitzerin bzw. der Besitzer.
+// Lawinenberichte (bulletins) schreibt ausschließlich die Cloud Function (Admin-SDK).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function validName(n) { return n is string && n.size() > 0 && n.size() <= 120; }
+
+    match /users/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['displayName', 'settings', 'status', 'createdAt', 'updatedAt', 'pausedAt'])
+        && (!('status' in request.resource.data) || request.resource.data.status in ['active', 'paused']);
+
+      match /tracks/{trackId} {
+        function editors() { return resource.data.get('editors', []); }
+        function isEditor() { return signedIn() && request.auth.uid in editors(); }
+        function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+        function validTrack() {
+          return validName(request.resource.data.name)
+            && request.resource.data.kind in ['track', 'plan']
+            && (!('markers' in request.resource.data) || request.resource.data.markers.size() <= 200);
+        }
+
+        allow read: if isOwner(uid) || isEditor();
+        allow delete: if isOwner(uid);
+        allow create: if isOwner(uid) && validTrack();
+        // Besitzer:in: alles (auch Freigaben, Bearbeiten-Link, Bearbeiter:innen verwalten)
+        allow update: if isOwner(uid) && validTrack() && request.resource.data.get('editors', []).size() <= 20;
+        // Bearbeiter:in: nur Inhalte – nicht Besitz, Freigabe, Bearbeitungsrechte oder das persönliche Tempo-Modell
+        allow update: if isEditor() && validTrack()
+          && changed().hasOnly(['name', 'notes', 'markers', 'condition', 'activity', 'date', 'plan', 'stats', 'bins', 'preview', 'bbox', 'start', 'pointCount', 'conditions', 'updatedAt']);
+        // Bearbeiter:in verlässt die Tour: entfernt nur sich selbst
+        allow update: if isEditor()
+          && changed().hasOnly(['editors', 'editorNames'])
+          && request.resource.data.get('editors', []).toSet() == editors().toSet().difference([request.auth.uid].toSet())
+          && request.resource.data.get('editorNames', {}).diff(resource.data.get('editorNames', {})).affectedKeys().hasOnly([request.auth.uid]);
+        // Beitreten über den Bearbeiten-Link: nur sich selbst hinzufügen und nur mit gültigem Token
+        allow update: if signedIn() && !isOwner(uid)
+          && resource.data.get('editToken', null) is string
+          && request.resource.data.get('joinToken', '') == resource.data.editToken
+          && changed().hasOnly(['editors', 'editorNames', 'joinToken'])
+          && request.resource.data.get('editors', []).toSet() == editors().toSet().union([request.auth.uid].toSet())
+          && request.resource.data.get('editors', []).size() <= 20
+          && request.resource.data.get('editorNames', {}).diff(resource.data.get('editorNames', {})).affectedKeys().hasOnly([request.auth.uid])
+          && request.resource.data.editorNames[request.auth.uid] is string
+          && request.resource.data.editorNames[request.auth.uid].size() <= 60;
+
+        // Volle Geometrie getrennt von den Metadaten, damit die Tourenliste klein bleibt.
+        match /data/{docId} {
+          function trackEditor() {
+            return signedIn() && request.auth.uid in get(/databases/$(database)/documents/users/$(uid)/tracks/$(trackId)).data.get('editors', []);
+          }
+          allow read, write: if isOwner(uid) || trackEditor();
+        }
+      }
+    }
+
+    // „Mit mir geteilt“: Sammlungsgruppen-Abfrage über alle Touren, in denen ich als Bearbeiter:in stehe
+    match /{path=**}/tracks/{trackId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.get('editors', []);
+    }
+
+    match /shares/{shareId} {
+      // Einzeln abrufbar für jeden mit Link; auflisten nur die eigenen (kein Durchstöbern fremder Freigaben).
+      allow get: if true;
+      allow list: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && validName(request.resource.data.name)
+        && request.resource.data.points is string
+        && request.resource.data.points.size() < 900000;
+      allow update: if signedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    match /bulletins/{id} {
+      allow read: if true;
+      allow write: if false;
+    }
+  }
+}

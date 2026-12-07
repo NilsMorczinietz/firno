@@ -1,0 +1,52 @@
+{
+  "name": "firno",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:emu": "VITE_USE_EMULATORS=1 vite",
+    "emulators": "firebase emulators:start --only auth,firestore,functions --project firno-de",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-firno 'vitest run --config vitest.rules.config.ts'",
+    "data:emergency": "node scripts/fetch-emergency.mjs",
+    "data:pistes": "node scripts/fetch-pistes.mjs",
+    "data:webcams": "node scripts/fetch-webcams.mjs",
+    "data:trails": "node scripts/fetch-trails.mjs",
+    "deploy": "npm run build && firebase deploy --project firno-de",
+    "test:functions": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions --project demo-firno 'node tests/functions/emulator.test.mjs'",
+    "data:contours": "node scripts/build-contours.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "fflate": "^0.8.3",
+    "firebase": "^13.4.0",
+    "jspdf": "^4.2.1",
+    "lucide-react": "^1.88.0",
+    "maplibre-contour": "^0.2.0",
+    "maplibre-gl": "^5.24.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "suncalc": "^2.1.4",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@mapbox/vector-tile": "^3.0.0",
+    "@types/geojson": "^7946.0.16",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/suncalc": "^1.9.2",
+    "@vitejs/plugin-react": "^6.3.1",
+    "geojson-vt": "^5.0.4",
+    "happy-dom": "^21.0.4",
+    "pbf": "^5.2.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2",
+    "vt-pbf": "^3.1.3"
+  }
+}

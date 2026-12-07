@@ -1,0 +1,186 @@
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { TrackPoint } from '../lib/geo';
+import { km, meters, clock } from '../lib/format';
+import { slopeStops, slopeColor } from '../lib/slope';
+
+export interface ProfileTick { d: number; label: string }
+export interface ProfileMarker { d: number; color: string; label: string }
+
+interface Props {
+  points: TrackPoint[];
+  cum: number[];
+  ele: (number | null)[];
+  hoverD: number | null;
+  onHover: (d: number | null) => void;
+  onPick?: (d: number) => void;
+  ticks?: ProfileTick[];
+  markers?: ProfileMarker[];
+  slopes?: { d: number; slope: number }[];
+  timeAt?: (d: number) => number | null; // ms
+  color?: string;
+  /** Linie und Fläche nach Steigung einfärben – wie die Tour auf der Karte. */
+  graded?: boolean;
+}
+
+const SLOPE_COLORS: [number, string][] = [[45, '#b0168d'], [40, '#e8251f'], [35, '#f28c00'], [30, '#f0d600']];
+
+export function ElevationProfile({ points, cum, ele, hoverD, onHover, onPick, ticks = [], markers = [], slopes, timeAt, color = 'var(--accent)', graded = false }: Props) {
+  const ref = useRef<SVGSVGElement>(null);
+  const [size, setSize] = useState({ w: 600, h: 140 });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const total = cum[cum.length - 1] ?? 0;
+  const { minE, maxE, pathLine, pathArea, sx, sy, yTicks, xTicks, padL, padB, padT } = useMemo(() => {
+    const W = size.w, H = size.h;
+    const padL = 44, padR = 10, padT = ticks.length ? 18 : 8, padB = slopes ? 30 : 22;
+    const vals = ele.filter((e): e is number => e != null);
+    let minE = vals.length ? Math.min(...vals) : 0, maxE = vals.length ? Math.max(...vals) : 100;
+    const span = Math.max(80, maxE - minE);
+    minE = Math.floor((minE - span * 0.08) / 10) * 10; maxE = Math.ceil((maxE + span * 0.12) / 10) * 10;
+    const sx = (d: number) => padL + (total ? (d / total) * (W - padL - padR) : 0);
+    const sy = (e: number) => padT + (1 - (e - minE) / (maxE - minE || 1)) * (H - padT - padB);
+    // Für Performance auf ~2 Punkte pro Pixel reduzieren
+    const step = Math.max(1, Math.floor(points.length / ((W - padL) * 2)));
+    let line = '';
+    let first = true;
+    for (let i = 0; i < points.length; i += step) {
+      const e = ele[i];
+      if (e == null) continue;
+      line += `${first ? 'M' : 'L'}${sx(cum[i]).toFixed(1)},${sy(e).toFixed(1)}`;
+      first = false;
+    }
+    const lastE = ele[ele.length - 1];
+    if (lastE != null) line += `L${sx(total).toFixed(1)},${sy(lastE).toFixed(1)}`;
+    const base = H - padB;
+    const area = line ? `${line}L${sx(total).toFixed(1)},${base}L${padL},${base}Z` : '';
+    const niceStep = (range: number, n: number) => { const raw = range / n; const p = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw) ?? raw; };
+    const ys = niceStep(maxE - minE, H < 120 ? 2 : 3);
+    const yTicks: number[] = [];
+    for (let v = Math.ceil(minE / ys) * ys; v <= maxE; v += ys) yTicks.push(v);
+    const xs = niceStep(total, Math.max(2, Math.floor((W - padL) / 90)));
+    const xTicks: number[] = [];
+    for (let v = 0; v <= total; v += xs) xTicks.push(v);
+    return { minE, maxE, pathLine: line, pathArea: area, sx, sy, yTicks, xTicks, padL, padB, padT };
+  }, [points, cum, ele, size, total, ticks.length, slopes]);
+
+  const hoverIdx = useMemo(() => {
+    if (hoverD == null) return -1;
+    let lo = 0, hi = cum.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] < hoverD) lo = m; else hi = m; }
+    return hi;
+  }, [hoverD, cum]);
+
+  const evToD = (clientX: number) => {
+    const r = ref.current!.getBoundingClientRect();
+    const x = clientX - r.left;
+    const f = (x - padL) / (r.width - padL - 10);
+    return Math.max(0, Math.min(total, f * total));
+  };
+
+  const gid = `pg${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  const gradeStops = useMemo(() => {
+    if (!graded) return null;
+    const st = slopeStops(points, cum, 120);
+    return st ? st.map(([t, g]) => [t, slopeColor(g)] as const) : null;
+  }, [graded, points, cum]);
+  if (!points.length || total <= 0) return <svg ref={ref} />;
+  const H = size.h;
+  const hx = hoverD != null ? sx(hoverD) : null;
+  const he = hoverIdx >= 0 ? ele[hoverIdx] : null;
+  const ht = hoverD != null && timeAt ? timeAt(hoverD) : null;
+  const hs = hoverD != null && slopes?.length ? slopes[Math.min(slopes.length - 1, Math.round(hoverD / (slopes[1]?.d || 25)))]?.slope : null;
+  const tipW = 150;
+  const tipX = hx != null ? (hx + tipW + 12 > size.w ? hx - tipW - 8 : hx + 8) : 0;
+
+  return (
+    <svg
+      ref={ref}
+      role="img"
+      aria-label={`Höhenprofil: ${km(total)}, ${meters(minE)} bis ${meters(maxE)}`}
+      onPointerMove={(e) => onHover(evToD(e.clientX))}
+      onPointerDown={(e) => { (e.target as Element).setPointerCapture?.(e.pointerId); onHover(evToD(e.clientX)); }}
+      onPointerLeave={(e) => { if (e.pointerType === 'mouse') onHover(null); }}
+      onClick={(e) => onPick?.(evToD(e.clientX))}
+    >
+      <defs>
+        <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor={color} stopOpacity="0.35" />
+          <stop offset="1" stopColor={color} stopOpacity="0.04" />
+        </linearGradient>
+        {gradeStops && (
+          <>
+            <linearGradient id={`${gid}-g`} gradientUnits="userSpaceOnUse" x1={padL} x2={size.w - 10} y1="0" y2="0">
+              {gradeStops.map(([t, c]) => <stop key={t} offset={t} stopColor={c} />)}
+            </linearGradient>
+            <linearGradient id={`${gid}-f`} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor="#fff" stopOpacity="0.45" />
+              <stop offset="1" stopColor="#fff" stopOpacity="0.06" />
+            </linearGradient>
+            <mask id={`${gid}-m`}><path d={pathArea} fill={`url(#${gid}-f)`} /></mask>
+          </>
+        )}
+      </defs>
+      {yTicks.map((v) => (
+        <g key={v}>
+          <line x1={padL} x2={size.w - 10} y1={sy(v)} y2={sy(v)} stroke="var(--line)" strokeWidth="1" />
+          <text x={padL - 6} y={sy(v) + 4} textAnchor="end">{v.toLocaleString('de-DE')}</text>
+        </g>
+      ))}
+      {xTicks.map((v, i) => (
+        <text key={v} x={sx(v)} y={H - (slopes ? 2 : 4)} textAnchor={i === 0 ? 'start' : 'middle'}>{(v / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })}{i === xTicks.length - 1 ? ' km' : ''}</text>
+      ))}
+      {gradeStops ? (
+        <>
+          <rect x={padL} y={padT} width={Math.max(0, size.w - 10 - padL)} height={Math.max(0, H - padB - padT)} fill={`url(#${gid}-g)`} mask={`url(#${gid}-m)`} />
+          <path d={pathLine} fill="none" stroke={`url(#${gid}-g)`} strokeWidth="2.5" strokeLinejoin="round" />
+        </>
+      ) : (
+        <>
+          <path d={pathArea} fill={`url(#${gid})`} />
+          <path d={pathLine} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" />
+        </>
+      )}
+      {slopes && slopes.length > 1 && (
+        <g aria-label="Hangneigung entlang der Route">
+          {slopes.map((s, i) => {
+            const c = SLOPE_COLORS.find(([deg]) => s.slope >= deg)?.[1];
+            if (!c) return null;
+            const x0 = sx(s.d), x1 = sx(slopes[i + 1]?.d ?? total);
+            return <rect key={i} x={x0} y={H - padB + 4} width={Math.max(1, x1 - x0)} height={6} fill={c} />;
+          })}
+          <rect x={padL} y={H - padB + 4} width={size.w - padL - 10} height={6} fill="none" stroke="var(--line-2)" strokeWidth="0.5" />
+        </g>
+      )}
+      {ticks.map((t, i) => (
+        <g key={i}>
+          <line x1={sx(t.d)} x2={sx(t.d)} y1={padT - 2} y2={H - padB} stroke="var(--plan)" strokeWidth="1" strokeDasharray="3 3" opacity="0.7" />
+          <text x={sx(t.d)} y={11} textAnchor="middle" style={{ fill: 'var(--plan)', fontWeight: 700 }}>{t.label}</text>
+        </g>
+      ))}
+      {markers.map((m, i) => {
+        let idx = cum.findIndex((c) => c >= m.d); if (idx < 0) idx = cum.length - 1;
+        const e = ele[idx];
+        return e != null ? <circle key={i} cx={sx(m.d)} cy={sy(e)} r="5" fill={m.color} stroke="#fff" strokeWidth="2"><title>{m.label}</title></circle> : null;
+      })}
+      {hx != null && (
+        <g pointerEvents="none">
+          <line x1={hx} x2={hx} y1={padT} y2={H - padB} stroke="var(--ink)" strokeWidth="1" />
+          {he != null && <circle cx={hx} cy={sy(he)} r="5" fill={color} stroke="#fff" strokeWidth="2" />}
+          <g transform={`translate(${tipX},${padT + 2})`}>
+            <rect width={tipW} height={ht != null || hs != null ? 50 : 36} rx="6" fill="var(--card)" stroke="var(--line-2)" />
+            <text x="8" y="15" style={{ fill: 'var(--ink)', fontWeight: 700 }}>{he != null ? meters(he) : '–'} · {km(hoverD)}</text>
+            {ht != null && <text x="8" y="30" style={{ fill: 'var(--plan)', fontWeight: 600 }}>ca. {clock(ht)} Uhr</text>}
+            {hs != null && <text x="8" y={ht != null ? 44 : 30}>Hang {Math.round(hs)}°</text>}
+            {ht == null && hs == null && <text x="8" y="30">Höhe · Strecke</text>}
+          </g>
+        </g>
+      )}
+    </svg>
+  );
+}

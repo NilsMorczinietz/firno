@@ -1,0 +1,226 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { CircleHelp, X, EllipsisVertical, ChevronDown, Sun, Moon, CloudSun, Cloud, CloudFog, CloudDrizzle, CloudRain, CloudSnow, CloudLightning, TriangleAlert, Info, CircleCheck, LoaderCircle, CircleX } from 'lucide-react';
+import { weatherIcon } from '../services/weather';
+import { DANGER } from '../services/avalanche';
+import { WORDMARK } from '../lib/brand';
+
+/** Größe des Schriftzugs „firno“ (Gloock, als Umriss – keine Webschrift nötig) zu einer x-Höhe in px. */
+export function wordmarkSize(xHeight: number) {
+  const [, , w, h] = WORDMARK.viewBox.split(' ').map(Number);
+  const k = xHeight / WORDMARK.xHeight;
+  return { width: Math.round(w * k * 10) / 10, height: Math.round(h * k * 10) / 10 };
+}
+
+/** Schriftzug „firno“ in currentColor. `xHeight` = Höhe der Kleinbuchstaben in px. */
+export function Wordmark({ xHeight = 12, className }: { xHeight?: number; className?: string }) {
+  const { width, height } = wordmarkSize(xHeight);
+  return (
+    <svg className={className} width={width} height={height} viewBox={WORDMARK.viewBox} role="img" aria-label="firno">
+      <path d={WORDMARK.path} fill="currentColor" />
+    </svg>
+  );
+}
+
+export interface ActionItem { icon: ReactNode; label: string; onClick: () => void; pressed?: boolean; disabled?: boolean; tone?: 'plan' | 'danger' }
+/** Gleich breite Aktionskacheln (Symbol über Text) – wie die Aktionsleisten bekannter Karten-Apps. */
+export function ActionBar({ items, label }: { items: ActionItem[]; label: string }) {
+  return (
+    <div className="actions" role="toolbar" aria-label={label} style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+      {items.map((it) => (
+        <button key={it.label} type="button" className="action" data-tone={it.tone} onClick={it.onClick} disabled={it.disabled}
+          {...(it.pressed !== undefined ? { 'aria-pressed': it.pressed } : {})}>
+          {it.icon}<span>{it.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Kleines „?“ mit Erklärung – hält Seiten aufgeräumt. */
+export function InfoTip({ children, label = 'Erklärung anzeigen', size = 16 }: { children: ReactNode; label?: string; size?: number }) {
+  const [open, setOpen] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open || !btn.current) return;
+    const r = btn.current.getBoundingClientRect();
+    const w = Math.min(300, window.innerWidth - 32);
+    let left = r.left + r.width / 2 - w / 2;
+    left = Math.max(16, Math.min(window.innerWidth - w - 16, left));
+    const h = pop.current?.offsetHeight ?? 120;
+    const top = r.bottom + 8 + h > window.innerHeight - 8 ? r.top - h - 8 : r.bottom + 8;
+    setPos({ left, top: Math.max(8, top) });
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.key !== 'Escape') return;
+      if (e instanceof MouseEvent && (btn.current?.contains(e.target as Node) || pop.current?.contains(e.target as Node))) return;
+      setOpen(false);
+    };
+    const onScroll = () => setOpen(false);
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    window.addEventListener('resize', onScroll);
+    document.addEventListener('scroll', onScroll, true);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close); window.removeEventListener('resize', onScroll); document.removeEventListener('scroll', onScroll, true); };
+  }, [open]);
+
+  return (
+    <span className="tip">
+      <button ref={btn} type="button" className="tip-btn" aria-label={label} aria-expanded={open} aria-controls={id} onClick={(e) => { e.stopPropagation(); e.preventDefault(); setOpen((v) => !v); }}>
+        <CircleHelp size={size} />
+      </button>
+      {open && (
+        <div ref={pop} id={id} role="tooltip" className="tip-pop" style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden', left: 0, top: 0 }}>
+          {children}
+        </div>
+      )}
+    </span>
+  );
+}
+
+export function Modal({ title, onClose, children, footer, wide, labelledBy }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; labelledBy?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const hid = useId();
+  // onClose ist oft eine Inline-Funktion: per Ref aktuell halten, damit der Effekt nur beim Öffnen läuft
+  // (sonst springt der Fokus bei jedem Neuzeichnen zurück ins erste Feld).
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    const first = ref.current?.querySelector<HTMLElement>('[autofocus], input:not([readonly]), select, textarea, button:not(.modal-x)');
+    (first ?? ref.current)?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); closeRef.current(); }
+      if (e.key === 'Tab' && ref.current) {
+        const f = Array.from(ref.current.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter((x) => !x.hasAttribute('disabled'));
+        if (!f.length) return;
+        if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+        else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); prev?.focus?.(); };
+  }, []);
+  return (
+    <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className={`modal${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby={labelledBy ?? hid} ref={ref} tabIndex={-1}>
+        <div className="modal-head">
+          <h2 id={hid}>{title}</h2>
+          <button type="button" className="btn ghost icon modal-x" onClick={onClose} aria-label="Schließen"><X size={20} /></button>
+        </div>
+        <div className="modal-body">{children}</div>
+        {footer && <div className="modal-foot">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+export function Alert({ kind = 'info', children, action }: { kind?: 'info' | 'warn' | 'danger' | 'ok'; children: ReactNode; action?: ReactNode }) {
+  const Icon = kind === 'warn' ? TriangleAlert : kind === 'danger' ? CircleX : kind === 'ok' ? CircleCheck : Info;
+  return (
+    <div className={`alert ${kind}`} role={kind === 'danger' ? 'alert' : 'status'}>
+      <Icon size={18} />
+      <div className="alert-body">{children}{action && <div>{action}</div>}</div>
+    </div>
+  );
+}
+
+export function Spinner({ size = 18, label = 'Lädt …' }: { size?: number; label?: string }) {
+  return <LoaderCircle size={size} className="spin" aria-label={label} role="status" />;
+}
+
+export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div className="seg" role="group" aria-label={label}>
+      {options.map((o) => <button key={o.id} type="button" aria-pressed={value === o.id} onClick={() => onChange(o.id)}>{o.label}</button>)}
+    </div>
+  );
+}
+
+export function WxIcon({ code, isDay = true, size = 20 }: { code: number; isDay?: boolean; size?: number }) {
+  const k = weatherIcon(code, isDay);
+  const I = { sun: Sun, moon: Moon, partly: CloudSun, cloud: Cloud, fog: CloudFog, drizzle: CloudDrizzle, rain: CloudRain, snow: CloudSnow, storm: CloudLightning }[k];
+  const color = k === 'sun' ? '#f59f00' : k === 'snow' ? '#4dabf7' : k === 'storm' ? '#7048e8' : undefined;
+  return <I size={size} color={color} aria-hidden="true" />;
+}
+
+export function DangerBadge({ level, size = 28 }: { level: number; size?: number }) {
+  const d = DANGER[Math.max(0, Math.min(5, level))];
+  // Quadratisch, Schrift passend zur Größe (16 px in der Kurzinfo … 44 px im Lawinenbericht) – die Ziffer bleibt mittig
+  const box = { width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.56)), borderRadius: Math.max(3, Math.round(size / 7)) };
+  const style = level === 5
+    ? { ...box, background: 'repeating-conic-gradient(#d00 0 25%, #111 0 50%) 0 0 / 10px 10px', color: '#fff' }
+    : { ...box, background: d.color, color: d.ink };
+  return <span className="danger-badge" style={style} aria-label={`Gefahrenstufe ${level}: ${d.label}`}><span>{level || '–'}</span></span>;
+}
+
+/** Vorschau-Linie einer Tour als SVG */
+export function TrackThumb({ coords, color = 'var(--accent)' }: { coords: [number, number][]; color?: string }) {
+  if (coords.length < 2) return <div className="thumb" />;
+  let w = 180, s = 90, e = -180, n = -90;
+  for (const [x, y] of coords) { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); }
+  const k = Math.cos(((s + n) / 2) * Math.PI / 180);
+  const sx = (e - w) * k || 1e-6, sy = n - s || 1e-6;
+  const sc = Math.min(48 / sx, 36 / sy);
+  const ox = (56 - sx * sc) / 2, oy = (44 - sy * sc) / 2;
+  const d = coords.map(([x, y], i) => `${i ? 'L' : 'M'}${(ox + (x - w) * k * sc).toFixed(1)},${(oy + (n - y) * sc).toFixed(1)}`).join('');
+  return (
+    <svg className="thumb" viewBox="0 0 56 44" aria-hidden="true">
+      <path d={d} fill="none" stroke={color} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export interface MenuItem { label: string; icon?: ReactNode; onClick: () => void; danger?: boolean; disabled?: boolean }
+/** „⋮“-Menü für Listeneinträge (wie in der Standortplanung). */
+export function KebabMenu({ items, label }: { items: MenuItem[]; label: string }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); btn.current?.focus(); } };
+    document.addEventListener('pointerdown', down);
+    document.addEventListener('keydown', key, true);
+    root.current?.querySelector<HTMLElement>('.kmenu button')?.focus();
+    return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key, true); };
+  }, [open]);
+  return (
+    <div className="kebab" ref={root} onClick={(e) => e.stopPropagation()}>
+      <button ref={btn} type="button" className="kebab-btn" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><EllipsisVertical size={20} /></button>
+      {open && (
+        <div className="kmenu" role="menu">
+          {items.map((it) => (
+            <button key={it.label} type="button" role="menuitem" disabled={it.disabled} data-danger={it.danger || undefined} onClick={() => { setOpen(false); it.onClick(); }}>
+              {it.icon}{it.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Aufklappbarer Abschnitt mit grauer Kopfzeile – gleiche Optik wie die Ebenen-Kategorien. */
+export function Section({ title, children, defaultOpen = true, aside }: { title: ReactNode; children: ReactNode; defaultOpen?: boolean; aside?: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className="cat" data-open={open}>
+      <div className="cat-head-wrap">
+        <button type="button" className="cat-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <h3>{title}</h3>
+          <ChevronDown size={18} className="cat-chev" aria-hidden="true" />
+        </button>
+        {aside && <div className="cat-aside">{aside}</div>}
+      </div>
+      {open && <div className="sec-body">{children}</div>}
+    </section>
+  );
+}

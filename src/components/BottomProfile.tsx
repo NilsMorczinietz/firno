@@ -1,0 +1,65 @@
+import { useMemo } from 'react';
+import { X } from 'lucide-react';
+import { useApp } from '../store/app';
+import { useSelectedAnalysis, useModel, analysisOf, useViewTiming } from '../hooks';
+import { planPoints } from '../services/planner';
+import { predict, timeAtDistance } from '../lib/model';
+import { MARKER_TYPES } from '../services/db';
+import { km, meters, clock } from '../lib/format';
+import { ElevationProfile } from './ElevationProfile';
+import { timeAtTrack } from './TrackDetail';
+
+/** Höhenprofil unten auf der Karte (Tablet/Desktop). */
+export function BottomProfile() {
+  const s = useApp();
+  const sel = useSelectedAnalysis();
+  const planPts = useMemo(() => (s.tab === 'planen' ? planPoints() : []), [s.tab, s.plan.legs, s.plan.imported]); // eslint-disable-line react-hooks/exhaustive-deps
+  const planA = useMemo(() => (planPts.length > 1 ? analysisOf(planPts) : null), [planPts]);
+  const model = useModel(s.plan.activity);
+  const isPlan = s.tab === 'planen' && !!planA;
+  const a = isPlan ? planA : sel;
+  const pred = useMemo(() => (isPlan && planA ? predict(model, planA.segments, s.plan.condition, s.plan.buffer) : null), [isPlan, planA, model, s.plan.condition, s.plan.buffer]);
+  const viewTiming = useViewTiming();
+  if (!a) return null;
+
+  const start = (() => { const [h, m] = s.plan.startTime.split(':').map(Number); const [y, mo, d] = s.plan.date.split('-').map(Number); return new Date(y, mo - 1, d, h, m).getTime(); })();
+  const ticks: { d: number; label: string }[] = !isPlan && viewTiming ? viewTiming.ticks : [];
+  if (pred) {
+    const first = new Date(start); first.setMinutes(0, 0, 0); first.setHours(first.getHours() + 1);
+    for (let t = first.getTime(); t < start + pred.total * 1000; t += 3600_000) {
+      const target = (t - start) / 1000;
+      let lo = 0, hi = a.cum[a.cum.length - 1];
+      for (let k = 0; k < 28; k++) { const mid = (lo + hi) / 2; if (timeAtDistance(pred, mid) < target) lo = mid; else hi = mid; }
+      ticks.push({ d: lo, label: clock(t) });
+    }
+  }
+  const track = s.tracks.find((t) => t.id === s.selectedId);
+  const markers = !isPlan ? (s.shared && s.path.startsWith('/s/') ? s.shared.share?.markers ?? [] : track?.markers ?? []).map((m) => ({ d: m.d, color: MARKER_TYPES[m.type].color, label: m.note || MARKER_TYPES[m.type].label })) : [];
+  const title = isPlan ? s.plan.name : track?.name ?? s.shared?.share?.name ?? 'Tour';
+
+  const pick = (d: number) => {
+    if (!s.markMode || isPlan) return;
+    let i = a.cum.findIndex((c) => c >= d); if (i < 0) i = a.cum.length - 1;
+    const p = a.points[i];
+    s.openDialog({ type: 'marker', d, lat: p.lat, lon: p.lon, ele: p.ele });
+    s.setMarkMode(false);
+  };
+
+  return (
+    <section className="profile" aria-label="Höhenprofil">
+      <div className="profile-head">
+        <b style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '40%' }}>{title}</b>
+        <span className="nowrap">{km(a.stats.distance)}</span>
+        <span className="nowrap">↑ {meters(a.stats.ascent)} ↓ {meters(a.stats.descent)}</span>
+        <span className="nowrap muted">{meters(a.stats.minEle)} – {meters(a.stats.maxEle)}</span>
+        <span style={{ flex: 1 }} />
+        {!isPlan && <button type="button" className="btn ghost sm icon" aria-label="Tour schließen" onClick={() => { s.select(null); if (s.path.startsWith('/s/')) s.navigate('/'); }}><X size={16} /></button>}
+      </div>
+      <ElevationProfile
+        points={a.points} cum={a.cum} ele={a.ele} hoverD={s.hoverD} onHover={s.setHoverD} onPick={pick}
+        ticks={ticks} markers={markers} color={isPlan ? 'var(--plan)' : 'var(--accent)'} graded={!isPlan}
+        timeAt={pred ? (d) => start + timeAtDistance(pred, d) * 1000 : viewTiming ? viewTiming.timeAt : (d) => timeAtTrack(a, d)}
+      />
+    </section>
+  );
+}
