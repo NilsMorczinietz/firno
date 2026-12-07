@@ -39,6 +39,12 @@ async function computeLeg(a: WP, b: WP, free: boolean, signal: AbortSignal): Pro
   }
 }
 
+/** Straight placeholder lines shown while a leg is still being routed. They are never kept as a result: a leg
+ *  that is still a placeholder when the next change comes (e.g. a quick second click) is routed again. */
+const placeholders = new WeakSet<TrackPoint[]>();
+const placeholder = (pts: TrackPoint[]) => { placeholders.add(pts); return pts; };
+const real = (l: TrackPoint[] | null | undefined) => (l && !placeholders.has(l) ? l : null);
+
 function snapshot() {
   const p = useApp.getState().plan;
   history.push({ waypoints: p.waypoints, legs: p.legs, free: p.free, avoid: p.avoid });
@@ -52,7 +58,8 @@ async function recompute(waypoints: WP[], legs: (TrackPoint[] | null)[], free: b
   ctrl = new AbortController();
   const signal = ctrl.signal;
   free = legs.map((_, i) => !!free[i]);
-  set({ waypoints, free, legs: legs.map((l, i) => l ?? straightLine(waypoints[i], waypoints[i + 1])), busy: legs.some((l) => !l), error: null, dirty: true });
+  legs = legs.map(real);
+  set({ waypoints, free, legs: legs.map((l, i) => l ?? placeholder(straightLine(waypoints[i], waypoints[i + 1]))), busy: legs.some((l) => !l), error: null, dirty: true });
   try {
     const done = await Promise.all(legs.map((l, i) => (l ? Promise.resolve(l) : computeLeg(waypoints[i], waypoints[i + 1], free[i], signal))));
     if (signal.aborted) return;
@@ -101,6 +108,7 @@ export function undo() {
   if (!h) return;
   ctrl?.abort();
   useApp.getState().setPlan({ waypoints: h.waypoints, legs: h.legs, free: h.free, avoid: h.avoid, busy: false, dirty: true });
+  if (h.legs.some((l) => !real(l))) void recompute(h.waypoints, h.legs, h.free); // the state was taken while a leg was still routing
 }
 export const canUndo = () => history.length > 0;
 
@@ -108,7 +116,9 @@ export function reverseRoute() {
   const p = useApp.getState().plan;
   snapshot();
   if (p.imported) { useApp.getState().setPlan({ imported: [...p.imported].reverse(), dirty: true }); return; }
-  useApp.getState().setPlan({ waypoints: [...p.waypoints].reverse(), legs: [...p.legs].reverse().map((l) => [...l].reverse()), free: [...p.free].reverse(), dirty: true });
+  const legs = [...p.legs].reverse().map((l) => (real(l) ? [...l].reverse() : null));
+  if (legs.some((l) => !l)) { void recompute([...p.waypoints].reverse(), legs, [...p.free].reverse()); return; }
+  useApp.getState().setPlan({ waypoints: [...p.waypoints].reverse(), legs: legs as TrackPoint[][], free: [...p.free].reverse(), dirty: true });
 }
 
 /** Loop tour: back to the start */
@@ -130,7 +140,7 @@ export function insertWaypoint(i: number, w: WP): number | null {
   const p = useApp.getState().plan;
   if (p.imported || i < 0 || i >= p.legs.length) return null;
   const leg = p.legs[i];
-  if (leg.length < 2) return null;
+  if (leg.length < 2 || !real(leg)) return null; // still routing
   // Nearest point on the leg's polyline (local planar projection is accurate enough at this scale)
   const kx = Math.cos((w.lat * Math.PI) / 180);
   let seg = 0, f = 0, best = Infinity;
