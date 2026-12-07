@@ -7,19 +7,19 @@ import { predict, timeAtDistance, CONDITIONS, ACTIVITIES, type Condition, type A
 import { pointAtDistance } from '../lib/geo';
 import { sunTimes } from '../lib/sun';
 import { slopeAlong, type SlopeStats } from '../lib/dem';
-import { dur, clock, km, meters, temp, num, dateLong } from '../lib/format';
+import { dur, clock, km, meters, temp, num, dateLong, weekday } from '../lib/format';
 import { planPoints, undo, canUndo, reverseRoute, closeLoop, setRouting, importRoute, clearPlan, confirmReplacePlan, rerouteAvoiding, clearAvoid } from '../services/planner';
 import type { AvoidSpot } from '../services/places';
 import { regionAt, bulletinFor, DANGER, type RegionBulletin } from '../services/avalanche';
 import { riskParams, riskSpans, runoutSpans, judge, ASPECTS, ASPECT_DE, aspectIndex, type RunoutInfo } from '../lib/risk';
-import { forecastAt, alertsAt, windDirName, freezingAt, type Forecast, type Alert as WxAlert, type AlertSource } from '../services/weather';
+import { forecastAt, alertsAt, windDirName, freezingAt, weatherLabel, type Forecast, type WeatherDay, type Alert as WxAlert, type AlertSource } from '../services/weather';
 import { parseGpx } from '../lib/gpx';
 import { buildMeta } from '../services/importer';
 import { createTrack, replaceGeometry, type TrackDoc } from '../services/db';
 import { setTimeTicks, setRouteRisk, flyToBounds, runoutAt, protectedAreasAlong, viaFerrataAlong } from '../map/controller';
 import { bboxOf } from '../lib/geo';
 import { friendlyError } from '../lib/net';
-import { InfoTip, Seg, Alert, DangerBadge, Spinner, ActionBar } from './ui';
+import { InfoTip, Seg, Alert, DangerBadge, Spinner, ActionBar, WxIcon } from './ui';
 import { ElevationProfile } from './ElevationProfile';
 import { EmergencyBox, TrackDetail } from './TrackDetail';
 import { TourList } from './ToursPanel';
@@ -393,6 +393,7 @@ function PlanEditor() {
               <select className="input" value={p.activity} onChange={(e) => edit({ activity: e.target.value as Activity })}>{ACTIVITIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
             </label>
           </div>
+          {fc && fc.days.length > 1 && <DayPicker days={fc.days.slice(0, 6)} value={p.date} onPick={(date) => edit({ date })} />}
           <div>
             <div className="label" style={{ marginBottom: 6 }}>Zuschlag <InfoTip><p>Für langsamere Begleitung, schweren Rucksack, Fotostopps oder schlechte Spur.</p></InfoTip></div>
             <Seg label="Zuschlag" value={String(p.buffer)} onChange={(v) => edit({ buffer: Number(v) })} options={BUFFERS} />
@@ -457,6 +458,42 @@ function PlanEditor() {
           <EmergencyBox lat={a.points[0].lat} lon={a.points[0].lon} regionId={region?.id} />
         </>
       )}
+    </div>
+  );
+}
+
+/** Rough rating of a tour day at the summit: wind, precipitation, new snow and sunshine. */
+function rateDay(d: WeatherDay): { cls: 'ok' | 'warn' | 'danger'; why: string[] } {
+  const why: string[] = [];
+  if (d.gustMax >= 50) why.push(`Böen bis ${num(d.gustMax)} km/h`);
+  if (d.snow >= 5) why.push(`${num(d.snow)} cm Neuschnee`);
+  else if (d.precip >= 2) why.push(`${num(d.precip)} mm Niederschlag`);
+  if (d.sunshine < 2) why.push('kaum Sonne');
+  const bad = d.gustMax >= 70 || d.snow >= 20 || (d.precip >= 10 && (d.precipProb ?? 100) >= 60);
+  const meh = d.gustMax >= 50 || d.snow >= 5 || d.precip >= 2 || d.sunshine < 2;
+  return { cls: bad ? 'danger' : meh ? 'warn' : 'ok', why };
+}
+
+/** Next days at the highest point of the route – tap a day to plan the tour for it. */
+function DayPicker({ days, value, onPick }: { days: WeatherDay[]; value: string; onPick: (date: string) => void }) {
+  return (
+    <div>
+      <div className="label" style={{ marginBottom: 6 }}>Tourentag wählen <InfoTip><p>Wettermodell (Open-Meteo) am höchsten Punkt der Route: Wetter, Höchst-/Tiefsttemperatur und Böen oder Neuschnee. Der Balken bewertet nur das Wetter – grün ruhig, orange Wind/Niederschlag/kaum Sonne, rot Sturm oder viel Neuschnee.</p><p>Die Lawinenlage für spätere Tage steht erst am Vorabend fest – vor der Tour den aktuellen Lawinenbericht prüfen.</p></InfoTip></div>
+      <div className="day-pick" role="radiogroup" aria-label="Tourentag">
+        {days.map((d) => {
+          const r = rateDay(d);
+          const label = `${weekday(d.date)} ${d.date.slice(8, 10)}.${d.date.slice(5, 7)}.`;
+          return (
+            <button key={d.date} type="button" role="radio" aria-checked={d.date === value} className={`day-chip ${r.cls}`} onClick={() => onPick(d.date)}
+              title={`${label}: ${weatherLabel(d.code)}${r.why.length ? ` – ${r.why.join(', ')}` : ''}`}>
+              <span className="dp-day">{weekday(d.date)} {d.date.slice(8, 10)}.</span>
+              <WxIcon code={d.code} size={20} />
+              <b>{Math.round(d.tmax)}° / {Math.round(d.tmin)}°</b>
+              <span className="dp-sub">{d.snow >= 0.5 ? `❄ ${Math.round(d.snow)} cm` : d.gustMax >= 40 ? `${Math.round(d.gustMax)} km/h` : `${Math.round(d.sunshine)} h ☀`}</span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
