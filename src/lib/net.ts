@@ -1,4 +1,5 @@
 // Network helpers with timeout, a small cache and understandable error messages.
+import { signedInNow } from '../services/fb';
 
 export type NetErrorKind = 'offline' | 'timeout' | 'http' | 'parse' | 'notfound' | 'aborted';
 
@@ -59,6 +60,14 @@ export async function getText(url: string, o: FetchOpts = {}): Promise<string> {
   return res.text();
 }
 
+export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Firestore errors that mean "the backend did not accept this login (yet)". */
+export const isAuthError = (e: unknown) => {
+  const code = (e as { code?: string } | null)?.code;
+  return code === 'permission-denied' || code === 'unauthenticated';
+};
+
 /** For display: turn any error into a friendly German sentence. */
 export function friendlyError(e: unknown, fallback = 'Etwas ist schiefgelaufen. Bitte erneut versuchen.'): string {
   if (!e) return fallback;
@@ -66,7 +75,9 @@ export function friendlyError(e: unknown, fallback = 'Etwas ist schiefgelaufen. 
   const code = (e as { code?: string }).code;
   if (code && FIREBASE_MESSAGES[code]) return FIREBASE_MESSAGES[code];
   if (code?.startsWith('auth/')) return 'Anmeldung fehlgeschlagen. Bitte Eingaben prüfen und erneut versuchen.';
-  if (code === 'permission-denied') return 'Dafür fehlt die Berechtigung. Bitte neu anmelden.';
+  if (code === 'unauthenticated' || (code === 'permission-denied' && !signedInNow())) return 'Bitte melde dich an, um das zu tun.';
+  // Signed in and still denied (after authed() refreshed the token): the tour is gone or no longer shared with you.
+  if (code === 'permission-denied') return 'Das ist nicht (mehr) möglich – die Tour wurde vielleicht gelöscht oder die Freigabe beendet.';
   const msg = (e as Error).message;
   if (msg && /[äöüß]|\b(der|die|das|bitte|nicht)\b/i.test(msg)) return msg; // already German
   return fallback;

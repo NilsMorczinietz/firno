@@ -1,20 +1,33 @@
-import { fb, hasStoredLogin, onFirebase } from './fb';
+import { fb, hasStoredLogin, onFirebase, rememberLogin } from './fb';
 import { useApp, toast, savedTheme } from '../store/app';
-import { loadProfile, subscribeTracks, subscribeSharedTracks, deleteAccountEverywhere, saveProfile, type TrackDoc } from './db';
-import { friendlyError } from '../lib/net';
+import { loadProfile, subscribeTracks, subscribeSharedTracks, deleteAccountEverywhere, saveProfile, DEFAULT_SETTINGS, type TrackDoc, type Profile } from './db';
+import { friendlyError, sleep } from '../lib/net';
 
-let unsubTracks: (() => void) | null = null;
-let unsubShared: (() => void) | null = null;
+/** Stops the Firestore listeners of the signed-in person (null = none running). */
+let stopFeed: (() => void) | null = null;
 /** Name from the sign-up form – onAuthStateChanged fires before updateProfile, otherwise the email prefix would end up in the profile. */
 let pendingName: string | null = null;
+/** Set while this tab signs out or deletes the account on purpose – no "you were signed out" hint then. */
+let leaving = false;
+const REDIRECT = 'firno:authRedirect';
 
 /** Merge own tours and tours shared with me into one list (newest first). */
-function trackFeed(uid: string) {
+function startFeed(uid: string) {
+  stopFeed?.();
   let own: TrackDoc[] | null = null, shared: TrackDoc[] = [];
   const push = () => { if (own) useApp.getState().setTracks([...own, ...shared].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.createdAt - a.createdAt))); };
-  unsubTracks = subscribeTracks(uid, (t) => { own = t; push(); }, (e) => useApp.getState().setTracksError(friendlyError(e, 'Deine Touren konnten nicht geladen werden.')));
+  const a = subscribeTracks(uid, (t) => { own = t; push(); }, (e) => useApp.getState().setTracksError(friendlyError(e, 'Deine Touren konnten nicht geladen werden.')));
   // Errors here (e.g. a missing index right after deploying) must not block the user's own tours.
-  unsubShared = subscribeSharedTracks(uid, (t) => { shared = t.filter((x) => x.ownerUid !== uid); push(); }, (e) => console.warn('Shared tours not loaded', e));
+  const b = subscribeSharedTracks(uid, (t) => { shared = t.filter((x) => x.ownerUid !== uid); push(); }, (e) => console.warn('Shared tours not loaded', e));
+  stopFeed = () => { a(); b(); stopFeed = null; };
+}
+
+/** Listen to the tour list again (button after a loading error). */
+export function retryTracks() {
+  const u = useApp.getState().user;
+  if (!u) return;
+  useApp.getState().setTracksError(null);
+  startFeed(u.uid);
 }
 
 /** Watch the auth state. Firebase is only loaded when needed: immediately with a stored login (or when returning from
@@ -38,43 +51,72 @@ export function startAuth() {
 
 function listen(f: Awaited<ReturnType<typeof fb>>) {
   const { auth } = f;
-  f.getRedirectResult(auth).catch((e) => toast({ kind: 'error', text: friendlyError(e) }));
-  f.onAuthStateChanged(auth, async (u) => {
+  // Only report redirect errors if this tab actually started a redirect sign-in (otherwise every start could toast).
+  let redirected = false;
+  try { redirected = !!sessionStorage.getItem(REDIRECT); sessionStorage.removeItem(REDIRECT); } catch { /* private mode */ }
+  if (redirected) f.getRedirectResult(auth).catch((e) => toast({ kind: 'error', text: friendlyError(e) }));
+
+  let current: string | null | undefined; // undefined = auth state not known yet
+  f.onAuthStateChanged(auth, (u) => {
+    if ((u?.uid ?? null) === current) return; // same person – keep the listeners running
     const s = useApp.getState();
-    unsubTracks?.(); unsubShared?.();
-    unsubTracks = null; unsubShared = null;
-    if (!u) { s.setUser(null); return; }
+    // Signed in a moment ago (or at the last visit on this device) and now not – tell the person instead of failing later.
+    const wasSignedIn = current != null || (current === undefined && hasStoredLogin());
+    current = u?.uid ?? null;
+    stopFeed?.();
+    rememberLogin(!!u);
+    if (!u) {
+      s.setUser(null);
+      if (wasSignedIn && !leaving) {
+        toast({ kind: 'info', text: 'Du bist nicht mehr angemeldet.', action: { label: 'Anmelden', run: () => useApp.getState().openDialog({ type: 'auth' }) } });
+      }
+      leaving = false;
+      return;
+    }
     s.setUser({
       uid: u.uid, email: u.email, displayName: u.displayName, photoURL: u.photoURL, emailVerified: u.emailVerified,
       providers: u.providerData.map((p) => p.providerId),
     });
-    trackFeed(u.uid);
-    try {
-      const profile = await loadProfile(u.uid, pendingName || u.displayName || u.email?.split('@')[0] || 'Bergfreund:in');
-      pendingName = null;
-      useApp.getState().setProfile(profile);
-      // The theme last chosen on this device takes precedence; the profile is updated to match.
-      const local = savedTheme();
-      if (local && local !== profile.settings.theme) {
-        const settings = { ...profile.settings, theme: local };
-        useApp.getState().setProfile({ ...profile, settings });
-        void saveProfile(u.uid, { settings }).catch(() => { /* offline – next time */ });
-      } else if (!local && profile.settings.theme) useApp.getState().setTheme(profile.settings.theme);
-      if (profile.status === 'paused') {
-        useApp.getState().openDialog({
-          type: 'confirm', title: 'Willkommen zurück', confirmLabel: 'Konto reaktivieren',
-          text: 'Dein Konto ist pausiert. Deine Touren sind erhalten, Freigaben wurden beim Pausieren beendet. Möchtest du firno wieder normal nutzen?',
-          onConfirm: async () => {
-            await saveProfile(u.uid, { status: 'active', pausedAt: null });
-            useApp.getState().setProfile({ ...profile, status: 'active', pausedAt: null });
-            toast({ kind: 'success', text: 'Konto ist wieder aktiv.' });
-          },
-        });
-      }
-    } catch (e) {
-      toast({ kind: 'error', text: friendlyError(e, 'Profil konnte nicht geladen werden.') });
-    }
+    startFeed(u.uid);
+    void applyProfile(u.uid, pendingName || u.displayName || u.email?.split('@')[0] || 'Bergfreund:in', () => current === u.uid);
   });
+}
+
+/** Load (or create) the profile. It only holds the display name and settings – if it cannot be loaded (offline, flaky
+ *  network) firno keeps working with the defaults and tries again a little later instead of showing an error. */
+async function applyProfile(uid: string, fallbackName: string, stillCurrent: () => boolean) {
+  let profile: Profile | null = null;
+  for (const wait of [0, 2000, 8000]) {
+    if (wait) await sleep(wait);
+    if (!stillCurrent()) return;
+    try { profile = await loadProfile(uid, fallbackName); break; } catch (e) { console.warn('Profile not loaded', e); }
+  }
+  if (!stillCurrent()) return;
+  pendingName = null;
+  if (!profile) {
+    if (!useApp.getState().profile) useApp.getState().setProfile({ displayName: fallbackName, settings: DEFAULT_SETTINGS, status: 'active', createdAt: Date.now(), updatedAt: Date.now() });
+    return;
+  }
+  useApp.getState().setProfile(profile);
+  // The theme last chosen on this device takes precedence; the profile is updated to match.
+  const local = savedTheme();
+  if (local && local !== profile.settings.theme) {
+    const settings = { ...profile.settings, theme: local };
+    useApp.getState().setProfile({ ...profile, settings });
+    void saveProfile(uid, { settings }).catch(() => { /* offline – next time */ });
+  } else if (!local && profile.settings.theme) useApp.getState().setTheme(profile.settings.theme);
+  if (profile.status === 'paused') {
+    const p = profile;
+    useApp.getState().openDialog({
+      type: 'confirm', title: 'Willkommen zurück', confirmLabel: 'Konto reaktivieren',
+      text: 'Dein Konto ist pausiert. Deine Touren sind erhalten, Freigaben wurden beim Pausieren beendet. Möchtest du firno wieder normal nutzen?',
+      onConfirm: async () => {
+        await saveProfile(uid, { status: 'active', pausedAt: null });
+        useApp.getState().setProfile({ ...p, status: 'active', pausedAt: null });
+        toast({ kind: 'success', text: 'Konto ist wieder aktiv.' });
+      },
+    });
+  }
 }
 
 export async function signInGoogle() {
@@ -86,6 +128,7 @@ export async function signInGoogle() {
   } catch (e) {
     const code = (e as { code?: string }).code;
     if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+      try { sessionStorage.setItem(REDIRECT, '1'); } catch { /* private mode */ }
       await f.signInWithRedirect(f.auth, provider);
       return;
     }
@@ -113,20 +156,27 @@ export async function resendVerification() {
 
 export async function signOut() {
   const f = await fb();
-  unsubTracks?.();
-  unsubTracks = null;
-  await f.signOut(f.auth);
+  leaving = true;
+  stopFeed?.(); // stop listening before the login is gone – no permission errors on the way out
+  try { await f.signOut(f.auth); } catch (e) { leaving = false; throw e; }
 }
 
 export async function deleteAccount() {
   const f = await fb();
   const u = f.auth.currentUser;
   if (!u) return;
-  const mode = await deleteAccountEverywhere(u.uid, useApp.getState().tracks.filter((t) => !t.ownerUid || t.ownerUid === u.uid));
-  unsubTracks?.();
-  unsubTracks = null;
-  if (mode === 'client') await f.deleteUser(u);
-  else await f.signOut(f.auth).catch(() => {});
+  const own = useApp.getState().tracks.filter((t) => !t.ownerUid || t.ownerUid === u.uid);
+  leaving = true;
+  stopFeed?.(); // the data is about to disappear – the listeners must not report that as an error
+  try {
+    const mode = await deleteAccountEverywhere(u.uid, own);
+    if (mode === 'client') await f.deleteUser(u);
+    else await f.signOut(f.auth).catch(() => {});
+  } catch (e) {
+    leaving = false;
+    startFeed(u.uid);
+    throw e;
+  }
 }
 
 /** Choose a theme: apply immediately, remember locally and – if signed in – save to the profile. */

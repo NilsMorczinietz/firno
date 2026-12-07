@@ -1,7 +1,7 @@
 // Firebase initialisation. The web config is public (not a secret);
 // the data is protected by authentication and the Firestore rules.
 import { initializeApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator, browserLocalPersistence, setPersistence } from 'firebase/auth';
+import { initializeAuth, connectAuthEmulator, browserLocalPersistence, indexedDBLocalPersistence, browserPopupRedirectResolver } from 'firebase/auth';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator, memoryLocalCache, type Firestore } from 'firebase/firestore';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 
@@ -16,9 +16,15 @@ const firebaseConfig = {
 };
 
 export const app = initializeApp(firebaseConfig);
-export const auth = getAuth(app);
+// Persistence is fixed at initialisation. (getAuth() + a later setPersistence() moved the login between IndexedDB and
+// localStorage on every start; other open tabs saw that as a brief sign-out, and Firestore requests issued in that gap
+// failed with permission-denied.) localStorage comes first so hasStoredLogin() can see the login before the SDK loads;
+// a login that older versions left in IndexedDB is migrated once.
+export const auth = initializeAuth(app, {
+  persistence: [browserLocalPersistence, indexedDBLocalPersistence],
+  popupRedirectResolver: browserPopupRedirectResolver,
+});
 auth.languageCode = 'de';
-setPersistence(auth, browserLocalPersistence).catch(() => {});
 
 let firestore: Firestore;
 try {
@@ -47,4 +53,5 @@ export { httpsCallable } from 'firebase/functions';
 export {
   onAuthStateChanged, signInWithPopup, signInWithRedirect, GoogleAuthProvider, signInWithEmailAndPassword,
   createUserWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, updateProfile, signOut, deleteUser, getRedirectResult,
+  reload,
 } from 'firebase/auth';

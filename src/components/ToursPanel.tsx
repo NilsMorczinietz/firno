@@ -5,6 +5,7 @@ import { useApp, toast } from '../store/app';
 import { deleteTrack, removeEditor, isSharedIn } from '../services/db';
 import { flyToBounds } from '../map/controller';
 import { editSavedPlan } from '../services/planner';
+import { retryTracks } from '../services/auth';
 import { useModel } from '../hooks';
 import { decodeTrack } from '../lib/codec';
 import { km, meters, dur, dateShort, pct } from '../lib/format';
@@ -225,7 +226,7 @@ export function ToursPanel() {
     <div className="tours">
       <div className="tours-body">
         <ModelSection />
-        {err && <div className="pane"><Alert kind="danger">{err}</Alert></div>}
+        {err && <div className="pane"><Alert kind="danger" action={<button type="button" className="btn sm" onClick={retryTracks}>Erneut versuchen</button>}>{err}</Alert></div>}
         {loaded && done === 0 && (
           <div className="empty"><h3>Noch keine Touren</h3><p style={{ margin: 0 }}>Hier landen deine gemachten Touren. Exportiere sie als GPX (z. B. in komoot: Tour öffnen → „…“ → „GPX herunterladen“) und importiere sie unten – oder zieh die Dateien einfach auf die Karte. Geplante Touren findest du unter „Planen“.</p></div>
         )}
