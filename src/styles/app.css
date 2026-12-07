@@ -608,6 +608,20 @@ details > summary { list-style: revert; }
 .bm { position: absolute; z-index: 15; left: calc(var(--sidebar) + 12px); bottom: 12px; }
 .side.closed ~ .bm { left: 12px; }
 .main:has(.profile) .bm { bottom: 200px; }
+/* Höhenprofil eingeklappt: nur die Kopfzeile */
+.profile.collapsed { height: auto; grid-template-rows: auto; padding-bottom: 8px; }
+.main:has(.profile.collapsed) .maplibregl-ctrl-bottom-left, .main:has(.profile.collapsed) .bm { bottom: 66px; }
+
+/* Karte im Vollbild: nur Karte, Kartenknöpfe, Kartenstil und Punktinfo */
+.app.fs { grid-template-rows: 1fr; }
+.app.fs :is(.top, .side, .side-toggle, .status, .chips, .profile) { display: none !important; }
+.app.fs #map { left: 0 !important; }
+.app.fs .maplibregl-ctrl-bottom-left { left: 60px !important; }
+.app.fs .bm { left: 12px !important; bottom: 12px; }
+.app.fs .maplibregl-ctrl-bottom-left { bottom: 12px; }
+.app.fs :is(.maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left, .bm) { transform: translateY(calc(-1 * env(safe-area-inset-bottom, 0px))) !important; }
+.maplibregl-ctrl-group button.ctrl-fs { color: #fff; display: grid; place-items: center; }
+.maplibregl-ctrl-group button.ctrl-fs[aria-pressed='true'] { background-color: var(--brand) !important; }
 .mapsq { appearance: none; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 0; background: #000; color: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); cursor: pointer; }
 .mapsq:hover { background: #262626; }
 .mapsq[aria-expanded='true'] { background: var(--brand); }

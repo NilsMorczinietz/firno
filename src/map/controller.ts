@@ -714,6 +714,49 @@ class TerrainControl implements maplibregl.IControl {
   onRemove() { this.unsub?.(); this.el?.remove(); }
 }
 
+/** Karte im Vollbild: Bedienleisten ausblenden und – wo der Browser es kann – echtes Vollbild (Fullscreen-API).
+ *  iPhone-Safari kennt die API für Seiten nicht → dort nur das Ausblenden. */
+export function setMapFullscreen(on: boolean) {
+  useApp.getState().setFullscreen(on);
+  const el = document.documentElement;
+  if (on && !document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  if (!on && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+}
+if (typeof document !== 'undefined') {
+  // Vollbild per Esc oder Browser-Geste verlassen → auch die Bedienleisten wieder zeigen
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && useApp.getState().fullscreen) useApp.getState().setFullscreen(false); });
+}
+
+const FS_ICON = {
+  on: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
+  off: '<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/>',
+};
+class FullscreenToggle implements maplibregl.IControl {
+  private el?: HTMLDivElement;
+  private unsub?: () => void;
+  onAdd() {
+    const el = document.createElement('div');
+    el.className = 'maplibregl-ctrl maplibregl-ctrl-group';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ctrl-fs';
+    const sync = () => {
+      const on = useApp.getState().fullscreen;
+      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-label', on ? 'Vollbild beenden (Taste F)' : 'Karte im Vollbild (Taste F)');
+      b.title = on ? 'Vollbild beenden (F oder Esc)' : 'Karte im Vollbild (F)';
+      b.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${on ? FS_ICON.off : FS_ICON.on}</svg>`;
+    };
+    b.addEventListener('click', () => setMapFullscreen(!useApp.getState().fullscreen));
+    sync();
+    this.unsub = useApp.subscribe((st, prev) => { if (st.fullscreen !== prev.fullscreen) sync(); });
+    el.append(b);
+    this.el = el;
+    return el;
+  }
+  onRemove() { this.unsub?.(); this.el?.remove(); }
+}
+
 export function initMap(container: HTMLElement): MLMap {
   performance.mark('firno:map-init');
   setupProtocols();
@@ -747,6 +790,7 @@ export function initMap(container: HTMLElement): MLMap {
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: true }), 'bottom-right');
   map.addControl(new TerrainControl(), 'bottom-right');
   map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true, showAccuracyCircle: true }), 'bottom-right');
+  map.addControl(new FullscreenToggle(), 'bottom-right');
   // Unten links: Maßstab, rechts daneben ein kleiner Info-Knopf (gleich hoch), hinter dem die Quellenangabe liegt.
   // MapLibre fügt unten neue Elemente vorne ein → Quellenangabe zuerst hinzufügen, dann steht sie rechts vom Maßstab.
   map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');

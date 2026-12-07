@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { X } from 'lucide-react';
+import { X, ChevronDown, ChevronUp } from 'lucide-react';
 import { useApp } from '../store/app';
 import { useSelectedAnalysis, useModel, analysisOf, useViewTiming } from '../hooks';
 import { planPoints } from '../services/planner';
@@ -46,20 +46,23 @@ export function BottomProfile() {
   };
 
   return (
-    <section className="profile" aria-label="Höhenprofil">
+    <section className={`profile${s.profileOpen ? '' : ' collapsed'}`} aria-label="Höhenprofil">
       <div className="profile-head">
         <b style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '40%' }}>{title}</b>
         <span className="nowrap">{km(a.stats.distance)}</span>
         <span className="nowrap">↑ {meters(a.stats.ascent)} ↓ {meters(a.stats.descent)}</span>
         <span className="nowrap muted">{meters(a.stats.minEle)} – {meters(a.stats.maxEle)}</span>
         <span style={{ flex: 1 }} />
-        {!isPlan && <button type="button" className="btn ghost sm icon" aria-label="Tour schließen" onClick={() => { s.select(null); if (s.path.startsWith('/s/')) s.navigate('/'); }}><X size={16} /></button>}
+        <button type="button" className="btn ghost sm icon" aria-expanded={s.profileOpen}
+          aria-label={s.profileOpen ? 'Höhenprofil einklappen' : 'Höhenprofil ausklappen'} title={s.profileOpen ? 'Höhenprofil einklappen (Route bleibt)' : 'Höhenprofil ausklappen'}
+          onClick={() => s.setProfileOpen(!s.profileOpen)}>{s.profileOpen ? <ChevronDown size={16} /> : <ChevronUp size={16} />}</button>
+        {!isPlan && <button type="button" className="btn ghost sm icon" aria-label="Tour schließen" title="Tour schließen" onClick={() => { s.select(null); if (s.path.startsWith('/s/')) s.navigate('/'); }}><X size={16} /></button>}
       </div>
-      <ElevationProfile
+      {s.profileOpen && <ElevationProfile
         points={a.points} cum={a.cum} ele={a.ele} hoverD={s.hoverD} onHover={s.setHoverD} onPick={pick}
         ticks={ticks} markers={markers} color={isPlan ? 'var(--plan)' : 'var(--accent)'} graded={!isPlan}
         timeAt={pred ? (d) => start + timeAtDistance(pred, d) * 1000 : viewTiming ? viewTiming.timeAt : (d) => timeAtTrack(a, d)}
-      />
+      />}
     </section>
   );
 }

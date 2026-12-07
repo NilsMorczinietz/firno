@@ -196,6 +196,7 @@ const KEYS: [string, string][] = [
   ['1 / 2 / 3', 'Karte · Touren · Planen'],
   ['L', 'Ebenen-Seitenleiste ein/aus'],
   ['T', '3D-Gelände ein/aus'],
+  ['F', 'Karte im Vollbild ein/aus'],
   ['H', 'Hangneigung ein/aus'],
   ['D', 'Dunkles / helles Design'],
   ['N', 'Notfall-Infos'],

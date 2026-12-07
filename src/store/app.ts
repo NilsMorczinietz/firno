@@ -64,7 +64,7 @@ export interface PlanState {
 }
 
 const LS_KEY = 'firno.ui.v2';
-type Persisted = { /** Stand der Standard-Ebenen (2 = Lawinen-Check, 3 = Wald standardmäßig an, 07.12.2026) */ defaultsV?: number; layers: Record<LayerId, boolean>; basemap: Basemap; theme: Theme; exaggeration: number; view?: { center: [number, number]; zoom: number; pitch: number; bearing: number } };
+type Persisted = { /** Stand der Standard-Ebenen (2 = Lawinen-Check, 3 = Wald standardmäßig an, 07.12.2026) */ defaultsV?: number; layers: Record<LayerId, boolean>; basemap: Basemap; theme: Theme; exaggeration: number; /** Höhenprofil unten aufgeklappt */ profileOpen?: boolean; view?: { center: [number, number]; zoom: number; pitch: number; bearing: number } };
 
 /** Beim ersten Öffnen: helles Design (unabhängig von der System-Einstellung). */
 export const DEFAULT_THEME: Theme = 'light';
@@ -117,6 +117,10 @@ interface AppState {
   toursKind: 'track' | 'plan'; setToursKind: (k: 'track' | 'plan') => void;
   sheet: 'peek' | 'half' | 'full'; setSheet: (s: 'peek' | 'half' | 'full') => void;
   sidebarOpen: boolean; setSidebarOpen: (v: boolean) => void;
+  /** Höhenprofil unten auf der Karte auf- oder zugeklappt (Route bleibt sichtbar) */
+  profileOpen: boolean; setProfileOpen: (v: boolean) => void;
+  /** Karte im Vollbild: Kopfleiste, Seitenleiste, Statuskarten und Profil ausgeblendet */
+  fullscreen: boolean; setFullscreen: (v: boolean) => void;
 
   user: AppUser | null; authReady: boolean; profile: Profile | null;
   setUser: (u: AppUser | null) => void; setProfile: (p: Profile | null) => void;
@@ -186,6 +190,10 @@ export const useApp = create<AppState>((set, get) => ({
   setSheet: (sheet) => set({ sheet }),
   sidebarOpen: true,
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
+  profileOpen: persisted.profileOpen ?? true,
+  setProfileOpen: (profileOpen) => set({ profileOpen }),
+  fullscreen: false,
+  setFullscreen: (fullscreen) => set({ fullscreen }),
 
   user: null, authReady: false, profile: null,
   setUser: (user) => set({ user, authReady: true, ...(user ? {} : { tracks: [], tracksLoaded: false, profile: null, selectedId: null, selectedPoints: null }) }),
@@ -241,7 +249,7 @@ useApp.subscribe((s) => {
   saveTimer = setTimeout(() => {
     try {
       const prev = loadPersisted();
-      localStorage.setItem(LS_KEY, JSON.stringify({ ...prev, defaultsV: 3, layers: s.layers, basemap: s.basemap, theme: s.theme, exaggeration: s.exaggeration } satisfies Partial<Persisted>));
+      localStorage.setItem(LS_KEY, JSON.stringify({ ...prev, defaultsV: 3, layers: s.layers, basemap: s.basemap, theme: s.theme, exaggeration: s.exaggeration, profileOpen: s.profileOpen } satisfies Partial<Persisted>));
     } catch { /* privat-Modus */ }
   }, 300);
 });

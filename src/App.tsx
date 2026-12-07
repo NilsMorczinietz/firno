@@ -8,7 +8,7 @@ import { loadGeometry, loadShare } from './services/db';
 import { undo as undoPlan } from './services/planner';
 import { friendlyError } from './lib/net';
 import { bboxOf } from './lib/geo';
-import { flyToBounds } from './map/controller';
+import { flyToBounds, setMapFullscreen } from './map/controller';
 import { Topbar } from './components/Topbar';
 import { Sidebar } from './components/Sidebar';
 import { MapView } from './components/MapView';
@@ -181,11 +181,12 @@ function useGlobalEvents() {
       else if (k === '3') s.setTab('planen');
       else if (k === 'l' || k === 'L') s.setSidebarOpen(!s.sidebarOpen);
       else if (k === 't' || k === 'T') s.toggleLayer('terrain3d');
+      else if (k === 'f' || k === 'F') setMapFullscreen(!s.fullscreen);
       else if (k === 'h' || k === 'H') s.toggleLayer('slope');
       else if (k === 'd' || k === 'D') chooseTheme(s.resolved === 'dark' ? 'light' : 'dark');
       else if (k === 'n' || k === 'N') s.openDialog({ type: 'emergency' });
       else if (k === '?') s.openDialog({ type: 'shortcuts' });
-      else if (k === 'Escape') { if (s.markMode) s.setMarkMode(false); else if (s.plan.drawing) s.setPlan({ drawing: false }); else if (s.inspect) s.setInspect(null); }
+      else if (k === 'Escape') { if (s.markMode) s.setMarkMode(false); else if (s.plan.drawing) s.setPlan({ drawing: false }); else if (s.inspect) s.setInspect(null); else if (s.fullscreen) setMapFullscreen(false); else return; }
       else return;
       e.preventDefault();
     };
@@ -274,11 +275,12 @@ export function App() {
   const drag = useGlobalEvents();
   const path = useApp((s) => s.path);
   const online = useApp((s) => s.online);
+  const fullscreen = useApp((s) => s.fullscreen);
   useEffect(() => { if (!started) { started = true; startAuth(); } }, []);
 
   return (
     <ErrorBoundary>
-      <div className="app">
+      <div className={`app${fullscreen ? ' fs' : ''}`}>
         <Topbar />
         <div className="main">
           <MapView />
