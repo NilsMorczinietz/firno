@@ -1,4 +1,4 @@
-// Offline-Karten: Ausschnitt (aktuelle Ansicht oder Route) herunterladen, gespeicherte Gebiete verwalten.
+// Offline maps: download an area (current view or route), manage saved areas.
 import { useEffect, useRef, useState } from 'react';
 import { Download, Trash2, MapPin, CloudOff } from 'lucide-react';
 import { Modal, Alert, Spinner } from '../ui';

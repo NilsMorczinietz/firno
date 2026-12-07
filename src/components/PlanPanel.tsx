@@ -16,7 +16,7 @@ import { forecastAt, alertsAt, type Forecast, type Alert as WxAlert, type AlertS
 import { parseGpx } from '../lib/gpx';
 import { buildMeta } from '../services/importer';
 import { createTrack, replaceGeometry, type TrackDoc } from '../services/db';
-import { setTimeTicks, setRouteRisk, flyToBounds, runoutAt, protectedAreasAlong, steigeAlong } from '../map/controller';
+import { setTimeTicks, setRouteRisk, flyToBounds, runoutAt, protectedAreasAlong, viaFerrataAlong } from '../map/controller';
 import { bboxOf } from '../lib/geo';
 import { friendlyError } from '../lib/net';
 import { InfoTip, Seg, Alert, DangerBadge, Spinner, ActionBar } from './ui';
@@ -28,14 +28,14 @@ const BUFFERS = [{ id: '1', label: 'Normal' }, { id: '1.1', label: '+10 %' }, { 
 
 type Check = { kind: 'ok' | 'warn' | 'danger'; text: string; icon: ReactNode; action?: { label: string; icon?: ReactNode; onClick: () => void } };
 
-/** Sperrstelle (für den Router) aus einem kritischen Abschnitt: Mitte des Abschnitts, Radius nach Länge. */
+/** Avoid spot (for the router) from a critical section: middle of the section, radius based on length. */
 function spotOf(x: { from: number; to: number; path: { lat: number; lon: number }[] }): AvoidSpot | null {
   if (!x.path.length) return null;
   const m = x.path[Math.floor(x.path.length / 2)];
   return { lat: m.lat, lon: m.lon, r: Math.max(80, Math.min(400, (x.to - x.from) / 2 + 60)) };
 }
 
-/** Reiter „Planen“: neue Route planen, gespeicherte Pläne öffnen (Übersicht) und bearbeiten – alles Geplante an einem Ort. */
+/** „Planen“ tab: plan a new route, open (overview) and edit saved plans – everything planned in one place. */
 export function PlanPanel() {
   const isPlanOpen = useApp((s) => !!s.selectedId && s.tracks.find((t) => t.id === s.selectedId)?.kind === 'plan');
   return isPlanOpen ? <TrackDetail /> : <PlanEditor />;
@@ -73,7 +73,7 @@ function PlanEditor() {
     return { d: a.cum[bi], ele: a.ele[bi], lat: a.points[bi].lat, lon: a.points[bi].lon };
   }, [a]);
 
-  // Zusatzdaten (Hangneigung, Lawine, Wetter) – verzögert laden
+  // Extra data (slope angle, avalanche, weather) – loaded with a delay
   const [slopes, setSlopes] = useState<SlopeStats | null>(null);
   const [region, setRegion] = useState<{ id: string; name: string } | null>(null);
   const [fc, setFc] = useState<Forecast | null>(null);
@@ -94,7 +94,7 @@ function PlanEditor() {
     return () => { alive = false; clearTimeout(t); };
   }, [a, top]);
 
-  // Uhrzeit-Marken auf der Karte
+  // Time markers on the map
   const ticks = useMemo(() => {
     if (!pred || !a) return [];
     const out: { d: number; label: string }[] = [];
@@ -114,12 +114,12 @@ function PlanEditor() {
     return () => setTimeTicks([]);
   }, [ticks, a]);
 
-  // Warnregionen und Schutzgebiete entlang der ganzen Route (nicht nur am Start)
+  // Warning regions and protected areas along the whole route (not just at the start)
   const [routeRegions, setRouteRegions] = useState<{ id: string; name: string }[]>([]);
   const [protectedHits, setProtectedHits] = useState<{ name: string; from: number; to: number }[]>([]);
-  const [steigHits, setSteigHits] = useState<ReturnType<typeof steigeAlong>>([]);
+  const [vfHits, setVfHits] = useState<ReturnType<typeof viaFerrataAlong>>([]);
   useEffect(() => {
-    setRouteRegions([]); setProtectedHits([]); setSteigHits([]);
+    setRouteRegions([]); setProtectedHits([]); setVfHits([]);
     if (!slopes) return;
     let alive = true;
     const smp = slopes.samples;
@@ -132,19 +132,19 @@ function PlanEditor() {
       setRouteRegions([...seen.values()]);
     });
     setProtectedHits(protectedAreasAlong(smp));
-    setSteigHits(steigeAlong(smp));
+    setVfHits(viaFerrataAlong(smp));
     return () => { alive = false; };
   }, [slopes]);
 
   const report = s.avalanche;
-  // Maßgeblich ist die höchste Stufe aller Warnregionen, die die Route berührt
+  // The highest level of all warning regions the route touches is what counts
   const routeBulletins = [...new Map(routeRegions.map((r) => bulletinFor(report, r.id)).filter((b): b is RegionBulletin => !!b).map((b) => [b.regionId, b])).values()];
   const startBulletin = region ? bulletinFor(report, region.id) : null;
   const bulletin = routeBulletins.length ? routeBulletins.reduce((m, b) => (b.maxLevel > m.maxLevel ? b : m)) : startBulletin;
   const day = fc?.days.find((d) => d.date === p.date) ?? null;
   const params = useMemo(() => (bulletin && bulletin.maxLevel > 0 ? riskParams(bulletin) : null), [bulletin]);
   const spans = useMemo(() => (params && slopes ? riskSpans(slopes.samples, params) : []), [params, slopes]);
-  // Auslaufbereiche: Liegt die Route unter einem heute kritischen Hang? (Rechnung im Worker, ~1 s)
+  // Runout zones: does the route lie below a slope that is critical today? (computed in the worker, ~1 s)
   const [runHits, setRunHits] = useState<(RunoutInfo | null)[] | null>(null);
   useEffect(() => {
     setRunHits(null);
@@ -157,13 +157,13 @@ function PlanEditor() {
   const runSpans = useMemo(() => {
     if (!params || !slopes || !runHits) return [];
     const smp = slopes.samples;
-    // Stellen, die schon selbst zu steil sind, nicht doppelt melden
+    // Don't report spots twice that are already too steep themselves
     return runoutSpans(smp, runHits, (i) => smp[i].ele != null && judge(params, smp[i].slope, smp[i].ele!, smp[i].aspect).cls > 0);
   }, [params, slopes, runHits]);
   useEffect(() => { setRouteRisk(spans, runSpans); return () => setRouteRisk([], []); }, [spans, runSpans]);
 
   const checks: Check[] = [];
-  // „Umgehen“ nur bei gezeichneten Routen mit Router (nicht bei GPX-Import oder gerader Linie)
+  // „Umgehen“ only for drawn routes with a router (not for GPX import or straight line)
   const canReroute = !p.imported && p.waypoints.length > 1 && p.routing !== 'straight' && !p.busy;
   const avoidAction = (list: { from: number; to: number; path: { lat: number; lon: number }[] }[]): Check['action'] => (canReroute ? {
     label: p.routing === 'winter' ? 'Umgehung suchen' : 'Mit Winter-Wegführung umgehen', icon: <Route size={14} />,
@@ -178,7 +178,7 @@ function PlanEditor() {
     if (arrival > sun.dusk.getTime()) checks.push({ kind: 'danger', icon: <Moon size={16} />, text: `Ankunft (${clock(arrival)}) erst nach Einbruch der Dunkelheit (${clock(sun.dusk)}). Früher starten oder Tour kürzen – Stirnlampe!` });
     else if (marginMin < 0) checks.push({ kind: 'warn', icon: <Sunset size={16} />, text: `Bei langsamem Tempo Ankunft erst nach Sonnenuntergang (${clock(sun.sunset)}). Stirnlampe einpacken.` });
     else checks.push({ kind: 'ok', icon: <Sunset size={16} />, text: `Mindestens ${dur(marginMin * 60)} Puffer bis Sonnenuntergang (${clock(sun.sunset)}).` });
-    // Spätester Start, um bei langsamem Tempo vor Sonnenuntergang anzukommen
+    // Latest start to arrive before sunset at a slow pace
     const latest = sun.sunset.getTime() - (arrivalLate! - start);
     if (marginMin >= 0 && latest > start) checks.push({ kind: 'ok', icon: <Sunrise size={16} />, text: `Spätester Start für eine Ankunft vor Sonnenuntergang: ${clock(latest)} Uhr (mit langsamem Tempo gerechnet).` });
     if (start < sun.dawn.getTime()) checks.push({ kind: 'warn', icon: <Sunrise size={16} />, text: `Start vor der Dämmerung (${clock(sun.dawn)}) – im Dunkeln unterwegs.` });
@@ -188,7 +188,7 @@ function PlanEditor() {
     const validTo = Date.parse(bulletin.validTo), validFrom = Date.parse(bulletin.validFrom);
     const until = Number.isFinite(validTo) ? ` · gültig bis ${dateLong(bulletin.validTo)} ${clock(validTo)} Uhr` : report?.date ? ` · Bericht ${dateLong(report.date)}` : '';
     checks.push({ kind: lvl >= 3 ? 'danger' : lvl === 2 ? 'warn' : 'ok', icon: <ShieldAlert size={16} />, text: `Lawinengefahr ${lvl} (${DANGER[lvl].label}) in ${bulletin.regionName}${until}.` });
-    // Tourtag außerhalb der Gültigkeit: Bericht ist für diesen Tag nicht maßgeblich
+    // Tour day outside the validity period: the bulletin does not apply to this day
     const dayStart = new Date(start); dayStart.setHours(8, 0, 0, 0);
     if (Number.isFinite(validTo) && dayStart.getTime() > validTo) checks.push({ kind: 'warn', icon: <ShieldAlert size={16} />, text: `Der Lawinenbericht gilt nur bis ${dateLong(bulletin.validTo)}. Für den Tourtag erscheint der Bericht am Vorabend gegen 17 Uhr – dann erneut prüfen.` });
     else if (Number.isFinite(validFrom) && dayStart.getTime() < validFrom - 2 * 3600_000) checks.push({ kind: 'warn', icon: <ShieldAlert size={16} />, text: 'Der angezeigte Lawinenbericht gilt erst ab dem Folgetag – für den Tourtag den Bericht des Tages im Archiv des Warndienstes prüfen.' });
@@ -213,9 +213,9 @@ function PlanEditor() {
     if (slopes.over30 > 0.005) checks.push({ kind: slopes.over35 > 0.01 ? 'danger' : 'warn', icon: <TriangleAlert size={16} />, text: `${Math.round(slopes.over30 * 100)} % der Route in Gelände ≥ 30°${slopes.over35 > 0.005 ? `, davon ${Math.round(slopes.over35 * 100)} % ≥ 35°` : ''} (max. ${Math.round(slopes.max)}°). Hänge darüber beachten!` });
     else checks.push({ kind: 'ok', icon: <CircleCheck size={16} />, text: `Route führt kaum durch Gelände über 30° (max. ${Math.round(slopes.max)}°). Auf Hänge oberhalb achten.` });
   }
-  if (steigHits.length) {
-    const at = (l: typeof steigHits) => l.slice(0, 3).map((h) => `km ${num(h.from / 1000, 1)}${h.n ? ` („${h.n}“${h.g ? `, ${h.g}` : ''})` : h.g ? ` (${h.g})` : ''}`).join(', ');
-    const vf = steigHits.filter((h) => h.k === 'vf'), rope = steigHits.filter((h) => h.k === 'rope'), alp = steigHits.filter((h) => h.k === 'alpin');
+  if (vfHits.length) {
+    const at = (l: typeof vfHits) => l.slice(0, 3).map((h) => `km ${num(h.from / 1000, 1)}${h.n ? ` („${h.n}“${h.g ? `, ${h.g}` : ''})` : h.g ? ` (${h.g})` : ''}`).join(', ');
+    const vf = vfHits.filter((h) => h.k === 'vf'), rope = vfHits.filter((h) => h.k === 'rope'), alp = vfHits.filter((h) => h.k === 'alpine');
     const winter = p.condition !== 'schneefrei';
     if (vf.length) checks.push({ kind: 'danger', action: avoidAction(vf), icon: <TriangleAlert size={16} />, text: `Die Route führt über einen Klettersteig: ${at(vf)}. Nur mit Klettersteigset, Helm und Erfahrung${winter ? ' – im Winter meist vereist und nicht begehbar' : ''}.` });
     if (rope.length) checks.push({ kind: winter ? 'danger' : 'warn', action: winter ? avoidAction(rope) : undefined, icon: <TriangleAlert size={16} />, text: `Gesicherte Stelle (Drahtseil, Leitern): ${at(rope)}. Trittsicherheit und Schwindelfreiheit nötig${winter ? '; mit Schnee und Eis gefährlich' : ''}.` });
@@ -237,7 +237,7 @@ function PlanEditor() {
   }
 
   const [saving, setSaving] = useState(false);
-  /** Formularänderung = ungespeicherte Änderung */
+  /** Form change = unsaved change */
   const edit = (patch: Partial<typeof p>) => s.setPlan({ ...patch, dirty: true });
   const savedTrack = p.savedId ? s.tracks.find((t) => t.id === p.savedId) ?? null : null;
   const savedGone = !!p.savedId && s.tracksLoaded && !savedTrack;
@@ -253,7 +253,7 @@ function PlanEditor() {
       const { meta, reduced } = buildMeta(name, pts, { kind: 'plan', date: p.date, condition: p.condition, activity: p.activity, source: p.imported ? 'GPX' : 'Planer', markers: savedTrack?.markers });
       const plan = { startTime: p.startTime, buffer: p.buffer, predicted: pred ? { total: pred.total, low: pred.low, high: pred.high, moving: pred.moving } : null, profile: p.routing, waypoints: p.waypoints, ...(p.avoid.length ? { avoid: p.avoid } : {}) };
       if (update) {
-        // Nur Route und Planungsdaten ersetzen – Notizen, Freigabe und Mitbearbeitende bleiben erhalten.
+        // Only replace route and planning data – notes, sharing and co-editors are kept.
         const patch: Partial<TrackDoc> = {
           name: meta.name, date: meta.date, condition: meta.condition, activity: meta.activity, stats: meta.stats, bins: meta.bins,
           preview: meta.preview, bbox: meta.bbox, start: meta.start, pointCount: meta.pointCount, markers: meta.markers, plan,
@@ -270,7 +270,7 @@ function PlanEditor() {
     setSaving(false);
   };
 
-  /** Planung schließen bzw. verwerfen – ein gespeicherter Plan bleibt erhalten. */
+  /** Close or discard the planning session – a saved plan is kept. */
   const close = () => {
     if (!p.dirty) { clearPlan(); return; }
     s.openDialog(p.savedId && !savedGone

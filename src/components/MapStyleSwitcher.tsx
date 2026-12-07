@@ -4,17 +4,17 @@ import { useApp, type Basemap } from '../store/app';
 import { InfoTip } from './ui';
 
 const STYLES: { id: Basemap; label: string }[] = [
-  { id: 'hell', label: 'Hell' },
-  { id: 'grau', label: 'Dunkel' },
+  { id: 'light', label: 'Hell' },
+  { id: 'dark', label: 'Dunkel' },
   { id: 'winter', label: 'Winter' },
   { id: 'standard', label: 'Sommer' },
   { id: 'satellite', label: 'Satellit' },
-  { id: 'dop', label: 'Luftbild' },
+  { id: 'aerial', label: 'Luftbild' },
 ];
 
 const thumb = (id: Basemap) => `/basemaps/${id}.jpg`;
 
-/** Kartenstil-Wähler unten links (Muster wie Google Maps): Vorschau-Kachel, klappt die Stile auf. */
+/** Map style picker at the bottom left (pattern like Google Maps): preview tile that expands the styles. */
 export function MapStyleSwitcher() {
   const basemap = useApp((s) => s.basemap);
   const setBasemap = useApp((s) => s.setBasemap);

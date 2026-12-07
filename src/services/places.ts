@@ -1,10 +1,10 @@
-// Ortssuche (Photon), Routing auf Wegen (BRouter), Notrufnummern und Notfall-Standorte.
+// Place search (Photon), routing on trails (BRouter), emergency numbers and emergency locations.
 
 import { getJSON, getText, NetError } from '../lib/net';
 import type { TrackPoint } from '../lib/geo';
 import { haversine, pointInGeometry } from '../lib/geo';
 
-// ---------- Suche ----------
+// ---------- Search ----------
 export interface Place { id: string; name: string; detail: string; lat: number; lon: number; kind: string; extent?: [number, number, number, number] }
 
 type PhotonFeature = { geometry: { coordinates: [number, number] }; properties: Record<string, string | number | number[] | undefined> };
@@ -49,30 +49,30 @@ export async function reverseCountry(lat: number, lon: number): Promise<{ countr
 
 export type Country = 'DE' | 'AT' | 'CH' | 'LI' | 'IT' | 'FR' | 'SI' | 'CZ';
 
-/** Land zu einer Lawinen-Regions-ID (DE-BY-…, AT-07-…, CH-…, IT-32-BZ-…). */
+/** Country for an avalanche region ID (DE-BY-…, AT-07-…, CH-…, IT-32-BZ-…). */
 export function countryOfRegion(id?: string | null): Country | null {
   if (!id) return null;
   return id.startsWith('DE') ? 'DE' : id.startsWith('AT') ? 'AT' : id.startsWith('CH') ? 'CH' : id.startsWith('IT') ? 'IT' : null;
 }
 
-/** Sofortige grobe Länderzuordnung (Alpenraum), bis die genauen Grenzen geladen sind (countryAt). */
+/** Immediate rough country lookup (Alpine region) until the exact borders are loaded (countryAt). */
 export function guessCountry(lat: number, lon: number): Country {
   if (lon < 9.53 && lat < 47.6 && lon > 5.95 && lat > 45.8) return 'CH';
-  if (lat < 46.95 && lat > 46.15 && lon >= 9.53 && lon < 10.45) return 'CH'; // Graubünden, Engadin
-  if (lat < 46.95 && lon >= 10.45 && lon < 12.2) return 'IT';               // Südtirol, Trentino
+  if (lat < 46.95 && lat > 46.15 && lon >= 9.53 && lon < 10.45) return 'CH'; // Graubünden, Engadine
+  if (lat < 46.95 && lon >= 10.45 && lon < 12.2) return 'IT';               // South Tyrol, Trentino
   if (lat < 46.55) return lon > 13.7 ? 'SI' : 'IT';
-  if (lon > 13.02 && lat < 48.2) return 'AT';                               // Salzburg bis Wien
+  if (lon > 13.02 && lat < 48.2) return 'AT';                               // Salzburg to Vienna
   if (lat > 47.62) return 'DE';
-  // Allgäu/Kleinwalsertal-Grenzbereich grob
+  // Allgäu/Kleinwalsertal border area, roughly
   if (lat > 47.4 && lon > 9.9 && lon < 13.1) return lat > 47.47 || (lon > 10.15 && lon < 10.45) ? 'DE' : 'AT';
   return 'AT';
 }
 
 let countriesPromise: Promise<GeoJSON.FeatureCollection> | null = null;
-/** Land an einer Koordinate: zuerst über die Lawinen-Mikroregionen (genaue Grenzen in den Bergen),
- *  sonst über die Staatsgrenzen (public/data/countries.geojson, Natural Earth), zuletzt grob geschätzt. */
+/** Country at a coordinate: first via the avalanche micro-regions (exact borders in the mountains),
+ *  otherwise via the national borders (public/data/countries.geojson, Natural Earth), finally a rough estimate. */
 export async function countryAt(lat: number, lon: number): Promise<Country> {
-  // Liechtenstein liegt in den SLF-Regionen → vorher über die Staatsgrenze prüfen
+  // Liechtenstein lies within the SLF regions → check the national border first
   const nearLI = lon > 9.47 && lon < 9.64 && lat > 47.04 && lat < 47.28;
   try {
     const { regionAt } = await import('./avalanche');
@@ -81,18 +81,18 @@ export async function countryAt(lat: number, lon: number): Promise<Country> {
       const c = countryOfRegion(r?.id);
       if (c) return c;
     }
-  } catch { /* Regionen nicht ladbar */ }
+  } catch { /* regions could not be loaded */ }
   try {
     countriesPromise ??= getJSON<GeoJSON.FeatureCollection>('/data/countries.geojson', { source: 'Staatsgrenzen' }).catch((e) => { countriesPromise = null; throw e; });
     const fc = await countriesPromise;
-    // Liechtenstein zuerst (liegt in der vereinfachten Schweizer bzw. österreichischen Fläche teils mit drin)
+    // Liechtenstein first (it is partly contained in the simplified Swiss or Austrian polygons)
     const order = [...fc.features].sort((x, y) => (x.properties!.c === 'LI' ? -1 : y.properties!.c === 'LI' ? 1 : 0));
     for (const f of order) if (pointInGeometry(lon, lat, f.geometry)) return f.properties!.c as Country;
-  } catch { /* offline → Schätzung */ }
+  } catch { /* offline → estimate */ }
   return guessCountry(lat, lon);
 }
 
-// ---------- Notrufnummern ----------
+// ---------- Emergency numbers ----------
 export interface EmergencyNumber { number: string; label: string; note?: string; primary?: boolean }
 export const EMERGENCY: Record<Country, { country: string; numbers: EmergencyNumber[] }> = {
   DE: {
@@ -166,7 +166,7 @@ export const EMERGENCY: Record<Country, { country: string; numbers: EmergencyNum
   },
 };
 
-// ---------- Notfall-Standorte ----------
+// ---------- Emergency locations ----------
 export type EmergencyKind = 'bergwacht' | 'feuerwehr' | 'klinik' | 'heli' | 'aed' | 'polizei';
 export const EMERGENCY_KINDS: Record<EmergencyKind, { label: string; color: string }> = {
   bergwacht: { label: 'Bergwacht / Bergrettung', color: '#d6122a' },
@@ -196,12 +196,12 @@ export async function nearestEmergency(lat: number, lon: number, kinds: Emergenc
 // ---------- Routing ----------
 export type RoutingMode = 'hiking-mountain' | 'winter' | 'shortest' | 'straight';
 export const ROUTING_MODES: readonly RoutingMode[] = ['hiking-mountain', 'winter', 'shortest', 'straight'];
-/** Stelle, die der Router meiden soll (Radius in m). */
+/** Spot the router should avoid (radius in m). */
 export interface AvoidSpot { lat: number; lon: number; r: number }
 
-/** Eigenes Winterprofil (public/brouter/firno-winter.brf): Skitouren-/Winterwanderwege, Forststraßen und geräumte
- *  Straßen bevorzugt, Sommersteige ab T2 deutlich teurer, Pisten und Loipen gemieden. BRouter.de nimmt eigene Profile
- *  per POST an und gibt eine ID zurück, die einige Stunden gilt – wir laden es einmal je Sitzung hoch. */
+/** Custom winter profile (public/brouter/firno-winter.brf): prefers ski touring/winter hiking trails, forest roads and cleared
+ *  roads, makes summer paths from T2 upwards much more expensive, avoids pistes and cross-country trails. BRouter.de accepts custom
+ *  profiles via POST and returns an ID that is valid for a few hours – we upload it once per session. */
 const WINTER_KEY = 'firno.brouter.winter';
 let winterId: Promise<string> | null = null;
 function winterProfile(fresh = false): Promise<string> {
@@ -209,7 +209,7 @@ function winterProfile(fresh = false): Promise<string> {
     try {
       const c = JSON.parse(sessionStorage.getItem(WINTER_KEY) ?? 'null') as { id: string; t: number } | null;
       if (c && Date.now() - c.t < 3 * 3600_000) winterId = Promise.resolve(c.id);
-    } catch { /* egal */ }
+    } catch { /* ignore */ }
   }
   if (fresh || !winterId) {
     winterId = (async () => {
@@ -217,7 +217,7 @@ function winterProfile(fresh = false): Promise<string> {
       const r = await fetch('https://brouter.de/brouter/profile', { method: 'POST', body: brf, headers: { 'Content-Type': 'text/plain' } });
       const j = (await r.json()) as { profileid?: string; error?: string };
       if (!r.ok || !j.profileid) throw new NetError('Das Winterprofil konnte nicht geladen werden.', 'http', r.status, 'Routenplaner');
-      try { sessionStorage.setItem(WINTER_KEY, JSON.stringify({ id: j.profileid, t: Date.now() })); } catch { /* egal */ }
+      try { sessionStorage.setItem(WINTER_KEY, JSON.stringify({ id: j.profileid, t: Date.now() })); } catch { /* ignore */ }
       return j.profileid;
     })();
     winterId.catch(() => { winterId = null; });
@@ -227,13 +227,13 @@ function winterProfile(fresh = false): Promise<string> {
 
 export async function routeBetween(a: { lat: number; lon: number }, b: { lat: number; lon: number }, mode: RoutingMode = 'hiking-mountain', signal?: AbortSignal, avoid: AvoidSpot[] = [], retry = true): Promise<TrackPoint[]> {
   const profile = mode === 'winter' ? await winterProfile(!retry) : mode;
-  // weiche Sperrflächen: Durchqueren kostet viel, ist aber möglich, wenn es keinen anderen Weg gibt
+  // soft no-go areas: crossing them is costly but possible if there is no other way
   const nogos = avoid.length ? `&nogos=${avoid.map((s) => `${s.lon.toFixed(5)},${s.lat.toFixed(5)},${Math.round(s.r)},40`).join('|')}` : '';
   const url = `https://brouter.de/brouter?lonlats=${a.lon.toFixed(6)},${a.lat.toFixed(6)}|${b.lon.toFixed(6)},${b.lat.toFixed(6)}&profile=${profile}&alternativeidx=0&format=geojson${nogos}`;
   let txt: string;
   try { txt = await getText(url, { signal, timeout: 20000, source: 'Routenplaner (BRouter)' }); }
   catch (e) {
-    // abgelaufenes eigenes Profil (BRouter antwortet dann mit HTTP 500) → einmal neu hochladen
+    // expired custom profile (BRouter then responds with HTTP 500) → upload it again once
     if (mode === 'winter' && retry && e instanceof NetError && e.kind === 'http') return routeBetween(a, b, mode, signal, avoid, false);
     if (e instanceof NetError && e.kind === 'http') throw new NetError('Zwischen diesen Punkten wurde kein Weg gefunden. Punkt näher an einen Weg setzen oder „Gerade Linie“ wählen.', 'http', e.status, 'Routenplaner');
     throw e;

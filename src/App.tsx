@@ -18,7 +18,7 @@ import { InspectCard } from './components/InspectCard';
 import { BottomProfile } from './components/BottomProfile';
 import { Spinner } from './components/ui';
 
-// Dialoge und Info-Seiten erst bei Bedarf laden (kleinerer Start-Code); sobald die Karte steht, im Hintergrund vorladen.
+// Load dialogs and info pages on demand (smaller startup code); prefetch them in the background once the map is up.
 const dialogsMod = () => Promise.all([
   import('./components/dialogs/AuthDialog'), import('./components/dialogs/ImportDialog'), import('./components/dialogs/ExportDialog'),
   import('./components/dialogs/EmergencyDialog'), import('./components/dialogs/AvalancheDialog'), import('./components/dialogs/SmallDialogs'),
@@ -35,12 +35,12 @@ const ShareDialog = lazy(() => import('./components/dialogs/SmallDialogs').then(
 const OfflineDialog = lazy(() => import('./components/dialogs/OfflineDialog').then((m) => ({ default: m.OfflineDialog })));
 const ShortcutsDialog = lazy(() => import('./components/dialogs/SmallDialogs').then((m) => ({ default: m.ShortcutsDialog })));
 const AccountPage = lazy(() => pagesMod().then((m) => ({ default: m.AccountPage })));
-const ImpressumPage = lazy(() => pagesMod().then((m) => ({ default: m.ImpressumPage })));
-const DatenschutzPage = lazy(() => pagesMod().then((m) => ({ default: m.DatenschutzPage })));
-const QuellenPage = lazy(() => pagesMod().then((m) => ({ default: m.QuellenPage })));
-const HilfePage = lazy(() => pagesMod().then((m) => ({ default: m.HilfePage })));
+const LegalNoticePage = lazy(() => pagesMod().then((m) => ({ default: m.LegalNoticePage })));
+const PrivacyPage = lazy(() => pagesMod().then((m) => ({ default: m.PrivacyPage })));
+const SourcesPage = lazy(() => pagesMod().then((m) => ({ default: m.SourcesPage })));
+const HelpPage = lazy(() => pagesMod().then((m) => ({ default: m.HelpPage })));
 
-/** Nach dem Kartenstart (Leerlauf) Dialoge und Seiten vorladen, damit sie später ohne Verzögerung öffnen. */
+/** After the map has started (when idle), prefetch dialogs and pages so they open without delay later. */
 function usePrefetch() {
   useEffect(() => {
     let done = false;
@@ -75,18 +75,18 @@ function useTheme() {
   const theme = useApp((s) => s.theme);
   const basemap = useApp((s) => s.basemap);
   const resolvedNow = useApp((s) => s.resolved);
-  // Helligkeit der Karte (unabhängig vom UI-Design) – für Elemente direkt auf der Karte
+  // Brightness of the map (independent of the UI theme) – for elements drawn directly on the map
   useEffect(() => {
-    const dark = basemap === 'hell' ? false : basemap === 'grau' || basemap === 'satellite' || basemap === 'dop' || resolvedNow === 'dark';
+    const dark = basemap === 'light' ? false : basemap === 'dark' || basemap === 'satellite' || basemap === 'aerial' || resolvedNow === 'dark';
     document.documentElement.dataset.map = dark ? 'dark' : 'light';
   }, [basemap, resolvedNow]);
-  // Beim Wechsel des Designs wechselt die Graustufen-Karte mit (Hell ↔ Dunkel); andere Stile bleiben.
+  // When the theme changes, the grayscale map switches along (Hell ↔ Dunkel); other styles stay.
   const prevResolved = useRef(resolvedNow);
   useEffect(() => {
     if (prevResolved.current === resolvedNow) return;
     prevResolved.current = resolvedNow;
     const s = useApp.getState();
-    if (s.basemap === 'hell' || s.basemap === 'grau') s.setBasemap(resolvedNow === 'dark' ? 'grau' : 'hell');
+    if (s.basemap === 'light' || s.basemap === 'dark') s.setBasemap(resolvedNow === 'dark' ? 'dark' : 'light');
   }, [resolvedNow]);
   const setResolved = useApp((s) => s.setResolved);
   useEffect(() => {
@@ -103,7 +103,7 @@ function useTheme() {
   }, [theme, setResolved]);
 }
 
-/** Lädt Geometrie der gewählten Tour bzw. eine geteilte Tour (/s/:id). */
+/** Loads the geometry of the selected tour or of a shared tour (/s/:id). */
 function useTrackLoading() {
   const s = useApp();
   useEffect(() => {
@@ -150,7 +150,7 @@ function useGlobalEvents() {
     window.addEventListener('online', on);
     window.addEventListener('offline', off);
 
-    // GPX per Drag & Drop irgendwo auf die Seite ziehen
+    // Drag & drop GPX files anywhere onto the page
     let depth = 0;
     const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
     const enter = (e: DragEvent) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; setDrag(true); };
@@ -161,24 +161,24 @@ function useGlobalEvents() {
       e.preventDefault(); depth = 0; setDrag(false);
       const files = [...(e.dataTransfer?.files ?? [])].filter((f) => /\.(gpx|xml)$/i.test(f.name));
       if (!files.length) { toast({ kind: 'warn', text: 'Bitte GPX-Dateien (.gpx) ablegen.' }); return; }
-      st().openDialog({ type: 'import', files, kind: st().tab === 'touren' ? 'track' : st().tab === 'planen' ? 'plan' : undefined });
+      st().openDialog({ type: 'import', files, kind: st().tab === 'tours' ? 'track' : st().tab === 'plan' ? 'plan' : undefined });
     };
     window.addEventListener('dragenter', enter);
     window.addEventListener('dragleave', leave);
     window.addEventListener('dragover', over);
     window.addEventListener('drop', drop);
 
-    // Tastenkürzel
+    // Keyboard shortcuts
     const key = (e: KeyboardEvent) => {
       const s = st();
       const el = e.target as HTMLElement;
       if (el.closest('input, textarea, select, [contenteditable="true"]')) return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && s.tab === 'planen') { e.preventDefault(); undoPlan(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && s.tab === 'plan') { e.preventDefault(); undoPlan(); return; }
       if (e.ctrlKey || e.metaKey || e.altKey || s.dialog) return;
       const k = e.key;
-      if (k === '1') s.setTab('karte');
-      else if (k === '2') s.setTab('touren');
-      else if (k === '3') s.setTab('planen');
+      if (k === '1') s.setTab('map');
+      else if (k === '2') s.setTab('tours');
+      else if (k === '3') s.setTab('plan');
       else if (k === 'l' || k === 'L') s.setSidebarOpen(!s.sidebarOpen);
       else if (k === 't' || k === 'T') s.toggleLayer('terrain3d');
       else if (k === 'f' || k === 'F') setMapFullscreen(!s.fullscreen);
@@ -259,8 +259,8 @@ function Toasts() {
 }
 
 function Page({ path }: { path: string }) {
-  const P = path === '/konto' ? AccountPage : path === '/impressum' ? ImpressumPage : path === '/datenschutz' ? DatenschutzPage
-    : path === '/quellen' ? QuellenPage : path === '/hilfe' ? HilfePage : null;
+  const P = path === '/konto' ? AccountPage : path === '/impressum' ? LegalNoticePage : path === '/datenschutz' ? PrivacyPage
+    : path === '/quellen' ? SourcesPage : path === '/hilfe' ? HelpPage : null;
   if (!P) return null;
   return <Suspense fallback={<div className="loader"><Spinner size={28} label="Seite wird geladen" /></div>}><P /></Suspense>;
 }

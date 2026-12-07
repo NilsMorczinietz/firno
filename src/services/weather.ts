@@ -1,4 +1,4 @@
-// Wetter & Schnee: Open-Meteo (Modell), DWD-Warnungen über Bright Sky, Messstationen (avalanche.report).
+// Weather & snow: Open-Meteo (model), DWD warnings via Bright Sky, measuring stations (avalanche.report).
 
 import { getJSON } from '../lib/net';
 
@@ -36,7 +36,7 @@ function mapResp(r: OMResp): Forecast {
   const c = r.current;
   const h = r.hourly;
   const nowIso = new Date().toISOString().slice(0, 13);
-  // Index der aktuellen Stunde (Zeiten in lokaler Zeit → grob über Date vergleichen)
+  // Index of the current hour (times are local → compare roughly via Date)
   const nowMs = Date.now();
   let idx = h.time.findIndex((t) => new Date(t).getTime() > nowMs);
   if (idx < 0) idx = h.time.length - 1;
@@ -83,8 +83,8 @@ export async function forecastAt(lat: number, lon: number, elevation?: number | 
 
 export interface WeatherSpot { id: string; name: string; lat: number; lon: number; ele: number; kind: 'gipfel' | 'tal' }
 
-// Wetterpunkte: Gipfel und Talorte in den Alpen (Höhe wird an das Modell übergeben → Gipfelwerte).
-// Geladen werden nur die Punkte im sichtbaren Kartenausschnitt (MapView.tsx).
+// Weather spots: summits and valley towns in the Alps (elevation is passed to the model → summit values).
+// Only the spots in the visible map extent are loaded (MapView.tsx).
 const S = (id: string, name: string, lat: number, lon: number, ele: number, kind: 'gipfel' | 'tal'): WeatherSpot => ({ id, name, lat, lon, ele, kind });
 export const SPOTS: WeatherSpot[] = [
   // Allgäu
@@ -94,11 +94,11 @@ export const SPOTS: WeatherSpot[] = [
   S('breitenberg', 'Breitenberg', 47.5428, 10.5778, 1838, 'gipfel'), S('tegelberg', 'Tegelberg', 47.5622, 10.7686, 1881, 'gipfel'),
   S('oberstdorf', 'Oberstdorf', 47.4097, 10.2792, 813, 'tal'), S('balderschwang', 'Balderschwang', 47.4686, 10.0956, 1044, 'tal'),
   S('hindelang', 'Bad Hindelang', 47.5050, 10.3719, 825, 'tal'), S('fuessen', 'Füssen', 47.5697, 10.7006, 808, 'tal'),
-  // Bayerische Alpen
+  // Bavarian Alps
   S('zugspitze', 'Zugspitze', 47.4211, 10.9853, 2962, 'gipfel'), S('garmisch', 'Garmisch-Partenkirchen', 47.4917, 11.0955, 708, 'tal'),
   S('wendelstein', 'Wendelstein', 47.7036, 12.0122, 1838, 'gipfel'), S('bayrischzell', 'Bayrischzell', 47.6739, 12.0119, 802, 'tal'),
   S('jenner', 'Jenner', 47.5764, 13.0225, 1874, 'gipfel'), S('berchtesgaden', 'Berchtesgaden', 47.6314, 13.0017, 572, 'tal'),
-  // Vorarlberg, Tirol
+  // Vorarlberg, Tyrol
   S('lech', 'Lech', 47.2083, 10.1417, 1444, 'tal'), S('damuels', 'Damüls', 47.2803, 9.8917, 1431, 'tal'), S('schruns', 'Schruns', 47.0800, 9.9167, 690, 'tal'),
   S('valluga', 'Valluga', 47.1578, 10.2131, 2809, 'gipfel'), S('stanton', 'St. Anton am Arlberg', 47.1297, 10.2683, 1304, 'tal'),
   S('galtuer', 'Galtür', 46.9683, 10.1856, 1584, 'tal'),
@@ -108,7 +108,7 @@ export const SPOTS: WeatherSpot[] = [
   S('hintertux', 'Hintertux', 47.1103, 11.6806, 1500, 'tal'), S('mayrhofen', 'Mayrhofen', 47.1667, 11.8667, 630, 'tal'),
   S('kitzbuehelerhorn', 'Kitzbüheler Horn', 47.4561, 12.4386, 1996, 'gipfel'), S('kitzbuehel', 'Kitzbühel', 47.4464, 12.3922, 762, 'tal'),
   S('lienz', 'Lienz', 46.8297, 12.7697, 673, 'tal'),
-  // Salzburg, Steiermark, Kärnten
+  // Salzburg, Styria, Carinthia
   S('schmittenhoehe', 'Schmittenhöhe', 47.3292, 12.7375, 1965, 'gipfel'), S('zellamsee', 'Zell am See', 47.3256, 12.7944, 757, 'tal'),
   S('sonnblick', 'Hoher Sonnblick', 47.0542, 12.9578, 3106, 'gipfel'), S('badgastein', 'Bad Gastein', 47.1150, 13.1342, 1002, 'tal'),
   S('obertauern', 'Obertauern', 47.2500, 13.5667, 1740, 'tal'), S('heiligenblut', 'Heiligenblut', 47.0397, 12.8414, 1288, 'tal'),
@@ -116,7 +116,7 @@ export const SPOTS: WeatherSpot[] = [
   S('planai', 'Planai', 47.3697, 13.6928, 1906, 'gipfel'), S('schladming', 'Schladming', 47.3933, 13.6872, 745, 'tal'),
   S('dobratsch', 'Dobratsch', 46.6036, 13.6719, 2166, 'gipfel'), S('kleinkirchheim', 'Bad Kleinkirchheim', 46.8131, 13.7967, 1087, 'tal'),
   S('nassfeld', 'Nassfeld', 46.5603, 13.2800, 1530, 'tal'),
-  // Schweiz
+  // Switzerland
   S('saentis', 'Säntis', 47.2494, 9.3433, 2502, 'gipfel'), S('pilatus', 'Pilatus', 46.9789, 8.2539, 2128, 'gipfel'),
   S('weissfluhjoch', 'Weissfluhjoch', 46.8333, 9.8064, 2690, 'gipfel'), S('davos', 'Davos', 46.8027, 9.8360, 1560, 'tal'), S('klosters', 'Klosters', 46.8697, 9.8814, 1191, 'tal'),
   S('arosaweisshorn', 'Weisshorn (Arosa)', 46.7892, 9.6458, 2653, 'gipfel'), S('arosa', 'Arosa', 46.7833, 9.6797, 1775, 'tal'), S('lenzerheide', 'Lenzerheide', 46.7283, 9.5583, 1470, 'tal'),
@@ -127,7 +127,7 @@ export const SPOTS: WeatherSpot[] = [
   S('adelboden', 'Adelboden', 46.4925, 7.5603, 1353, 'tal'), S('gstaad', 'Gstaad', 46.4747, 7.2861, 1050, 'tal'),
   S('montfort', 'Mont Fort', 46.0828, 7.3189, 3329, 'gipfel'), S('verbier', 'Verbier', 46.0961, 7.2286, 1500, 'tal'),
   S('gornergrat', 'Gornergrat', 45.9839, 7.7847, 3089, 'gipfel'), S('zermatt', 'Zermatt', 46.0207, 7.7491, 1608, 'tal'), S('saasfee', 'Saas-Fee', 46.1081, 7.9286, 1800, 'tal'),
-  // Südtirol
+  // South Tyrol
   S('sulden', 'Sulden', 46.5167, 10.5833, 1906, 'tal'), S('sterzing', 'Sterzing', 46.8956, 11.4333, 948, 'tal'),
   S('kronplatz', 'Kronplatz', 46.7383, 11.9556, 2275, 'gipfel'), S('corvara', 'Corvara', 46.5497, 11.8742, 1568, 'tal'),
 ];
@@ -141,7 +141,7 @@ export async function forecastSpots(spots: WeatherSpot[], signal?: AbortSignal):
   return new Map(arr.map((x, i) => [spots[i].id, mapResp(x)]));
 }
 
-/** Historisches Wetter am Tourtag (für Auswertungen im Browser, falls die Function noch nichts ergänzt hat). */
+/** Historical weather on the tour day (for analysis in the browser if the Function hasn't added anything yet). */
 export async function historicDay(lat: number, lon: number, date: string, elevation?: number | null) {
   const old = Date.now() - new Date(date).getTime() > 6 * 86400_000;
   const base = old ? 'https://archive-api.open-meteo.com/v1/archive' : 'https://api.open-meteo.com/v1/forecast';
@@ -153,13 +153,13 @@ export async function historicDay(lat: number, lon: number, date: string, elevat
   return { code: d.weather_code?.[0] ?? null, tmax: d.temperature_2m_max?.[0] ?? null, tmin: d.temperature_2m_min?.[0] ?? null, snow: d.snowfall_sum?.[0] ?? null, precip: d.precipitation_sum?.[0] ?? null, wind: d.wind_speed_10m_max?.[0] ?? null };
 }
 
-// ---------- DWD-Warnungen (Bright Sky) ----------
+// ---------- DWD warnings (Bright Sky) ----------
 export interface Alert {
   id: string; headline: string; event: string; description: string; instruction: string;
   severity: 'minor' | 'moderate' | 'severe' | 'extreme'; onset: string; expires: string | null; level: number;
 }
 
-/** Herkunft der Warnungen. `supported = false`: für dieses Land gibt es keine frei abrufbare Quelle → nur Link. */
+/** Source of the warnings. `supported = false`: no freely accessible source exists for this country → link only. */
 export interface AlertSource { name: string; short: string; url: string; supported: boolean }
 const ALERT_SOURCES: Record<string, AlertSource> = {
   DE: { name: 'Deutscher Wetterdienst', short: 'DWD', url: 'https://www.dwd.de/DE/wetter/warnungen/warnWetter_node.html', supported: true },
@@ -169,8 +169,8 @@ const ALERT_SOURCES: Record<string, AlertSource> = {
   OTHER: { name: 'MeteoAlarm', short: 'MeteoAlarm', url: 'https://www.meteoalarm.org/de/live/', supported: false },
 };
 
-/** Amtliche Wetterwarnungen am Punkt: Deutschland (DWD über Bright Sky), Österreich (GeoSphere Austria).
- *  Schweiz und andere Länder: keine frei nutzbare Schnittstelle mit Browser-Zugriff → leere Liste, supported = false. */
+/** Official weather warnings at a point: Germany (DWD via Bright Sky), Austria (GeoSphere Austria).
+ *  Switzerland and other countries: no freely usable API with browser access → empty list, supported = false. */
 export async function alertsAt(lat: number, lon: number, signal?: AbortSignal): Promise<{ alerts: Alert[]; place: string | null; source: AlertSource }> {
   const { countryAt } = await import('./places');
   const c = await countryAt(lat, lon);
@@ -196,7 +196,7 @@ export async function alertsAt(lat: number, lon: number, signal?: AbortSignal): 
   return { alerts, place: r.location?.district ?? r.location?.name ?? null, source };
 }
 
-/** GeoSphere Austria (ehem. ZAMG): Warnungen für die Gemeinde am Punkt. Stufen gelb/orange/rot → 1/2/3 wie beim DWD. */
+/** GeoSphere Austria (formerly ZAMG): warnings for the municipality at the point. Levels yellow/orange/red → 1/2/3 as with the DWD. */
 async function geosphereAlerts(lat: number, lon: number, signal?: AbortSignal): Promise<{ alerts: Alert[]; place: string | null }> {
   type W = { properties: { warnid: number; warntypid: number; warnstufeid: number; text: string; auswirkungen?: string; empfehlungen?: string; meteotext?: string; rawinfo?: { start?: string; end?: string } } };
   const r = await getJSON<{ properties?: { location?: { properties?: { name?: string } }; warnings?: W[] } }>(
@@ -220,10 +220,10 @@ async function geosphereAlerts(lat: number, lon: number, signal?: AbortSignal): 
   return { alerts, place: r.properties?.location?.properties?.name ?? null };
 }
 
-// ---------- Schnee-Messstationen (Lawinenwarndienst Tirol u. a.) ----------
+// ---------- Snow measuring stations (Tyrol avalanche warning service and others) ----------
 export interface SnowStation { id: string; name: string; lat: number; lon: number; ele: number; hs: number | null; hs24: number | null; hs72: number | null; temp: number | null; tmin: number | null; tmax: number | null; region: string; date: string; operator: string }
 
-/** Gebiet der App: Alpen in Bayern, Österreich, der Schweiz und Südtirol (Rechteck, großzügig). */
+/** The app's area: the Alps in Bavaria, Austria, Switzerland and South Tyrol (generous rectangle). */
 const AREA = { w: 5.9, e: 17.2, s: 45.8, n: 48.4 };
 const inArea = (lon: number, lat: number) => lon > AREA.w && lon < AREA.e && lat > AREA.s && lat < AREA.n;
 
@@ -243,7 +243,7 @@ async function lwdStations(): Promise<SnowStation[]> {
     .filter((s) => s.hs != null || s.temp != null);
 }
 
-// GeoSphere Austria (TAWES, 10-min-Werte, CC BY 4.0): Schneehöhe aus Schneepegeln
+// GeoSphere Austria (TAWES, 10-min values, CC BY 4.0): snow depth from snow gauges
 const GEOSPHERE = 'https://dataset.api.hub.geosphere.at/v1/station';
 type GsMeta = { stations: { id: string; name: string; lat: number; lon: number; altitude: number; is_active: boolean; state: string }[] };
 type GsData = { timestamps: string[]; features: { geometry: { coordinates: [number, number] }; properties: { station: string; parameters: Record<string, { data: (number | null)[] }> } }[] };
@@ -256,7 +256,7 @@ async function geosphereStations(): Promise<SnowStation[]> {
   if (!sts.length) return [];
   const ids = sts.map((x) => x.id).join(',');
   const cur = await getJSON<GsData>(`${GEOSPHERE}/current/tawes-v1-10min?parameters=SCHNEE,TL&station_ids=${ids}&output_format=geojson`, { ttl: 10 * 60_000, source: 'GeoSphere Austria' });
-  // Schneehöhe vor 24 h für die Änderung (eine Abfrage für alle Stationen)
+  // Snow depth 24 h ago for the change (one query for all stations)
   const latest = cur.timestamps.map((t) => Date.parse(t)).filter(Number.isFinite).sort((a, b) => b - a)[0];
   const old = new Map<string, number>();
   if (latest) {
@@ -265,7 +265,7 @@ async function geosphereStations(): Promise<SnowStation[]> {
     try {
       const hist = await getJSON<GsData>(`${GEOSPHERE}/historical/tawes-v1-10min?parameters=SCHNEE&station_ids=${ids}&start=${iso(t0)}&end=${iso(t1)}&output_format=geojson`, { ttl: 10 * 60_000, source: 'GeoSphere Austria' });
       for (const f of hist.features) { const v = lastOf(f.properties.parameters.SCHNEE?.data).v; if (v != null) old.set(f.properties.station, v); }
-    } catch { /* Änderung ist optional */ }
+    } catch { /* the change is optional */ }
   }
   const byId = new Map(sts.map((x) => [x.id, x]));
   return cur.features.flatMap((f): SnowStation[] => {
@@ -282,8 +282,8 @@ async function geosphereStations(): Promise<SnowStation[]> {
   });
 }
 
-/** MeteoSchweiz: automatisch gemessene Schneehöhe (10-Minuten-Werte, ~75 Stationen, Open Government Data über geo.admin.ch).
- *  Die Messnetze des SLF (IMIS) sind ohne Freigabe nicht im Browser abrufbar. */
+/** MeteoSwiss: automatically measured snow depth (10-minute values, ~75 stations, Open Government Data via geo.admin.ch).
+ *  The SLF measuring networks (IMIS) cannot be accessed from the browser without permission. */
 async function meteoswissStations(): Promise<SnowStation[]> {
   type P = { station_name: string; value: number | null; reference_ts: string; altitude: string };
   const r = await getJSON<GeoJSON.FeatureCollection<GeoJSON.Point, P>>('https://data.geo.admin.ch/ch.meteoschweiz.messwerte-schneehoehe-automatisch-10min/ch.meteoschweiz.messwerte-schneehoehe-automatisch-10min_de.json',
@@ -298,7 +298,7 @@ async function meteoswissStations(): Promise<SnowStation[]> {
   });
 }
 
-/** Messstationen: Lawinenwarndienste (avalanche.report), GeoSphere Austria, MeteoSchweiz. Fällt eine Quelle aus, bleiben die anderen. */
+/** Measuring stations: avalanche warning services (avalanche.report), GeoSphere Austria, MeteoSwiss. If one source fails, the others remain. */
 export async function snowStations(): Promise<SnowStation[]> {
   const res = await Promise.allSettled([lwdStations(), geosphereStations(), meteoswissStations()]);
   const list = res.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
@@ -307,7 +307,7 @@ export async function snowStations(): Promise<SnowStation[]> {
   return list;
 }
 
-// ---------- Wettercodes ----------
+// ---------- Weather codes ----------
 export function weatherLabel(code: number): string {
   if (code === 0) return 'Klar';
   if (code === 1) return 'Überwiegend klar';

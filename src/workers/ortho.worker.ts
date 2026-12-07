@@ -1,7 +1,7 @@
-// Luftbild-Kacheln der Landesvermessungen (Bayern, Österreich) sind außerhalb des eigenen Landes weiß statt leer.
-// Übereinander gelegt würden sie sich so gegenseitig verdecken. Dieser Worker lädt die Kachel und macht reines Weiß
-// durchsichtig – darunter liegt dann das Luftbild des Nachbarlands bzw. Sentinel-2.
-// Schneller Weg: ohne nennenswerte weiße Fläche (< 2 %, z. B. helle Dächer) bleibt die Kachel unverändert.
+// Aerial imagery tiles from the national surveys (Bavaria, Austria) are white instead of empty outside their own territory.
+// Stacked on top of each other they would cover one another. This worker loads the tile and makes pure white
+// transparent – underneath is then the neighboring country's aerial imagery or Sentinel-2.
+// Fast path: without significant white area (< 2 %, e.g. bright roofs) the tile is left unchanged.
 
 const ctx = self as unknown as Worker;
 

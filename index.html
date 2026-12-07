@@ -10,8 +10,8 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <!-- Schneller Kartenstart: Verbindungen zu den Kartenservern schon aufbauen, während das JavaScript lädt,
-         und Kachel-Verzeichnis sowie Schrift der Beschriftungen vorab holen (sonst erst nach dem Start der Karte). -->
+    <!-- Fast map start: open connections to the map servers while the JavaScript loads,
+         and prefetch the tile index and the label fonts (otherwise only fetched after the map starts). -->
     <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
     <link rel="preconnect" href="https://tiles.mapterhorn.com" crossorigin />
     <link rel="preconnect" href="https://api.open-meteo.com" crossorigin />
@@ -20,7 +20,7 @@
     <link rel="preload" href="https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/0-255.pbf" as="fetch" crossorigin />
     <link rel="preload" href="https://tiles.openfreemap.org/fonts/Noto%20Sans%20Bold/0-255.pbf" as="fetch" crossorigin />
     <title>firno – Winterwandern & Skitouren planen</title>
-    <!-- Vorschau beim Teilen (WhatsApp, Signal, Messenger, soziale Netzwerke) -->
+    <!-- Link preview when sharing (WhatsApp, Signal, Messenger, social networks) -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="firno" />
     <meta property="og:locale" content="de_DE" />
@@ -38,9 +38,9 @@
     <meta name="twitter:description" content="Lawinenlage, Hangneigung, Wetter und persönliche Gehzeit-Prognose auf einer Karte." />
     <meta name="twitter:image" content="https://firno.de/og-image.jpg" />
     <script>
-      // Design vor dem ersten Rendern setzen (kein Aufblitzen im Dunkelmodus)
+      // Set the theme before the first render (no flash in dark mode)
       try {
-        var t = (JSON.parse(localStorage.getItem('firno.ui.v2') || '{}').theme) || 'light'; // Standard beim ersten Öffnen: hell (wie DEFAULT_THEME)
+        var t = (JSON.parse(localStorage.getItem('firno.ui.v2') || '{}').theme) || 'light'; // Default on first visit: light (same as DEFAULT_THEME)
         if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
         document.documentElement.dataset.theme = t;
       } catch (e) {}

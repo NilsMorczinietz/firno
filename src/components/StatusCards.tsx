@@ -9,7 +9,7 @@ import { DangerBadge, Modal } from './ui';
 import { friendlyError } from '../lib/net';
 
 const SEV_COLOR = ['#9aa0a6', '#ffd43b', '#ff922b', '#f03e3e', '#ae3ec9'];
-/** DWD-Ereignisse kommen in Großbuchstaben („LEICHTER SCHNEEFALL“) → lesbare Schreibweise. */
+/** DWD events arrive in upper case („LEICHTER SCHNEEFALL“) → readable casing. */
 function eventTitle(e: string) {
   const small = new Set(['und', 'vor', 'mit', 'in', 'oder', 'bis', 'im']);
   return e.replace(/^(amtliche\s+)?(unwetter)?warnung vor\s+/i, '').toLowerCase().split(/\s+/).map((w, i) => (i > 0 && small.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
@@ -70,7 +70,7 @@ export function StatusCards() {
   const now = Date.now();
   const daylightLeft = sun.sunset.getTime() - now;
 
-  // offline aus dem Speicher geladene Berichte können abgelaufen sein
+  // bulletins loaded from storage while offline may have expired
   const expired = !!bulletin && Date.parse(bulletin.validTo) < Date.now();
   const problems = bulletin ? [...new Set(bulletin.problems.map((p) => PROBLEMS[p.type]?.label ?? p.type))].join(', ') : '';
 

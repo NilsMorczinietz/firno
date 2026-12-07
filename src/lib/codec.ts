@@ -1,6 +1,6 @@
-// Kompakte Text-Kodierung von Tracks (erweiterter Google-Polyline-Algorithmus).
-// Format: "f1;<flags>;<t0>;<daten>"  flags: e = Höhe vorhanden, t = Zeit vorhanden
-// Pro Punkt Deltas: lat·1e5, lon·1e5, [ele·10], [t in s]. ~10 Byte pro Punkt.
+// Compact text encoding of tracks (extended Google polyline algorithm).
+// Format: "f1;<flags>;<t0>;<data>"  flags: e = elevation present, t = time present
+// Per-point deltas: lat·1e5, lon·1e5, [ele·10], [t in s]. ~10 bytes per point.
 
 import type { TrackPoint } from './geo';
 

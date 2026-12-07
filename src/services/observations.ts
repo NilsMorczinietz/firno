@@ -1,6 +1,6 @@
-// Beobachtungen der Lawinenwarndienste über avalanche.report (CC BY 4.0, CORS für die eigene Domain):
-//  - Lawinenabgänge (LWD Tirol und Kärnten, laufende Saison – andere Dienste veröffentlichen dort keine)
-//  - Schneeprofile mit Stabilitätstests (Bayern, Österreich, Südtirol – CAAML v6 im ZIP; die Schweiz meldet dort keine)
+// Observations from the avalanche warning services via avalanche.report (CC BY 4.0, CORS for our own domain):
+//  - Avalanche incidents (LWD Tyrol and Carinthia, current season – other services don't publish any there)
+//  - Snow profiles with stability tests (Bavaria, Austria, South Tyrol – CAAML v6 in a ZIP; Switzerland doesn't report any there)
 
 
 const API = 'https://avalanche.report';
@@ -20,7 +20,7 @@ export interface SnowProfile {
   layers: ProfileLayer[]; tests: ProfileTest[]; critical: boolean;
 }
 
-/** Saisonjahr wie bei avalanche.report: Saison 2026/27 = 2026 (ab Oktober). */
+/** Season year as on avalanche.report: season 2026/27 = 2026 (from October). */
 export function seasonYear(d = new Date()): number { return d.getMonth() >= 8 ? d.getFullYear() : d.getFullYear() - 1; }
 
 const stripHtml = (h?: string) => (h ? new DOMParser().parseFromString(h, 'text/html').body.textContent?.replace(/\s+/g, ' ').trim() ?? '' : '');
@@ -57,7 +57,7 @@ export function loadIncidents(): Promise<Incident[]> {
   return incidentsP;
 }
 
-// ---------- Schneeprofile (CAAML) ----------
+// ---------- Snow profiles (CAAML) ----------
 const NS = 'http://caaml.org/Schemas/SnowProfileIACS/v6.0.4';
 
 function parseProfile(xml: string): SnowProfile | null {
@@ -85,7 +85,7 @@ function parseProfile(xml: string): SnowProfile | null {
       const fc = txt(f, 'fractureCharacter') ?? '';
       const depth = numOf(txt(f, 'depthTop'));
       const score = kind === 'Compr' ? `CT${raw}${fc ? ` ${fc}` : ''}` : kind === 'KB' ? `Blocktest ${raw}` : raw;
-      // Bruchausbreitung: ECTP…, PST „End“, CT mit „SC“/„SP“ (plötzlicher Bruch)
+      // Fracture propagation: ECTP…, PST "End", CT with "SC"/"SP" (sudden fracture)
       const prop = /^ECTP/.test(raw) || /End/.test(txt(f, 'fracturePropagation') ?? '') || /SC|SP|Q1/.test(fc);
       tests.push({ kind, score: score || fc, depth, propagates: prop });
     }
@@ -106,21 +106,21 @@ function parseProfile(xml: string): SnowProfile | null {
 }
 
 let profilesP: Promise<SnowProfile[]> | null = null;
-/** Profile der letzten `days` Tage. */
+/** Profiles from the last `days` days. */
 export function loadProfiles(days = 21): Promise<SnowProfile[]> {
   profilesP ??= (async () => {
     const to = new Date(), from = new Date(Date.now() - days * 86400_000);
     const d = (x: Date) => x.toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
     const res = await fetch(`${API}/profiles-app/api/profiles/export?format=zip&regions=DE-BY,AT-02,AT-03,AT-04,AT-05,AT-06,AT-07,AT-08,IT-32-BZ&dateFrom=${d(from)}&dateTo=${d(to)}`);
     if (!res.ok) throw new Error(`Schneeprofile nicht verfügbar (HTTP ${res.status})`);
-    const { unzipSync, strFromU8 } = await import('fflate'); // nur für die Schneeprofil-Ebene nötig
+    const { unzipSync, strFromU8 } = await import('fflate'); // only needed for the snow profile layer
     const files = unzipSync(new Uint8Array(await res.arrayBuffer()), { filter: (f) => f.name.endsWith('.xml') });
     return Object.values(files).map((u) => parseProfile(strFromU8(u))).filter((p): p is SnowProfile => !!p).sort((a, b) => b.time.localeCompare(a.time));
   })().catch((e) => { profilesP = null; throw e; });
   return profilesP;
 }
 
-// ---------- Anzeige-Texte ----------
+// ---------- Display texts ----------
 export const SIZE_DE: Record<string, string> = { small: 'klein', medium: 'mittel', large: 'groß', very_large: 'sehr groß', extreme: 'extrem' };
 export const TYPE_DE: Record<string, string> = { slab: 'Schneebrett', loose: 'Lockerschnee', glide: 'Gleitschnee' };
 export const TRIGGER_DE: Record<string, string> = { person: 'Personenauslösung', natural: 'spontan', explosive: 'Sprengung', unknown: 'unbekannt' };
@@ -128,12 +128,12 @@ export const ACTIVITY_DE: Record<string, string> = { Freeriding: 'Variantenfahre
 export const GRAIN_DE: Record<string, string> = {
   PP: 'Neuschnee', DF: 'filzig', RG: 'rundkörnig', FC: 'kantig', FCxr: 'kantig', DH: 'Becherkristalle', SH: 'Oberflächenreif', MF: 'Schmelzform', MFcr: 'Schmelzkruste', IF: 'Eislamelle', PPgp: 'Graupel',
 };
-/** Handhärte → Index 1 (Faust) … 6 (Eis), Zwischenstufen „1F-P“ als Mittelwert. */
+/** Hand hardness → index 1 (fist) … 6 (ice), intermediate steps like "1F-P" as the mean. */
 export function hardnessIndex(h?: string): number {
   const map: Record<string, number> = { F: 1, '4F': 2, '1F': 3, P: 4, K: 5, I: 6 };
   if (!h) return 1;
   const parts = h.split('-').map((x) => map[x.replace(/[+-]$/, '')]).filter((x) => x != null);
   return parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : 1;
 }
-/** Schwache Schichten (für die Einfärbung): kantig, Becher, Oberflächenreif. */
+/** Weak layers (for colouring): faceted, depth hoar, surface hoar. */
 export const isWeak = (g?: string) => !!g && /^(FC|DH|SH)/.test(g);

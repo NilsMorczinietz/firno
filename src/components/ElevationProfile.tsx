@@ -18,7 +18,7 @@ interface Props {
   slopes?: { d: number; slope: number }[];
   timeAt?: (d: number) => number | null; // ms
   color?: string;
-  /** Linie und Fläche nach Steigung einfärben – wie die Tour auf der Karte. */
+  /** Colour line and area by gradient – like the tour on the map. */
   graded?: boolean;
 }
 
@@ -45,7 +45,7 @@ export function ElevationProfile({ points, cum, ele, hoverD, onHover, onPick, ti
     minE = Math.floor((minE - span * 0.08) / 10) * 10; maxE = Math.ceil((maxE + span * 0.12) / 10) * 10;
     const sx = (d: number) => padL + (total ? (d / total) * (W - padL - padR) : 0);
     const sy = (e: number) => padT + (1 - (e - minE) / (maxE - minE || 1)) * (H - padT - padB);
-    // Für Performance auf ~2 Punkte pro Pixel reduzieren
+    // Reduce to ~2 points per pixel for performance
     const step = Math.max(1, Math.floor(points.length / ((W - padL) * 2)));
     let line = '';
     let first = true;

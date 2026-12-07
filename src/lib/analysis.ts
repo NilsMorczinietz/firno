@@ -1,8 +1,8 @@
-// Auswertung von Tracks: Glättung, Pausen, Kennzahlen, Abschnitte für das Tempo-Modell.
+// Track analysis: smoothing, pauses, key figures, segments for the pace model.
 
 import { cumulativeDistance, haversine, simplifyIndices, type TrackPoint } from './geo';
 
-/** Steigungsklassen (Steigung = Höhendifferenz / horizontale Strecke). */
+/** Gradient classes (gradient = elevation difference / horizontal distance). */
 export const GRADE_BINS = [
   { id: 'd3', label: 'steil bergab', short: '< −25 %', min: -Infinity, max: -0.25 },
   { id: 'd2', label: 'bergab', short: '−25…−12 %', min: -0.25, max: -0.12 },
@@ -19,7 +19,7 @@ export function binOf(grade: number): number {
   return NBINS - 1;
 }
 
-/** DIN 33466 / DAV-Gehzeit in Sekunden: 4 km/h horizontal, 300 Hm/h auf, 500 Hm/h ab. */
+/** DIN 33466 / DAV walking time in seconds: 4 km/h horizontal, 300 m/h ascent, 500 m/h descent. */
 export function dinSeconds(distM: number, upM: number, downM: number): number {
   const th = distM / 4000;
   const tv = upM / 300 + downM / 500;
@@ -34,17 +34,17 @@ export interface TrackStats {
   minEle: number | null; maxEle: number | null;
   startTime: number | null; endTime: number | null;
   totalTime: number | null; movingTime: number | null; pauseTime: number | null;
-  avgSpeed: number | null; // km/h in Bewegung
-  upRate: number | null; // Hm/h im Aufstieg
+  avgSpeed: number | null; // km/h while moving
+  upRate: number | null; // vertical m/h while ascending
   downRate: number | null;
-  dinTime: number; // DIN-Gehzeit in s
+  dinTime: number; // DIN walking time in s
 }
 
 export interface Analysis {
   points: TrackPoint[];
   cum: number[];
-  ele: (number | null)[]; // geglättet
-  paused: Uint8Array; // 1 = Punkt liegt in Pause
+  ele: (number | null)[]; // smoothed
+  paused: Uint8Array; // 1 = point is within a pause
   stats: TrackStats;
   segments: Segment[];
   bins: BinAgg[];
@@ -52,7 +52,7 @@ export interface Analysis {
   hasEle: boolean;
 }
 
-/** Entfernt Duplikate und GPS-Sprünge. */
+/** Removes duplicates and GPS jumps. */
 export function cleanPoints(points: TrackPoint[]): TrackPoint[] {
   const out: TrackPoint[] = [];
   for (const p of points) {
@@ -62,14 +62,14 @@ export function cleanPoints(points: TrackPoint[]): TrackPoint[] {
     if (d < 0.5 && (p.t == null || prev.t == null || p.t - prev.t < 30_000)) continue;
     if (p.t != null && prev.t != null) {
       const dt = (p.t - prev.t) / 1000;
-      if (dt > 0 && d / dt > 42) continue; // > 150 km/h → Ausreißer
+      if (dt > 0 && d / dt > 42) continue; // > 150 km/h → outlier
     }
     out.push(p);
   }
   return out;
 }
 
-/** Glättet Höhen über ein Distanzfenster (±halfWindow Meter). */
+/** Smooths elevations over a distance window (±halfWindow metres). */
 export function smoothElevation(points: TrackPoint[], cum: number[], halfWindow = 40): (number | null)[] {
   const n = points.length;
   const out: (number | null)[] = new Array(n).fill(null);
@@ -83,7 +83,7 @@ export function smoothElevation(points: TrackPoint[], cum: number[], halfWindow 
   return out;
 }
 
-/** Auf- und Abstieg mit Hysterese (verhindert Aufsummieren von Rauschen). */
+/** Ascent and descent with hysteresis (prevents summing up noise). */
 export function ascentDescent(ele: (number | null)[], threshold = 3): { up: number; down: number } {
   let up = 0, down = 0, ref: number | null = null;
   for (const e of ele) {
@@ -96,9 +96,9 @@ export function ascentDescent(ele: (number | null)[], threshold = 3): { up: numb
 }
 
 /**
- * Pausen: innerhalb von `windowS` Sekunden kaum „Anstrengungs-Strecke“ zurückgelegt.
- * Anstrengungs-Strecke = horizontale Entfernung + 10 × Höhenänderung (Faustregel aus der DIN-Formel),
- * damit langsames, steiles Spuren im Tiefschnee nicht als Pause zählt.
+ * Pauses: hardly any "effort distance" covered within `windowS` seconds.
+ * Effort distance = horizontal distance + 10 × elevation change (rule of thumb from the DIN formula),
+ * so that slow, steep trail-breaking in deep snow doesn't count as a pause.
  */
 export function detectPauses(points: TrackPoint[], windowS = 90, radius = 15, ele?: (number | null)[]): Uint8Array {
   const n = points.length;
@@ -119,7 +119,7 @@ export function detectPauses(points: TrackPoint[], windowS = 90, radius = 15, el
     }
     if (maxD <= radius) for (let k = i; k <= j; k++) paused[k] = 1;
   }
-  // Große Aufzeichnungslücken ohne Bewegung ebenfalls als Pause
+  // Large recording gaps without movement also count as a pause
   for (let i = 1; i < n; i++) {
     const dt = (points[i].t! - points[i - 1].t!) / 1000;
     if (dt > 300 && haversine(points[i - 1], points[i]) / dt < 0.2) paused[i] = paused[i - 1] = 1;
@@ -135,7 +135,7 @@ export function analyze(raw: TrackPoint[], segLen = 100): Analysis {
   const ele = smoothElevation(points, cum);
   const paused = hasTime ? detectPauses(points, 90, 15, ele) : new Uint8Array(points.length);
 
-  // Bewegungszeit je Punkt-Intervall
+  // Moving time per point interval
   const moveDt = new Float64Array(points.length);
   let moving = 0, pause = 0;
   if (hasTime) {
@@ -146,7 +146,7 @@ export function analyze(raw: TrackPoint[], segLen = 100): Analysis {
     }
   }
 
-  // Abschnitte
+  // Segments
   const segments: Segment[] = [];
   const bins: BinAgg[] = Array.from({ length: NBINS }, () => ({ dist: 0, din: 0, act: 0 }));
   let s0 = 0, segDur = 0;
@@ -161,7 +161,7 @@ export function analyze(raw: TrackPoint[], segLen = 100): Analysis {
       const din = dinSeconds(dist, Math.max(0, dz), Math.max(0, -dz));
       const dur = hasTime ? segDur : null;
       segments.push({ d0: cum[s0], dist, dz, dur, bin, din });
-      // Abschnitte mit unplausibler Geschwindigkeit (Lift, Abfahrt im Auto) nicht ins Modell
+      // Segments with implausible speed (lift, driving down by car) are kept out of the model
       const plausible = dur != null && dur > 0 && dist / dur < 4.5 && dist / dur > 0.08;
       if (plausible) { bins[bin].dist += dist; bins[bin].din += din; bins[bin].act += dur!; }
       s0 = i; segDur = 0;
@@ -196,12 +196,12 @@ export function analyze(raw: TrackPoint[], segLen = 100): Analysis {
   return { points, cum, ele, paused, stats, segments, bins, hasTime, hasEle };
 }
 
-/** Reduziert die Punktzahl für Speicherung (Toleranz 2 m, max. ~20 000 Punkte). */
+/** Reduces the point count for storage (tolerance 2 m, max. ~20 000 points). */
 export function reduceForStorage(points: TrackPoint[], maxPoints = 20000): TrackPoint[] {
   let tol = 1.5;
   let idx = simplifyIndices(points, tol);
   while (idx.length > maxPoints) { tol *= 1.6; idx = simplifyIndices(points, tol); }
-  // Zeitliche Auflösung erhalten: Punkte im Abstand > 60 s beibehalten
+  // Preserve temporal resolution: keep points more than 60 s apart
   const keep = new Set(idx);
   let lastT = points[0]?.t ?? null;
   for (let i = 0; i < points.length; i++) {
@@ -212,7 +212,7 @@ export function reduceForStorage(points: TrackPoint[], maxPoints = 20000): Track
   return [...keep].sort((a, b) => a - b).map((i) => points[i]);
 }
 
-/** Kleine Vorschau-Linie für Listen und Übersichtskarte. */
+/** Small preview line for lists and the overview map. */
 export function previewLine(points: TrackPoint[], target = 250): [number, number][] {
   let tol = 10;
   let idx = simplifyIndices(points, tol);

@@ -1,7 +1,7 @@
-// Geteilte Routen (/s/{id}): Messenger und soziale Netzwerke lesen nur das HTML, ohne JavaScript auszuführen.
-// Diese Funktion liefert deshalb die App-Seite mit passenden Vorschau-Angaben (Titel, Beschreibung, Bild) aus und
-// zeichnet unter /s/{id}/vorschau.png ein Vorschaubild mit Routenverlauf, Name, Eckdaten und Höhenprofil.
-// Die App selbst läuft unverändert (gleiches index.html, gleiche Dateien).
+// Shared routes (/s/{id}): messengers and social networks only read the HTML without running JavaScript.
+// So this function serves the app page with matching preview metadata (title, description, image) and
+// renders a preview image at /s/{id}/vorschau.png with the route line, name, key stats and elevation profile.
+// The app itself runs unchanged (same index.html, same files).
 import { onRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -9,7 +9,7 @@ import { Resvg } from '@resvg/resvg-js';
 import { decodeTrack, type TrackPoint } from './codec.gen.js';
 import { WORDMARK, BRAND } from './brand.gen.js';
 
-const SITE = 'https://firno-de.web.app'; // Vorlage: aktuelles index.html der App
+const SITE = 'https://firno-de.web.app'; // template: the app's current index.html
 const W = 1200, H = 630, L = 88;
 const INK = '#14201c', MUTED = '#5b6661', TEAL = '#1f6f5c';
 
@@ -19,7 +19,7 @@ interface Share {
   plan?: { startTime?: string; predicted?: { total?: number } | null };
 }
 
-// ---------- Hilfsfunktionen ----------
+// ---------- Helpers ----------
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const nf = (v: number, d = 0) => new Intl.NumberFormat('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
 const km = (m: number) => (m < 1000 ? `${nf(m)} m` : `${nf(m / 1000, m < 100_000 ? 1 : 0)} km`);
@@ -43,23 +43,23 @@ async function template(): Promise<string> {
     try {
       const r = await fetch(`${SITE}/`);
       if (r.ok) tpl = { html: await r.text(), t: Date.now() };
-    } catch (e) { logger.warn('Vorlage nicht geladen', e); }
+    } catch (e) { logger.warn('Template not loaded', e); }
   }
   return tpl?.html ?? '<!doctype html><html lang="de"><head><meta charset="utf-8"><title>firno</title></head><body><div id="root"></div></body></html>';
 }
 
-/** Inhalt eines <meta>-Tags (property= oder name=) ersetzen. */
+/** Replace the content of a <meta> tag (property= or name=). */
 function setMeta(html: string, key: string, value: string) {
   const re = new RegExp(`(<meta\\s+(?:property|name)="${key.replace(/[:.]/g, '\\$&')}"\\s+content=")[^"]*(")`);
   return re.test(html) ? html.replace(re, `$1${esc(value)}$2`) : html.replace('</head>', `<meta property="${key}" content="${esc(value)}" />\n</head>`);
 }
 
-// ---------- Vorschaubild ----------
+// ---------- Preview image ----------
 let fonts: string[] | null = null;
 const fontFiles = () => (fonts ??= ['Gloock-Regular.ttf', 'InterLatin-SemiBold.ttf', 'InterLatin-Medium.ttf', 'InterLatinExt-SemiBold.ttf', 'InterLatinExt-Medium.ttf']
   .map((f) => new URL(`./fonts/${f}`, import.meta.url).pathname));
 
-/** Zeilenumbruch nach geschätzter Zeichenbreite (Gloock ≈ 0,5 em). */
+/** Line wrapping by estimated character width (Gloock ≈ 0.5 em). */
 function wrap(text: string, size: number, width: number, maxLines: number): string[] {
   const per = Math.max(6, Math.floor(width / (size * 0.5)));
   const words = text.split(/\s+/);
@@ -82,19 +82,19 @@ function wrap(text: string, size: number, width: number, maxLines: number): stri
 function routeSvg(pts: TrackPoint[], box: { x: number; y: number; w: number; h: number }) {
   if (pts.length < 2) return '';
   const lat0 = pts.reduce((s, p) => s + p.lat, 0) / pts.length;
-  const kx = Math.cos((lat0 * Math.PI) / 180) * 111_320, ky = 110_540; // Meter je Grad
+  const kx = Math.cos((lat0 * Math.PI) / 180) * 111_320, ky = 110_540; // meters per degree
   const xs = pts.map((p) => p.lon * kx), ys = pts.map((p) => -p.lat * ky);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
   const span = Math.max(maxX - minX, maxY - minY, 300);
   const sc = Math.min(box.w / Math.max(maxX - minX, 1), box.h / Math.max(maxY - minY, 1), box.w / 300);
   const ox = box.x + (box.w - (maxX - minX) * sc) / 2, oy = box.y + (box.h - (maxY - minY) * sc) / 2;
   const P = (i: number) => [ox + (xs[i] - minX) * sc, oy + (ys[i] - minY) * sc];
-  // höchstens ~800 Punkte zeichnen
+  // draw at most ~800 points
   const step = Math.max(1, Math.floor(pts.length / 800));
   const d: string[] = [];
   for (let i = 0; i < pts.length; i += step) { const [x, y] = P(i); d.push(`${d.length ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`); }
   const [ex, ey] = P(pts.length - 1); d.push(`L${ex.toFixed(1)} ${ey.toFixed(1)}`);
-  // Kilometer-Gitter im echten Maßstab (1, 2, 5, 10 km …), dezent
+  // kilometer grid at true scale (1, 2, 5, 10 km …), subtle
   const stepM = [500, 1000, 2000, 5000, 10_000, 20_000, 50_000].find((s) => span / s <= 7) ?? 100_000;
   const grid: string[] = [];
   const gx0 = Math.ceil(minX / stepM) * stepM, gy0 = Math.ceil(minY / stepM) * stepM;
@@ -115,7 +115,7 @@ function routeSvg(pts: TrackPoint[], box: { x: number; y: number; w: number; h: 
 function profileSvg(pts: TrackPoint[]) {
   const e = pts.filter((p) => p.ele != null);
   if (e.length < 2) return '';
-  // Distanz entlang der Route
+  // distance along the route
   const cum = [0];
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i];
@@ -139,7 +139,7 @@ export function previewPng(s: Share): Buffer {
   const pts = s.points ? decodeTrack(s.points) : [];
   const f = facts(s);
   const [vx, vy] = WORDMARK.viewBox.split(' ').map(Number);
-  const k = 22 / WORDMARK.xHeight; // x-Höhe 22 px
+  const k = 22 / WORDMARK.xHeight; // x-height 22 px
   const titleSize = s.name.length > 34 ? 50 : s.name.length > 20 ? 58 : 66;
   const lines = wrap(s.name || 'Tour', titleSize, 540, 3);
   const titleTop = 214;
@@ -160,7 +160,7 @@ export function previewPng(s: Share): Buffer {
   return r.render().asPng();
 }
 
-// ---------- Anfrage ----------
+// ---------- Request ----------
 export const sharePage = onRequest({ region: 'europe-west1', memory: '512MiB', maxInstances: 5 }, async (req, res) => {
   const m = /^\/s\/([A-Za-z0-9_-]{4,64})(\/vorschau\.png)?\/?$/.exec(req.path);
   const id = m?.[1];
@@ -173,7 +173,7 @@ export const sharePage = onRequest({ region: 'europe-west1', memory: '512MiB', m
       const png = previewPng(share);
       res.set('Cache-Control', 'public, max-age=3600, s-maxage=86400').type('png').send(png);
     } catch (e) {
-      logger.error('Vorschaubild', id, e);
+      logger.error('Preview image', id, e);
       res.redirect(302, '/og-image.jpg');
     }
     return;
@@ -189,7 +189,7 @@ export const sharePage = onRequest({ region: 'europe-west1', memory: '512MiB', m
     const v = share.updatedAt ?? share.createdAt ?? 0;
     const img = `${origin}/s/${id}/vorschau.png?v=${v}`;
     html = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`);
-    // geteilte Touren nicht in Suchmaschinen aufnehmen
+    // keep shared tours out of search engines
     html = html.replace('</head>', '<meta name="robots" content="noindex" />\n</head>');
     html = html.replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${origin}/s/${id}$2`);
     for (const [k, val] of [

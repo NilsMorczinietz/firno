@@ -9,14 +9,14 @@ import { km, meters, clock } from '../lib/format';
 import { ElevationProfile } from './ElevationProfile';
 import { timeAtTrack } from './TrackDetail';
 
-/** Höhenprofil unten auf der Karte (Tablet/Desktop). */
+/** Elevation profile at the bottom of the map (tablet/desktop). */
 export function BottomProfile() {
   const s = useApp();
   const sel = useSelectedAnalysis();
-  const planPts = useMemo(() => (s.tab === 'planen' ? planPoints() : []), [s.tab, s.plan.legs, s.plan.imported]); // eslint-disable-line react-hooks/exhaustive-deps
+  const planPts = useMemo(() => (s.tab === 'plan' ? planPoints() : []), [s.tab, s.plan.legs, s.plan.imported]); // eslint-disable-line react-hooks/exhaustive-deps
   const planA = useMemo(() => (planPts.length > 1 ? analysisOf(planPts) : null), [planPts]);
   const model = useModel(s.plan.activity);
-  const isPlan = s.tab === 'planen' && !!planA;
+  const isPlan = s.tab === 'plan' && !!planA;
   const a = isPlan ? planA : sel;
   const pred = useMemo(() => (isPlan && planA ? predict(model, planA.segments, s.plan.condition, s.plan.buffer) : null), [isPlan, planA, model, s.plan.condition, s.plan.buffer]);
   const viewTiming = useViewTiming();

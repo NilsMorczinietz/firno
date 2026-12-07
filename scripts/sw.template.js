@@ -1,13 +1,13 @@
-/* firno Service Worker – wird beim Build aus scripts/sw.template.js erzeugt (vite.config.ts, Plugin „firno-sw“).
+/* firno service worker – generated at build time from scripts/sw.template.js (vite.config.ts, plugin "firno-sw").
  *
- * Strategien
- *  - App-Seiten (Navigation): Netz zuerst, offline die gespeicherte Startseite.
- *  - /assets/*: unveränderlich (Hash im Namen) → aus dem Speicher.
- *  - /data/* und /brouter/*: Speicher sofort, im Hintergrund aktualisieren.
- *  - Kartenkacheln (OpenFreeMap, Mapterhorn, Overlays): aus dem Speicher, sonst Netz (Laufzeit-Cache mit Obergrenze).
- *  - Übrige Daten-Dienste (Lawinenberichte, Wetter, Warnungen …): Netz zuerst, offline die letzte Antwort.
- *  - Firebase/Google, BRouter-Routing und Anfragen mit cache:'no-store' laufen unverändert durch.
- *  - Offline gespeicherte Gebiete liegen in einem eigenen Cache (firno-offline-v1), den nur die App selbst leert.
+ * Strategies
+ *  - App pages (navigation): network first, offline the cached start page.
+ *  - /assets/*: immutable (hash in the name) → from cache.
+ *  - /data/* and /brouter/*: cache immediately, update in the background.
+ *  - Map tiles (OpenFreeMap, Mapterhorn, overlays): from cache, otherwise network (runtime cache with a cap).
+ *  - Other data services (avalanche bulletins, weather, warnings …): network first, offline the last response.
+ *  - Firebase/Google, BRouter routing and requests with cache:'no-store' pass through untouched.
+ *  - Areas saved for offline use live in their own cache (firno-offline-v1), which only the app itself clears.
  */
 const VERSION = '__VERSION__';
 const PRECACHE = __PRECACHE__;
@@ -26,7 +26,7 @@ const OFM_TILE = /^https:\/\/tiles\.openfreemap\.org\/planet\/[^/]+\/(\d+\/\d+\/
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(SHELL);
-    // einzeln laden, damit eine fehlende Datei nicht die ganze Installation scheitern lässt
+    // load one by one so a missing file doesn't fail the whole installation
     await Promise.all(PRECACHE.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => {})));
     await self.skipWaiting();
   })());
@@ -34,7 +34,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    // ältere App-Versionen nach und nach entfernen; die vorige bleibt für noch offene Tabs erhalten
+    // remove older app versions gradually; the previous one is kept for tabs that are still open
     const shells = (await caches.keys()).filter((k) => k.startsWith('firno-shell-') && k !== SHELL);
     await Promise.all(shells.slice(0, -1).map((k) => caches.delete(k)));
     await self.clients.claim();
@@ -62,7 +62,7 @@ self.addEventListener('fetch', (e) => {
   }
   if (PASS_HOSTS.test(url.hostname)) return;
   if (TILE_HOSTS.test(url.hostname)) {
-    // TileJSON (ohne Dateiendung) ändert sich mit jeder neuen Kartenversion → Netz zuerst
+    // TileJSON (no file extension) changes with every new map version → network first
     if (url.hostname === 'tiles.openfreemap.org' && url.pathname === '/planet') { e.respondWith(networkFirst(req, DATA)); return; }
     e.respondWith(tile(req, url));
     return;
@@ -111,7 +111,7 @@ async function tile(req, url) {
     }
     return res;
   } catch (err) {
-    // Offline und OpenFreeMap hat inzwischen eine neue Kartenversion: Kachel aus einer gespeicherten Version nehmen
+    // Offline and OpenFreeMap has since released a new map version: take the tile from a cached version
     const m = OFM_TILE.exec(url.href);
     if (m) {
       const alt = await ofmFallback(m[1]);
@@ -151,7 +151,7 @@ async function trim(name, max) {
   const c = await caches.open(name);
   const keys = await c.keys();
   if (keys.length <= max) return;
-  // älteste Einträge zuerst (Einfügereihenfolge)
+  // oldest entries first (insertion order)
   await Promise.all(keys.slice(0, keys.length - max).map((k) => c.delete(k)));
 }
 

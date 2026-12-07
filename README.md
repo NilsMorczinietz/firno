@@ -103,7 +103,7 @@ Large static layers are generated once and served from `public/data`:
 |---|---|
 | `npm run data:contours` | Contour vector tiles z10–13 for the core area (~3 min) |
 | `npm run data:trails` | Marked hiking routes as vector tiles z8–13 (Overpass) |
-| `npm run data:steige` | Via ferratas, secured paths and alpine routes as vector tiles z11–13 (Overpass) |
+| `npm run data:via-ferrata` | Via ferratas, secured paths and alpine routes as vector tiles z11–13 (Overpass) |
 | `npm run data:pistes` · `data:emergency` · `data:webcams` | Pistes, emergency locations, webcam index |
 | `python3 scripts/make_winter_profile.py` | BRouter winter routing profile |
 | `python3 scripts/brand_assets.py` | Logo, icons and social images |

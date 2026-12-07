@@ -1,7 +1,7 @@
-// Persönliches Gehzeit-Modell.
-// Basis: DIN 33466 (DAV-Formel). Daraus lernt firno je Steigungsklasse deinen Faktor
-// (tatsächliche Zeit / DIN-Zeit) und je Bedingung (schneefrei, Winterweg, Tiefschnee) einen Zuschlag.
-// Wenige Daten werden zur Formel bzw. zu Standardwerten hin „geschrumpft“ (Bayes-artige Glättung).
+// Personal walking-time model.
+// Basis: DIN 33466 (DAV formula). From it firno learns your factor per gradient class
+// (actual time / DIN time) and a surcharge per condition (snow-free, winter path, deep snow).
+// Sparse data is "shrunk" towards the formula or default values (Bayesian-style smoothing).
 
 import { NBINS, type BinAgg, type Segment } from './analysis';
 
@@ -30,13 +30,13 @@ export interface ModelTrack {
 }
 
 export interface Model {
-  binFactor: number[]; // je Steigungsklasse
-  binWeight: number[]; // DIN-Sekunden Daten je Klasse
+  binFactor: number[]; // per gradient class
+  binWeight: number[]; // DIN seconds of data per class
   condFactor: Record<Condition, number>;
   condCount: Record<Condition, number>;
   pauseRatio: number;
   globalFactor: number;
-  sigma: number; // Streuung (log) für die Spanne
+  sigma: number; // spread (log) for the range
   sigmaFromData: boolean;
   nTracks: number;
   activity: Activity | 'alle';
@@ -44,7 +44,7 @@ export interface Model {
   loo: { id: string; name?: string; actual: number; predicted: number }[];
 }
 
-const K_BIN = 1500; // Prior-Gewicht (DIN-Sekunden) je Klasse
+const K_BIN = 1500; // prior weight (DIN seconds) per class
 const K_GLOBAL = 2400;
 const K_COND = 3600;
 
@@ -69,18 +69,18 @@ export function fitModel(all: ModelTrack[], activity?: Activity, withLoo = true)
   const binWeight = new Array(NBINS).fill(0);
 
   for (let iter = 0; iter < 6; iter++) {
-    // 1) globaler Faktor
+    // 1) global factor
     let act = 0, din = 0;
     for (const t of tracks) for (const b of t.bins) { act += b.act; din += b.din * condFactor[t.condition]; }
     globalFactor = (act + K_GLOBAL * 1) / (din + K_GLOBAL);
-    // 2) Klassen-Faktoren
+    // 2) class factors
     binFactor = binFactor.map((_, i) => {
       let a = 0, d = 0;
       for (const t of tracks) { a += t.bins[i].act; d += t.bins[i].din * condFactor[t.condition]; }
       binWeight[i] = d;
       return (a + K_BIN * globalFactor) / (d + K_BIN);
     });
-    // 3) Bedingungs-Faktoren (Referenz schneefrei bleibt nahe 1)
+    // 3) condition factors (reference snow-free stays close to 1)
     for (const c of CONDITIONS) {
       let a = 0, p = 0;
       for (const t of tracks) {
@@ -91,7 +91,7 @@ export function fitModel(all: ModelTrack[], activity?: Activity, withLoo = true)
     }
   }
 
-  // Pausenanteil (Median), geschrumpft zu 12 %
+  // Pause ratio (median), shrunk towards 12 %
   const ratios = tracks.filter((t) => t.movingTime && t.pauseTime != null && t.movingTime > 1800).map((t) => t.pauseTime! / t.movingTime!).sort((a, b) => a - b);
   const med = ratios.length ? ratios[Math.floor(ratios.length / 2)] : 0.12;
   const pauseRatio = Math.min(0.6, (med * ratios.length + 0.12 * 2) / (ratios.length + 2));
@@ -101,7 +101,7 @@ export function fitModel(all: ModelTrack[], activity?: Activity, withLoo = true)
     sigma: 0.15, sigmaFromData: false, nTracks: tracks.length, activity: usedActivity, activityFallback, loo: [],
   };
 
-  // Kreuzvalidierung: jede Tour mit den übrigen vorhersagen
+  // Cross-validation: predict each tour from the others
   if (withLoo && tracks.length >= 4) {
     const logs: number[] = [];
     for (const t of tracks) {
@@ -131,13 +131,13 @@ function predictBins(m: Model, bins: BinAgg[], cond: Condition): number {
 
 export interface Prediction {
   moving: number; pause: number; total: number;
-  low: number; high: number; // Spanne (80 %) der Gesamtzeit
+  low: number; high: number; // range (80 %) of the total time
   din: number;
-  cumTime: number[]; // Bewegungszeit kumuliert an jedem Abschnittsende (inkl. Pausen anteilig)
+  cumTime: number[]; // moving time accumulated at the end of each segment (incl. pro-rata pauses)
   cumDist: number[];
 }
 
-/** Vorhersage für eine Route (Abschnitte aus analyze()). buffer: zusätzlicher Faktor, z. B. 1.1 */
+/** Prediction for a route (segments from analyze()). buffer: additional factor, e.g. 1.1 */
 export function predict(m: Model, segments: Segment[], cond: Condition, buffer = 1): Prediction {
   const cumTime: number[] = [0];
   const cumDist: number[] = [segments[0]?.d0 ?? 0];
@@ -150,11 +150,11 @@ export function predict(m: Model, segments: Segment[], cond: Condition, buffer =
   }
   const pause = moving * m.pauseRatio;
   const total = moving + pause;
-  const z = 1.2816; // 80 %-Intervall
+  const z = 1.2816; // 80 % interval
   return { moving, pause, total, low: total * Math.exp(-z * m.sigma), high: total * Math.exp(z * m.sigma), din, cumTime, cumDist };
 }
 
-/** Erwartete Uhrzeit an Distanz d (Meter) bei Startzeit start (ms). */
+/** Expected time at distance d (metres) for start time start (ms). */
 export function timeAtDistance(p: Prediction, d: number): number {
   const { cumDist, cumTime } = p;
   if (d <= cumDist[0]) return 0;
@@ -167,7 +167,7 @@ export function timeAtDistance(p: Prediction, d: number): number {
   return cumTime[cumTime.length - 1];
 }
 
-/** Persönliche Geschwindigkeit relativ zur DIN-Formel (1.2 = 20 % schneller). */
+/** Personal speed relative to the DIN formula (1.2 = 20 % faster). */
 export function relativeSpeed(m: Model): number[] {
   return m.binFactor.map((f) => 1 / f);
 }

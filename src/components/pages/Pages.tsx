@@ -37,19 +37,19 @@ export function PageFooter() {
   );
 }
 
-/** Platzhalter, die der Betreiber vor dem Livegang ausfüllen muss. */
+/** Placeholders the operator must fill in before going live. */
 
-// ---------------------------------------------------------------- Konto
+// ---------------------------------------------------------------- Account
 export function AccountPage() {
   const s = useApp();
   const u = s.user;
   const [name, setName] = useState(s.profile?.displayName ?? '');
   const [settings, setSettings] = useState<UserSettings>(s.profile?.settings ?? DEFAULT_SETTINGS);
   const [busy, setBusy] = useState<string | null>(null);
-  // Mir freigegebene Touren anderer gehören nicht zu meinem Konto (Export, Pausieren, Löschen, Zähler).
+  // Other people's tours shared with me don't belong to my account (export, pausing, deleting, counters).
   const ownTracks = s.tracks.filter((t) => !t.ownerUid || t.ownerUid === s.user?.uid);
   const [err, setErr] = useState<string | null>(null);
-  // Profil kommt ggf. erst nach dem ersten Rendern (Direktaufruf von /konto) – Formular dann befüllen.
+  // The profile may only arrive after the first render (direct visit to /konto) – fill the form then.
   const loadedAt = s.profile?.updatedAt;
   useEffect(() => {
     if (!s.profile) return;
@@ -175,8 +175,8 @@ export function AccountPage() {
   );
 }
 
-// ---------------------------------------------------------------- Rechtliches
-export function ImpressumPage() {
+// ---------------------------------------------------------------- Legal
+export function LegalNoticePage() {
   return (
     <Page title="Impressum">
       <section>
@@ -199,7 +199,7 @@ export function ImpressumPage() {
   );
 }
 
-export function DatenschutzPage() {
+export function PrivacyPage() {
   return (
     <Page title="Datenschutz" lead="Kurz gesagt: firno speichert nur, was für die Funktionen nötig ist, nutzt kein Tracking und keine Werbung.">
       <section>
@@ -279,7 +279,7 @@ const SOURCES: [string, string, string, string][] = [
   ['Icons', 'Lucide', 'ISC', 'https://lucide.dev'],
 ];
 
-export function QuellenPage() {
+export function SourcesPage() {
   return (
     <Page title="Quellen & Lizenzen" lead="firno baut auf offenen Daten und Open-Source-Software auf. Herzlichen Dank an alle Projekte!">
       <div className="table-wrap">
@@ -308,7 +308,7 @@ const FAQ: [string, ReactNode][] = [
   ['Welche GPX-Dateien funktionieren?', <>Aufzeichnungen (Tracks) von komoot, Garmin, Strava, Suunto, alpenvereinaktiv, Outdooractive u. a. sowie Routen. Für das Tempo-Modell braucht firno Zeitstempel.</>],
 ];
 
-export function HilfePage() {
+export function HelpPage() {
   const [q, setQ] = useState('');
   const list = FAQ.filter(([t]) => t.toLowerCase().includes(q.toLowerCase()));
   return (

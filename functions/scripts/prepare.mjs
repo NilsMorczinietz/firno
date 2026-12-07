@@ -1,6 +1,6 @@
-// Vor dem Build: gemeinsame Dateien aus dem Frontend übernehmen (eine Quelle, kein Kopieren von Hand).
-//  - Lawinenregionen (GeoJSON) für die Regionssuche
-//  - Track-Codec (src/lib/codec.ts) für die Freigabe-Synchronisierung
+// Before the build: pull shared files from the frontend (single source, no manual copying).
+//  - Avalanche regions (GeoJSON) for the region lookup
+//  - Track codec (src/lib/codec.ts) for share syncing
 import { mkdirSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 
 mkdirSync('lib', { recursive: true });
@@ -9,10 +9,10 @@ const codec = readFileSync('../src/lib/codec.ts', 'utf8').replace(
   "import type { TrackPoint } from './geo';",
   'export interface TrackPoint { lat: number; lon: number; ele: number | null; t: number | null }',
 );
-writeFileSync('src/codec.gen.ts', `// AUTOMATISCH ERZEUGT aus src/lib/codec.ts – nicht bearbeiten.\n${codec}`);
-// Logo-Daten (Schriftzug) und Schriften für das Vorschaubild geteilter Routen
+writeFileSync('src/codec.gen.ts', `// AUTO-GENERATED from src/lib/codec.ts – do not edit.\n${codec}`);
+// Logo data (wordmark) and fonts for the preview image of shared routes
 const brand = readFileSync('../src/lib/brand.ts', 'utf8');
-writeFileSync('src/brand.gen.ts', `// AUTOMATISCH ERZEUGT aus src/lib/brand.ts – nicht bearbeiten.\n${brand.replace(/^\/\/ Erzeugt.*\n/, '')}`);
+writeFileSync('src/brand.gen.ts', `// AUTO-GENERATED from src/lib/brand.ts – do not edit.\n${brand.replace(/^\/\/ (?:Generated|Erzeugt).*\n/, '')}`);
 mkdirSync('lib/fonts', { recursive: true });
 for (const f of ['Gloock-Regular.ttf', 'InterLatin-SemiBold.ttf', 'InterLatin-Medium.ttf', 'InterLatinExt-SemiBold.ttf', 'InterLatinExt-Medium.ttf']) {
   copyFileSync(`../scripts/fonts/${f}`, `lib/fonts/${f}`);

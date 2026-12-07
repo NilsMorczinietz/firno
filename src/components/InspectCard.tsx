@@ -17,7 +17,7 @@ import type { SheetHeadProps } from './useSheet';
 import { useIsMobile } from '../hooks';
 import type { LatLon } from '../lib/geo';
 
-/** Schwebende Ortsinfo (Desktop/Tablet). Auf dem Handy zeigt die Seitenleiste sie als Sheet. */
+/** Floating place info (desktop/tablet). On the phone the sidebar shows it as a sheet. */
 export function InspectCard() {
   const p = useApp((s) => s.inspect);
   const mobile = useIsMobile();
@@ -25,7 +25,7 @@ export function InspectCard() {
   return <InspectView p={p} />;
 }
 
-/** Ortsinfo; mit `head` als Inhalt des Bottom-Sheets (Kopfzeile ziehbar, Kurzinfo für die eingeklappte Stufe). */
+/** Place info; with `head` as the content of the bottom sheet (draggable header, summary for the collapsed stop). */
 export function InspectView({ p, head }: { p: LatLon; head?: SheetHeadProps }) {
   const setInspect = useApp((s) => s.setInspect);
   const report = useApp((s) => s.avalanche);
@@ -62,7 +62,7 @@ export function InspectView({ p, head }: { p: LatLon; head?: SheetHeadProps }) {
   const sun = sunTimes(p.lat, p.lon);
   const b = region ? bulletinFor(report, region.id) : null;
   const verdict = b && slope && ele != null && b.maxLevel > 0 ? judge(riskParams(b), slope.slope, ele, slope.aspect) : null;
-  // Auslaufbereich: kann eine Lawine aus einem kritischen Hang oberhalb diese Stelle erreichen?
+  // Runout zone: can an avalanche from a critical slope above reach this spot?
   const [run, setRun] = useState<RunoutInfo | null>(null);
   const hasBulletin = !!b && b.maxLevel > 0;
   useEffect(() => {
@@ -87,7 +87,7 @@ export function InspectView({ p, head }: { p: LatLon; head?: SheetHeadProps }) {
   );
   const actions = (
     <div className="toolbar">
-      <button type="button" className="btn sm" onClick={() => { const s = useApp.getState(); s.setTab('planen'); s.setPlan({ drawing: true }); addWaypoint(p); s.setInspect(null); }}><Route size={16} /> Route ab hier</button>
+      <button type="button" className="btn sm" onClick={() => { const s = useApp.getState(); s.setTab('plan'); s.setPlan({ drawing: true }); addWaypoint(p); s.setInspect(null); }}><Route size={16} /> Route ab hier</button>
       <button type="button" className="btn sm" onClick={() => openDialog({ type: 'emergency', lat: p.lat, lon: p.lon })}><Phone size={16} /> Notfall</button>
     </div>
   );

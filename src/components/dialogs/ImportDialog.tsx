@@ -18,7 +18,7 @@ export function ImportDialog({ files, kind }: { files: File[]; kind?: ImportItem
   const [done, setDone] = useState(0);
   const [skip, setSkip] = useState<Set<string>>(new Set());
 
-  // Art kommt aus dem Reiter „Touren“ (gemacht) bzw. „Planen“ (geplant); ohne Reiter (z. B. Datei abgelegt) nach Dateiinhalt
+  // Kind comes from the „Touren“ tab (done) or „Planen“ tab (planned); without a tab (e.g. file dropped) from the file content
   useEffect(() => { parseFiles(files).then((raw) => { const today = localDateString(); const it = kind ? raw.map((x) => ({ ...x, kind, date: kind === 'plan' && x.date < today ? today : x.date })) : raw; setItems(it); setSkip(new Set(it.filter((x) => x.error || x.warn?.startsWith('Sieht aus')).map((x) => x.id))); }); }, [files, kind]);
 
   const ok = (items ?? []).filter((i) => !i.error);
@@ -41,8 +41,8 @@ export function ImportDialog({ files, kind }: { files: File[]; kind?: ImportItem
         toast({ kind: 'success', text: `${r.saved.length} ${r.saved.length === 1 ? 'Tour' : 'Touren'} gespeichert.${learned ? ' Dein Tempo-Modell wurde aktualisiert.' : ''}` });
       }
       s.closeDialog();
-      s.setTab('touren');
-      if (valid.length) s.setTab(nPlan > nTrack ? 'planen' : 'touren');
+      s.setTab('tours');
+      if (valid.length) s.setTab(nPlan > nTrack ? 'plan' : 'tours');
       if (r.saved.length === 1) s.select(r.saved[0]);
     } catch (e) { toast({ kind: 'error', text: (e as Error).message }); }
     setBusy(false);
@@ -50,7 +50,7 @@ export function ImportDialog({ files, kind }: { files: File[]; kind?: ImportItem
 
   const preview = (it: ImportItem) => {
     s.closeDialog();
-    if (it.kind === 'plan' || !s.user) { s.setTab('planen'); void importRoute(it.points.map((p) => ({ ...p, t: null })), it.name); }
+    if (it.kind === 'plan' || !s.user) { s.setTab('plan'); void importRoute(it.points.map((p) => ({ ...p, t: null })), it.name); }
     else { s.setSelectedPoints(it.points); }
     flyToBounds(bboxOf(it.points));
   };

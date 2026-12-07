@@ -1,4 +1,4 @@
-// Kleinere Dialoge: Bestätigen, Markierung, Teilen, Tastenkürzel.
+// Smaller dialogs: confirm, marker, share, keyboard shortcuts.
 import { useState } from 'react';
 import { Copy, Link2, Trash2, Share2, Eye, Pencil, Users } from 'lucide-react';
 import { Modal, Alert, Spinner, InfoTip } from '../ui';

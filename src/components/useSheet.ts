@@ -1,6 +1,6 @@
-// Bottom-Sheet für das Handy: folgt dem Finger, rastet mit Schwung in drei Stufen ein.
-// Ziehen geht an der Kopfzeile (Griff + Reiter) und am Inhalt: nach oben vergrößert es das Sheet,
-// nach unten verkleinert es, sobald der Inhalt ganz oben steht (wie in Karten-Apps üblich).
+// Bottom sheet for the phone: follows the finger, snaps into three stops with momentum.
+// Dragging works on the header (handle + tabs) and on the content: upward enlarges the sheet,
+// downward shrinks it once the content is scrolled to the top (as usual in map apps).
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent, type MouseEvent as RMouseEvent } from 'react';
 import { useApp } from '../store/app';
@@ -34,7 +34,7 @@ export function useBottomSheet() {
   const pid = useRef<number | null>(null);
   const suppress = useRef(false);
 
-  /** Position setzen (y = Verschiebung nach unten in px). `live` = während des Ziehens. */
+  /** Set the position (y = downward offset in px). `live` = while dragging. */
   const apply = useCallback((y: number, live = false) => {
     const el = aside.current;
     if (!el) return;
@@ -48,7 +48,7 @@ export function useBottomSheet() {
     if (!live) el.style.setProperty('--sheet-hidden', `${Math.max(0, Math.round(y))}px`);
   }, []);
 
-  // Höhe der Karte und der Kopfzeile messen (Drehen, Tastatur, Reiter ↔ Ortsinfo).
+  // Measure the height of the map and the header (rotation, keyboard, tabs ↔ place info).
   useLayoutEffect(() => {
     const el = aside.current;
     if (!el) return;
@@ -87,7 +87,7 @@ export function useBottomSheet() {
     const g = geoRef.current;
     const max = g.H - g.peek;
     let o = d.off0 + (y - d.y0);
-    if (o < 0) o /= 3; else if (o > max) o = max + (o - max) / 3; // Gummiband an den Enden
+    if (o < 0) o /= 3; else if (o > max) o = max + (o - max) / 3; // rubber band at the ends
     const now = performance.now(), dt = now - d.t;
     if (dt > 0) d.v = 0.7 * ((y - d.last) / dt) + 0.3 * d.v;
     d.t = now; d.last = y;
@@ -99,10 +99,10 @@ export function useBottomSheet() {
     aside.current?.classList.remove('dragging');
     if (!d) return;
     const g = geoRef.current;
-    const v = performance.now() - d.t > 90 ? 0 : d.v; // Finger zuletzt still → kein Schwung
+    const v = performance.now() - d.t > 90 ? 0 : d.v; // finger was still last → no momentum
     const cur = off.current;
     const snaps = SHEET_STATES.map((st) => ({ st, o: g.H - sheetVisible(st, g) }));
-    // Position mit Schwung hochrechnen, dann nächste Stufe; ein deutliches Wischen wechselt mindestens eine Stufe
+    // Project the position with momentum, then pick the nearest stop; a clear swipe changes at least one stop
     const proj = cur + v * 200;
     let best = [...snaps].sort((a, b) => Math.abs(a.o - proj) - Math.abs(b.o - proj))[0];
     const from = useApp.getState().sheet;
@@ -114,7 +114,7 @@ export function useBottomSheet() {
     apply(best.o);
   }, [apply]);
 
-  // Ziehen am Inhalt (Touch, damit Scrollen und Ziehen sauber getrennt werden)
+  // Dragging the content (touch, so scrolling and dragging are cleanly separated)
   useEffect(() => {
     const el = aside.current;
     if (!mobile || !el) return;

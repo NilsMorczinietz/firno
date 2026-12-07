@@ -4,14 +4,14 @@ import { weatherIcon } from '../services/weather';
 import { DANGER } from '../services/avalanche';
 import { WORDMARK } from '../lib/brand';
 
-/** Größe des Schriftzugs „firno“ (Gloock, als Umriss – keine Webschrift nötig) zu einer x-Höhe in px. */
+/** Size of the „firno“ wordmark (Gloock, as outline – no web font needed) for an x-height in px. */
 export function wordmarkSize(xHeight: number) {
   const [, , w, h] = WORDMARK.viewBox.split(' ').map(Number);
   const k = xHeight / WORDMARK.xHeight;
   return { width: Math.round(w * k * 10) / 10, height: Math.round(h * k * 10) / 10 };
 }
 
-/** Schriftzug „firno“ in currentColor. `xHeight` = Höhe der Kleinbuchstaben in px. */
+/** „firno“ wordmark in currentColor. `xHeight` = height of the lowercase letters in px. */
 export function Wordmark({ xHeight = 12, className }: { xHeight?: number; className?: string }) {
   const { width, height } = wordmarkSize(xHeight);
   return (
@@ -22,7 +22,7 @@ export function Wordmark({ xHeight = 12, className }: { xHeight?: number; classN
 }
 
 export interface ActionItem { icon: ReactNode; label: string; onClick: () => void; pressed?: boolean; disabled?: boolean; tone?: 'plan' | 'danger' }
-/** Gleich breite Aktionskacheln (Symbol über Text) – wie die Aktionsleisten bekannter Karten-Apps. */
+/** Equal-width action tiles (icon above text) – like the action bars of well-known map apps. */
 export function ActionBar({ items, label }: { items: ActionItem[]; label: string }) {
   return (
     <div className="actions" role="toolbar" aria-label={label} style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
@@ -36,7 +36,7 @@ export function ActionBar({ items, label }: { items: ActionItem[]; label: string
   );
 }
 
-/** Kleines „?“ mit Erklärung – hält Seiten aufgeräumt. */
+/** Small „?“ with an explanation – keeps pages tidy. */
 export function InfoTip({ children, label = 'Erklärung anzeigen', size = 16 }: { children: ReactNode; label?: string; size?: number }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
@@ -87,8 +87,8 @@ export function InfoTip({ children, label = 'Erklärung anzeigen', size = 16 }: 
 export function Modal({ title, onClose, children, footer, wide, labelledBy }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean; labelledBy?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const hid = useId();
-  // onClose ist oft eine Inline-Funktion: per Ref aktuell halten, damit der Effekt nur beim Öffnen läuft
-  // (sonst springt der Fokus bei jedem Neuzeichnen zurück ins erste Feld).
+  // onClose is often an inline function: keep it current via a ref so the effect only runs on open
+  // (otherwise focus jumps back to the first field on every re-render).
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
@@ -152,7 +152,7 @@ export function WxIcon({ code, isDay = true, size = 20 }: { code: number; isDay?
 
 export function DangerBadge({ level, size = 28 }: { level: number; size?: number }) {
   const d = DANGER[Math.max(0, Math.min(5, level))];
-  // Quadratisch, Schrift passend zur Größe (16 px in der Kurzinfo … 44 px im Lawinenbericht) – die Ziffer bleibt mittig
+  // Square, font matched to the size (16 px in the summary … 44 px in the avalanche bulletin) – the digit stays centred
   const box = { width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.56)), borderRadius: Math.max(3, Math.round(size / 7)) };
   const style = level === 5
     ? { ...box, background: 'repeating-conic-gradient(#d00 0 25%, #111 0 50%) 0 0 / 10px 10px', color: '#fff' }
@@ -160,7 +160,7 @@ export function DangerBadge({ level, size = 28 }: { level: number; size?: number
   return <span className="danger-badge" style={style} aria-label={`Gefahrenstufe ${level}: ${d.label}`}><span>{level || '–'}</span></span>;
 }
 
-/** Vorschau-Linie einer Tour als SVG */
+/** Preview line of a tour as SVG */
 export function TrackThumb({ coords, color = 'var(--accent)' }: { coords: [number, number][]; color?: string }) {
   if (coords.length < 2) return <div className="thumb" />;
   let w = 180, s = 90, e = -180, n = -90;
@@ -178,7 +178,7 @@ export function TrackThumb({ coords, color = 'var(--accent)' }: { coords: [numbe
 }
 
 export interface MenuItem { label: string; icon?: ReactNode; onClick: () => void; danger?: boolean; disabled?: boolean }
-/** „⋮“-Menü für Listeneinträge (wie in der Standortplanung). */
+/** „⋮“ menu for list entries (as in the site planning). */
 export function KebabMenu({ items, label }: { items: MenuItem[]; label: string }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -208,7 +208,7 @@ export function KebabMenu({ items, label }: { items: MenuItem[]; label: string }
   );
 }
 
-/** Aufklappbarer Abschnitt mit grauer Kopfzeile – gleiche Optik wie die Ebenen-Kategorien. */
+/** Expandable section with a grey header – same look as the layer categories. */
 export function Section({ title, children, defaultOpen = true, aside }: { title: ReactNode; children: ReactNode; defaultOpen?: boolean; aside?: ReactNode }) {
   const [open, setOpen] = useState(defaultOpen);
   return (

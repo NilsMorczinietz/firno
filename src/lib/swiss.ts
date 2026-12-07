@@ -1,7 +1,7 @@
-// Schweizer Landeskoordinaten LV95 (EPSG:2056) ⇄ WGS84 – Näherungsformeln von swisstopo
-// („Näherungslösungen für die direkte Transformation CH1903 ⇔ WGS84“), Genauigkeit ~1 m: reicht für Notruf und Stationen.
+// Swiss national coordinates LV95 (EPSG:2056) ⇄ WGS84 – approximation formulas by swisstopo
+// ("Näherungslösungen für die direkte Transformation CH1903 ⇔ WGS84"), accuracy ~1 m: good enough for emergency calls and stations.
 
-/** WGS84 → LV95 (E, N) in Metern. */
+/** WGS84 → LV95 (E, N) in metres. */
 export function toLV95(lat: number, lon: number): { e: number; n: number } {
   const p = (lat * 3600 - 169028.66) / 10000;
   const l = (lon * 3600 - 26782.5) / 10000;
@@ -18,7 +18,7 @@ export function fromLV95(e: number, n: number): { lat: number; lon: number } {
   return { lat: (lat * 100) / 36, lon: (lon * 100) / 36 };
 }
 
-/** Anzeige wie auf Schweizer Karten: „2 600 000 / 1 200 000“. */
+/** Display as on Swiss maps: "2 600 000 / 1 200 000". */
 export function formatLV95(lat: number, lon: number): string {
   const { e, n } = toLV95(lat, lon);
   const f = (v: number) => Math.round(v).toLocaleString('de-CH').replace(/[’']/g, ' ');

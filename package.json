@@ -18,7 +18,7 @@
     "deploy": "npm run build && firebase deploy --project firno-de",
     "test:functions": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions --project demo-firno 'node tests/functions/emulator.test.mjs'",
     "data:contours": "node scripts/build-contours.mjs",
-    "data:steige": "node scripts/fetch-steige.mjs"
+    "data:via-ferrata": "node scripts/fetch-via-ferrata.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",

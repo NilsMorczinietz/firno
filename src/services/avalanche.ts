@@ -1,6 +1,6 @@
-// Lawinenlageberichte (EAWS/CAAML v6) für Bayern, Österreich, die Schweiz und Südtirol.
-// Quellen: static.avalanche.report (alle EAWS-Dienste, eine Datei je Dienst und Tag) und für die Schweiz direkt das SLF
-// (aws.slf.ch – deutsch und ~70 KB statt 4,5 MB englisch mit eingebetteten Geometrien bei avalanche.report).
+// Avalanche bulletins (EAWS/CAAML v6) for Bavaria, Austria, Switzerland and South Tyrol.
+// Sources: static.avalanche.report (all EAWS services, one file per service and day) and for Switzerland the SLF directly
+// (aws.slf.ch – German and ~70 KB instead of 4.5 MB English with embedded geometries on avalanche.report).
 
 import { getJSON, NetError } from '../lib/net';
 import { pointInGeometry } from '../lib/geo';
@@ -39,7 +39,7 @@ export const PROVIDERS: Record<string, { name: string; url: string }> = {
   'CH': { name: 'WSL-Institut für Schnee- und Lawinenforschung SLF', url: 'https://www.slf.ch/de/lawinenbulletin-und-schneesituation/' },
   'IT-32-BZ': { name: 'Lawinenwarndienst Südtirol', url: 'https://lawinen.report/' },
 };
-/** Dienst zu einer Regions-ID (AT-07-14-01 → AT-07, CH-2224 → CH, IT-32-BZ-01-02 → IT-32-BZ). */
+/** Service for a region ID (AT-07-14-01 → AT-07, CH-2224 → CH, IT-32-BZ-01-02 → IT-32-BZ). */
 export function providerOf(regionId: string): string {
   if (regionId.startsWith('CH')) return 'CH';
   if (regionId.startsWith('IT-32-BZ')) return 'IT-32-BZ';
@@ -68,7 +68,7 @@ type RawBulletin = {
 
 function localDate(d: Date) { return d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' }); }
 
-/** Welche Berichtstage kommen in Frage? Ab 17 Uhr erscheint der Bericht für morgen. */
+/** Which bulletin days are candidates? From 5 pm the bulletin for tomorrow is published. */
 export function candidateDates(now = new Date()): string[] {
   const hour = Number(now.toLocaleString('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', hour12: false }));
   const day = 86400_000;
@@ -76,7 +76,7 @@ export function candidateDates(now = new Date()): string[] {
   return hour >= 17 ? [tomorrow, today] : [today, yesterday];
 }
 
-/** Texte kommen teils mit HTML-Zeilenumbrüchen (SLF: „<br/>“) – als reiner Text mit Zeilenumbrüchen ausgeben. */
+/** Texts sometimes come with HTML line breaks (SLF: "<br/>") – output as plain text with line breaks. */
 const plain = (t?: string) => (t ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
 function parse(raw: { bulletins: RawBulletin[]; customData?: { ALBINA?: { generalHeadline?: string } } }, _provider: string, names: Map<string, string>): RegionBulletin[] {
@@ -92,7 +92,7 @@ function parse(raw: { bulletins: RawBulletin[]; customData?: { ALBINA?: { genera
     const problems: Problem[] = (b.avalancheProblems ?? []).map((p) => ({
       type: p.problemType, aspects: p.aspects ?? [], elevation: p.elevation ? { lower: p.elevation.lowerBound, upper: p.elevation.upperBound } : undefined, period: p.validTimePeriod ?? 'all_day',
     }));
-    // SLF: keine „avalancheActivity“, die Gefahrenbeschreibung steht bei den Lawinenproblemen
+    // SLF: no "avalancheActivity"; the danger description is in the avalanche problems
     const problemText = [...new Set((b.avalancheProblems ?? []).map((p) => plain(p.comment)).filter(Boolean))].join('\n\n');
     for (const r of b.regions) {
       out.push({
@@ -100,7 +100,7 @@ function parse(raw: { bulletins: RawBulletin[]; customData?: { ALBINA?: { genera
         highlights: plain(b.avalancheActivity?.highlights), activity: plain(b.avalancheActivity?.comment) || problemText, snowpack: plain(b.snowpackStructure?.comment),
         tendency: b.tendency?.map((t) => plain(t.highlights ?? t.comment)).filter(Boolean).join(' ') ?? '',
         headline, validFrom: b.validTime.startTime, validTo: b.validTime.endTime, published: b.publicationTime, lang: b.lang,
-        // Euregio-Dateien enthalten auch Nachbarregionen (Tirol in der Südtirol-Datei) → Dienst aus der Regions-ID
+        // Euregio files also contain neighbouring regions (Tyrol in the South Tyrol file) → service from the region ID
         provider: providerOf(r.regionID),
       });
     }
@@ -121,13 +121,13 @@ export async function loadAvalancheReport(date?: string): Promise<AvalancheRepor
   const byRegion = new Map<string, RegionBulletin>();
   const missing: string[] = [];
   let usedDate = dates[0];
-  // Alle Dienste parallel; ein fehlender Bericht (z. B. Niederösterreich außerhalb der Saison) ist kein Fehler
+  // All services in parallel; a missing bulletin (e.g. Lower Austria out of season) is not an error
   const results = await Promise.all(Object.keys(PROVIDERS).map(async (prov) => {
-    if (prov === 'CH' && !date) { // SLF direkt: immer der aktuell gültige Bericht (erscheint um 17 Uhr für den Folgetag, Update um 8 Uhr)
+    if (prov === 'CH' && !date) { // SLF directly: always the currently valid bulletin (published at 5 pm for the next day, updated at 8 am)
       try {
         const raw = await getJSON<{ bulletins: RawBulletin[] }>('https://aws.slf.ch/api/bulletin/caaml/de/json', { ttl: 15 * 60_000, source: PROVIDERS.CH.name });
         return { prov, rows: parse(raw, prov, names), d: null as string | null };
-      } catch { /* weiter mit avalanche.report */ }
+      } catch { /* fall back to avalanche.report */ }
     }
     for (const d of dates) {
       try {
@@ -135,7 +135,7 @@ export async function loadAvalancheReport(date?: string): Promise<AvalancheRepor
         return { prov, rows: parse(raw, prov, names), d };
       } catch (e) {
         if (!(e instanceof NetError) || e.kind !== 'notfound') {
-          if (prov === 'DE-BY' || prov === 'AT-07') throw e; // Kerngebiet: Fehler zeigen; sonst nur „fehlt“
+          if (prov === 'DE-BY' || prov === 'AT-07') throw e; // Core area: show the error; otherwise just "missing"
           return { prov, rows: null, d: null };
         }
       }
@@ -144,21 +144,21 @@ export async function loadAvalancheReport(date?: string): Promise<AvalancheRepor
   }));
   for (const r of results) {
     if (!r.rows) { missing.push(r.prov); continue; }
-    // eigener Dienst hat Vorrang vor der Kopie in einer Nachbardatei
+    // the region's own service takes precedence over the copy in a neighbouring file
     for (const rb of r.rows) if (!byRegion.has(rb.regionId) || rb.provider === r.prov) byRegion.set(rb.regionId, rb);
     if (r.prov === 'DE-BY' && r.d) usedDate = r.d;
   }
   return { date: usedDate, byRegion, missing };
 }
 
-/** Region (Mikroregion) an einer Koordinate. */
+/** Region (micro-region) at a coordinate. */
 export async function regionAt(lat: number, lon: number): Promise<{ id: string; name: string } | null> {
   const fc = await avalancheRegions();
   for (const f of fc.features) if (pointInGeometry(lon, lat, f.geometry)) return { id: String(f.properties!.id), name: String(f.properties!.name) };
   return null;
 }
 
-/** Bericht zu einer Mikroregion – Unterregionen (AT-07-14-01) erben vom Eltern-Eintrag, falls nötig. */
+/** Bulletin for a micro-region – sub-regions (AT-07-14-01) inherit from the parent entry if needed. */
 export function bulletinFor(report: AvalancheReport | null, id: string | null | undefined): RegionBulletin | null {
   if (!report || !id) return null;
   let key = id;

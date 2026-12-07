@@ -1,5 +1,5 @@
-// Firebase-Initialisierung. Die Web-Konfiguration ist öffentlich (kein Geheimnis);
-// geschützt werden die Daten durch Authentifizierung und die Firestore-Regeln.
+// Firebase initialisation. The web config is public (not a secret);
+// the data is protected by authentication and the Firestore rules.
 import { initializeApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, browserLocalPersistence, setPersistence } from 'firebase/auth';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator, memoryLocalCache, type Firestore } from 'firebase/firestore';
@@ -12,7 +12,7 @@ const firebaseConfig = {
   storageBucket: 'firno-de.firebasestorage.app',
   messagingSenderId: '219231123625',
   appId: '1:219231123625:web:5c0fa5111aee9b874d51b8',
-  // measurementId absichtlich nicht genutzt: keine Analyse-Cookies ohne Einwilligung (TTDSG/DSGVO).
+  // measurementId intentionally unused: no analytics cookies without consent (TTDSG/GDPR).
 };
 
 export const app = initializeApp(firebaseConfig);
@@ -37,8 +37,8 @@ if (USE_EMULATORS) {
   connectFunctionsEmulator(functions, host, 5001);
 }
 
-// Diese Datei wird nur per dynamischem Import geladen (src/services/fb.ts) – Firebase ist ~200 KB groß und
-// soll den Kartenstart nicht bremsen. Deshalb hier alle benötigten SDK-Funktionen gebündelt weiterreichen.
+// This file is only loaded via dynamic import (src/services/fb.ts) – Firebase is ~200 KB and
+// must not slow down the map start. So all required SDK functions are re-exported here in one bundle.
 export {
   collection, collectionGroup, doc, getDoc, getDocs, onSnapshot, orderBy, query, setDoc, updateDoc, where, writeBatch, deleteDoc,
   arrayUnion, arrayRemove, deleteField,

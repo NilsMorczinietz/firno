@@ -1,8 +1,8 @@
-// Erzeugt public/data/webcams.geojson: Standorte der Webcams im App-Gebiet
-//  - foto-webcam.eu (Allgäu, Bayerische Voralpen, Vorarlberg, Tirol, Salzburg-West)
-//  - Panomax (Panoramakameras, viele mit 360°; Bayern, Österreich, Schweiz, Südtirol/Trentino)
-// Die Bilder selbst werden erst beim Antippen direkt beim Anbieter geladen (Quelle wird angezeigt und verlinkt).
-// Aufruf: npm run data:webcams   (gelegentlich ausführen – neue Kameras kommen selten hinzu)
+// Generates public/data/webcams.geojson: webcam locations within the app area
+//  - foto-webcam.eu (Allgäu, Bavarian Prealps, Vorarlberg, Tyrol, western Salzburg)
+//  - Panomax (panorama cameras, many 360°; Bavaria, Austria, Switzerland, South Tyrol/Trentino)
+// The images themselves are only loaded from the provider on tap (source is shown and linked).
+// Usage: npm run data:webcams   (run occasionally; new cameras are rarely added)
 
 import { writeFileSync, mkdirSync } from 'node:fs';
 
@@ -26,12 +26,12 @@ const fotoWebcam = cams
     },
   }));
 
-// Panomax: öffentliche Liste aller Kameras (api.panomax.com, CORS offen)
+// Panomax: public list of all cameras (api.panomax.com, CORS open)
 const PMX_AREA = { w: 5.9, e: 17.2, s: 46.2, n: 48.0 };
 const pmxRes = await fetch('https://api.panomax.com/1.0/instances/lists/public', { headers: { 'User-Agent': 'firno-build/1.0 (data refresh script)' } });
 if (!pmxRes.ok) throw new Error(`panomax.com → HTTP ${pmxRes.status}`);
 const pmxList = await pmxRes.json();
-/** Bild für das Popup: Panoramastreifen ~450 px hoch (scrollbar), sonst das nächstkleinere */
+/** Image for the popup: panorama strip ~450 px tall (scrollable), otherwise the next smaller one */
 const pmxImage = (imgs) => {
   const sorted = [...(imgs ?? [])].sort((a, b) => Number(a.height) - Number(b.height));
   return (sorted.find((i) => Number(i.height) >= 400) ?? sorted.at(-1))?.url ?? null;
@@ -47,7 +47,7 @@ const panomax = pmxList
       geometry: { type: 'Point', coordinates: [Math.round(c.lon * 1e5) / 1e5, Math.round(c.lat * 1e5) / 1e5] },
       properties: {
         id: `pmx-${c.id}`, n: c.name, ele: Number(c.elevation) || null,
-        // Panomax liefert keine eindeutige Blickrichtung für Teilpanoramen → Blickfeld nur bei 360°
+        // Panomax gives no clear view direction for partial panoramas → field of view only for 360°
         dir: fov && fov >= 360 ? 0 : null, fov: fov && fov >= 360 ? 360 : fov, r: fov && fov >= 360 ? 3 : null,
         img: pmxImage(c.images), link: c.webcamUrl, off: 0, src: 'pmx',
       },
@@ -58,4 +58,4 @@ const panomax = pmxList
 const features = [...fotoWebcam, ...panomax];
 
 writeFileSync(new URL('webcams.geojson', OUT), JSON.stringify({ type: 'FeatureCollection', features }));
-console.log(`webcams.geojson: ${fotoWebcam.length} foto-webcam.eu + ${panomax.length} Panomax = ${features.length} Kameras`);
+console.log(`webcams.geojson: ${fotoWebcam.length} foto-webcam.eu + ${panomax.length} Panomax = ${features.length} cameras`);

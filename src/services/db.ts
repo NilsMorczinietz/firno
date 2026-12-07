@@ -1,5 +1,5 @@
-// Firestore-Zugriff: Touren, Pläne, Freigaben, Profil.
-// Das Firebase-SDK wird erst bei Bedarf geladen (siehe ./fb) – jede Funktion holt es sich per `await fb()`.
+// Firestore access: tours, plans, shares, profile.
+// The Firebase SDK is only loaded on demand (see ./fb) – each function gets it via `await fb()`.
 import { fb, lazySubscribe } from './fb';
 import { decodeTrack, encodeTrack } from '../lib/codec';
 import type { BBox, TrackPoint } from '../lib/geo';
@@ -27,7 +27,7 @@ export interface DayConditions {
   updatedAt?: number;
 }
 
-export interface PlanInfo { startTime: string; buffer: number; predicted: { total: number; low: number; high: number; moving: number } | null; profile?: string; waypoints?: { lat: number; lon: number }[]; /** umgangene Stellen (Winterrouting) */ avoid?: { lat: number; lon: number; r: number }[] }
+export interface PlanInfo { startTime: string; buffer: number; predicted: { total: number; low: number; high: number; moving: number } | null; profile?: string; waypoints?: { lat: number; lon: number }[]; /** avoided spots (winter routing) */ avoid?: { lat: number; lon: number; r: number }[] }
 
 export interface TrackDoc {
   id: string;
@@ -38,7 +38,7 @@ export interface TrackDoc {
   activity: Activity;
   stats: TrackStats;
   bins: BinAgg[] | null;
-  preview: string; // kodierte Vorschau-Linie
+  preview: string; // encoded preview line
   bbox: BBox;
   start: { lat: number; lon: number };
   markers: Marker[];
@@ -49,25 +49,25 @@ export interface TrackDoc {
   excludeFromModel?: boolean;
   conditions?: DayConditions;
   plan?: PlanInfo;
-  /** Uhrzeiten im Freigabe-Link mitteilen (die Cloud Function hält den Link damit aktuell) */
+  /** Include clock times in the share link (the Cloud Function keeps the link up to date with them) */
   shareTimes?: boolean;
-  /** Gemeinsam bearbeiten: Personen mit Bearbeitungsrecht (uid) und ihre Anzeigenamen */
+  /** Collaborative editing: people with edit rights (uid) and their display names */
   editors?: string[];
   editorNames?: Record<string, string>;
-  /** Geheimer Teil des Bearbeiten-Links; null = Bearbeiten-Link deaktiviert */
+  /** Secret part of the edit link; null = edit link disabled */
   editToken?: string | null;
   joinToken?: string;
-  /** Anzeigename der Besitzerin/des Besitzers – für „Geteilt von …“ bei Bearbeiter:innen */
+  /** Display name of the owner – for "Geteilt von …" shown to editors */
   ownerName?: string;
   createdAt: number;
   updatedAt: number;
-  /** Nur im Client: wem die Tour gehört (Pfad users/{ownerUid}/tracks) */
+  /** Client only: who owns the tour (path users/{ownerUid}/tracks) */
   ownerUid?: string;
 }
 
-/** Gehört die Tour jemand anderem (mir zum Bearbeiten freigegeben)? */
+/** Does the tour belong to someone else (shared with me for editing)? */
 export const isSharedIn = (t: Pick<TrackDoc, 'ownerUid'>, uid: string | undefined) => !!t.ownerUid && !!uid && t.ownerUid !== uid;
-/** Pfad-Besitzer einer Tour – für alle Schreib-/Lesezugriffe */
+/** Path owner of a tour – for all read/write access */
 export const ownerOf = (t: Pick<TrackDoc, 'ownerUid'> | undefined, uid: string) => t?.ownerUid ?? uid;
 
 export interface ShareDoc {
@@ -91,15 +91,15 @@ export function subscribeTracks(uid: string, onData: (t: TrackDoc[], fromCache: 
   }, onErr));
 }
 
-/** Touren anderer, die mir zum Bearbeiten freigegeben wurden (Sammlungsgruppen-Abfrage über alle Touren-Sammlungen). */
+/** Other people's tours shared with me for editing (collection group query across all tour collections). */
 export function subscribeSharedTracks(uid: string, onData: (t: TrackDoc[]) => void, onErr: (e: unknown) => void): Unsubscribe {
   return lazySubscribe((f) => f.onSnapshot(f.query(f.collectionGroup(f.db, 'tracks'), f.where('editors', 'array-contains', uid)), (snap) => {
     onData(snap.docs.map((d) => ({ ...(d.data() as Omit<TrackDoc, 'id'>), id: d.id, ownerUid: d.ref.parent.parent!.id })));
   }, onErr));
 }
 
-// ---------- Gemeinsam bearbeiten ----------
-/** Bearbeiten-Link aktivieren bzw. erneuern (alter Link wird ungültig; bestehende Bearbeiter:innen bleiben). */
+// ---------- Collaborative editing ----------
+/** Enable or renew the edit link (the old link becomes invalid; existing editors remain). */
 export async function createEditToken(uid: string, ownerName: string, t: TrackDoc): Promise<string> {
   const f = await fb();
   const token = randomId(20);
@@ -114,13 +114,13 @@ export async function removeEditor(ownerUid: string, trackId: string, editorUid:
   const f = await fb();
   await f.updateDoc(f.doc(tracksCol(f, ownerUid), trackId), { editors: f.arrayRemove(editorUid), [`editorNames.${editorUid}`]: f.deleteField() });
 }
-/** Über einen Bearbeiten-Link beitreten – die Regeln prüfen den Token gegen editToken der Tour. */
+/** Join via an edit link – the rules check the token against the tour's editToken. */
 export async function joinAsEditor(ownerUid: string, trackId: string, token: string, uid: string, name: string) {
   const f = await fb();
   await f.updateDoc(f.doc(tracksCol(f, ownerUid), trackId), { editors: f.arrayUnion(uid), [`editorNames.${uid}`]: name.slice(0, 60) || 'firno-Nutzer:in', joinToken: token });
 }
 
-/** Entfernt undefined-Werte (Firestore lehnt sie ab). */
+/** Removes undefined values (Firestore rejects them). */
 function clean<T>(v: T): T {
   return JSON.parse(JSON.stringify(v)) as T;
 }
@@ -213,7 +213,7 @@ export async function loadShare(id: string): Promise<{ share: ShareDoc; points: 
   return { share, points: decodeTrack(share.points) };
 }
 
-// ---------- Profil ----------
+// ---------- Profile ----------
 export async function loadProfile(uid: string, fallbackName: string): Promise<Profile> {
   const f = await fb();
   const ref = f.doc(f.db, 'users', uid);
@@ -232,7 +232,7 @@ export async function saveProfile(uid: string, patch: Partial<Profile>) {
   await f.setDoc(f.doc(f.db, 'users', uid), clean({ ...patch, updatedAt: Date.now() }), { merge: true });
 }
 
-/** Konto pausieren: alle Freigaben beenden, Status „paused“. Daten bleiben erhalten. */
+/** Pause the account: end all shares, status "paused". Data is kept. */
 export async function pauseAccount(uid: string, tracks: TrackDoc[]) {
   const f = await fb();
   const shares = await f.getDocs(f.query(f.collection(f.db, 'shares'), f.where('ownerUid', '==', uid)));
@@ -243,7 +243,7 @@ export async function pauseAccount(uid: string, tracks: TrackDoc[]) {
   await batch.commit();
 }
 
-/** Konto endgültig löschen – bevorzugt serverseitig (löscht auch das Login). */
+/** Delete the account permanently – preferably server-side (also deletes the login). */
 export async function deleteAccountEverywhere(uid: string, tracks: TrackDoc[]): Promise<'server' | 'client'> {
   const f = await fb();
   try {
@@ -253,7 +253,7 @@ export async function deleteAccountEverywhere(uid: string, tracks: TrackDoc[]): 
     const code = (e as { code?: string }).code ?? '';
     if (!['functions/not-found', 'functions/unavailable', 'functions/internal'].includes(code)) throw e;
   }
-  // Fallback ohne Function: Daten im Browser löschen; Login löscht der Aufrufer (deleteUser).
+  // Fallback without the Function: delete data in the browser; the caller deletes the login (deleteUser).
   const shares = await f.getDocs(f.query(f.collection(f.db, 'shares'), f.where('ownerUid', '==', uid)));
   for (const s of shares.docs) await f.deleteDoc(s.ref);
   for (const t of tracks) {

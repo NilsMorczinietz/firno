@@ -5,9 +5,9 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './styles/app.css';
 import { App } from './App';
 
-performance.mark('firno:main'); // alle Module geladen und ausgeführt
+performance.mark('firno:main'); // all modules loaded and executed
 
-// Offline-Betrieb (nur im Build; der Entwicklungsserver hat keinen Service Worker)
+// Offline support (build only; the dev server has no service worker)
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
 }

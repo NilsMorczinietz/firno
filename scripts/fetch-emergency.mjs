@@ -1,8 +1,8 @@
-// Erzeugt statische Datendateien in public/data/:
-//  - avalanche-regions.geojson  (EAWS-Mikroregionen Bayern, Österreich, Schweiz, Südtirol – vereinfacht, mit deutschen Namen)
-//  - countries.geojson          (Staatsgrenzen im Alpenraum, Natural Earth 10m, vereinfacht – Notrufnummern außerhalb der Lawinenregionen)
-//  - emergency.geojson          (Bergwacht/Bergrettung, Feuerwehr, Kliniken, Hubschrauberlandeplätze, Defibrillatoren, Polizei – OpenStreetMap)
-// Aufruf: npm run data:emergency   (ca. 1× pro Saison ausführen; nur einen Teil: … -- regions | emergency)
+// Generates static data files in public/data/:
+//  - avalanche-regions.geojson  (EAWS micro-regions Bavaria, Austria, Switzerland, South Tyrol – simplified, with German names)
+//  - countries.geojson          (national borders in the Alps, Natural Earth 10m, simplified – emergency numbers outside the avalanche regions)
+//  - emergency.geojson          (mountain rescue, fire brigade, hospitals, helipads, defibrillators, police – OpenStreetMap)
+// Usage: npm run data:emergency   (run about once per season; only one part: … -- regions | emergency)
 
 import { writeFileSync, mkdirSync } from 'node:fs';
 
@@ -16,7 +16,7 @@ async function json(url, init = {}) {
   return r.json();
 }
 
-// ---------- Douglas-Peucker für Ringe (Grad) ----------
+// ---------- Douglas-Peucker for rings (degrees) ----------
 function simplifyRing(ring, tol) {
   if (ring.length < 5) return ring;
   const keep = new Uint8Array(ring.length);
@@ -45,7 +45,7 @@ function simplifyGeom(g, tol) {
   return g;
 }
 
-// Lawinenwarndienste wie in src/services/avalanche.ts (PROVIDERS)
+// Avalanche warning services as in src/services/avalanche.ts (PROVIDERS)
 const REGION_PROVIDERS = ['DE-BY', 'AT-02', 'AT-03', 'AT-04', 'AT-05', 'AT-06', 'AT-07', 'AT-08', 'CH', 'IT-32-BZ'];
 
 async function regions() {
@@ -61,10 +61,10 @@ async function regions() {
   }
   const out = JSON.stringify({ type: 'FeatureCollection', features });
   writeFileSync(new URL('avalanche-regions.geojson', OUT), out);
-  console.log(`Lawinenregionen: ${features.length} (${Math.round(out.length / 1024)} KB)`);
+  console.log(`Avalanche regions: ${features.length} (${Math.round(out.length / 1024)} KB)`);
 }
 
-// Länder rund um die Alpen; Natural Earth (gemeinfrei). Innerhalb der Lawinenregionen gelten deren genauere Grenzen.
+// Countries around the Alps; Natural Earth (public domain). Inside the avalanche regions their more precise borders apply.
 async function countries() {
   const ne = await json('https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries.geojson');
   const keep = { DEU: 'DE', AUT: 'AT', CHE: 'CH', LIE: 'LI', ITA: 'IT', FRA: 'FR', SVN: 'SI', CZE: 'CZ' };
@@ -81,12 +81,12 @@ async function countries() {
   }
   const out = JSON.stringify({ type: 'FeatureCollection', features });
   writeFileSync(new URL('countries.geojson', OUT), out);
-  console.log(`Länder: ${features.map((f) => f.properties.c).join(', ')} (${Math.round(out.length / 1024)} KB)`);
+  console.log(`Countries: ${features.map((f) => f.properties.c).join(', ')} (${Math.round(out.length / 1024)} KB)`);
 }
 
 async function emergency() {
   const bbox = '47.15,9.6,47.95,13.2';
-  // Alpen in Bayern, Österreich, der Schweiz und Südtirol: nur das Wichtigste für den Bergnotfall
+  // Alps in Bavaria, Austria, Switzerland and South Tyrol: only the essentials for mountain emergencies
   const wide = '45.8,5.9,48.4,17.2';
   const q = `[out:json][timeout:240];(
     nwr["emergency"="mountain_rescue"](${wide});
@@ -103,7 +103,7 @@ async function emergency() {
   for (const url of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter']) {
     try { d = await json(url, { method: 'POST', body: new URLSearchParams({ data: q }) }); break; } catch (e) { console.warn(`${url}: ${e.message}`); }
   }
-  if (!d) throw new Error('Overpass nicht erreichbar');
+  if (!d) throw new Error('Overpass unreachable');
   const features = [];
   for (const e of d.elements) {
     const t = e.tags ?? {};
@@ -134,7 +134,7 @@ async function emergency() {
   writeFileSync(new URL('emergency.geojson', OUT), out);
   const c = {};
   for (const f of features) c[f.properties.k] = (c[f.properties.k] ?? 0) + 1;
-  console.log(`Notfall-Standorte: ${features.length} (${Math.round(out.length / 1024)} KB)`, c);
+  console.log(`Emergency locations: ${features.length} (${Math.round(out.length / 1024)} KB)`, c);
 }
 
 const only = process.argv[2];

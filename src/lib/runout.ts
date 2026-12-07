@@ -1,29 +1,29 @@
-// Auslaufbereiche von Lawinen: Welche Stellen könnte eine Lawine aus einem kritischen Hang erreichen?
+// Avalanche runout zones: which spots could an avalanche from a critical slope reach?
 //
-// Vereinfachtes Pauschalgefälle-Modell (α-Winkel, „energy line“) wie in Flow-Py/AutoATES:
-//  1. Anrissgebiete: Zellen mit 30–60° Neigung, die laut Lawinenbericht (Reduktionsmethode + Kernzonen)
-//     heute kritisch sind – nur ab wirksamer Stufe 3, denn erst dann zählt laut Munter der ganze Hang samt Umgebung.
-//  2. Von dort hangabwärts ausbreiten. Die Energielinie startet am Anriss und fällt mit tan(α) je Meter
-//     zurückgelegter Strecke. Solange sie über dem Gelände liegt, kann die Lawine die Zelle erreichen.
-//     Abwärts folgt sie dem Gelände in jede Richtung, eben/aufwärts nur geradeaus (±45°) weiter.
-//  3. α = 28° ≈ Reichweite typischer Schneebrettlawinen → „meiden“; α = 22° ≈ große Lawinen → „Grenzbereich“.
+// Simplified alpha-angle model (α angle, "energy line") as in Flow-Py/AutoATES:
+//  1. Release areas: cells with a 30–60° slope angle that are critical today according to the avalanche bulletin
+//     (reduction method + core zones) – only from effective level 3, since only then, per Munter, the whole slope and its surroundings count.
+//  2. Spread downhill from there. The energy line starts at the release point and drops by tan(α) per metre
+//     travelled. As long as it lies above the terrain, the avalanche can reach the cell.
+//     Downhill it follows the terrain in every direction; on flat/uphill ground it only continues straight on (±45°).
+//  3. α = 28° ≈ reach of typical slab avalanches → "meiden"; α = 22° ≈ large avalanches → "Grenzbereich".
 //
-// Grenzen: Wald (bremst und verhindert Anrisse), Schneedecke und Lawinengröße fließen nicht ein.
-// Das Ergebnis ist eine Orientierung, keine Gefahrenkarte.
+// Limitations: forest (slows avalanches and prevents releases), snowpack and avalanche size are not taken into account.
+// The result is a guide, not a hazard map.
 
 export const ALPHA_LIKELY = 28;
 export const ALPHA_MAX = 22;
-const MIN_DROP = 15; // m: kleine Böschungen ignorieren
+const MIN_DROP = 15; // m: ignore small embankments
 const REL_MIN = 30, REL_MAX = 60;
 
 export interface DemGrid { h: Float32Array; W: number; H: number; res: number }
-/** Bewertung einer möglichen Anrisszelle: 0 = nein, 1 = Grenzbereich-Hang, 2 = Hang zu meiden (jeweils wirksame Stufe ≥ 3). */
+/** Rating of a potential release cell: 0 = no, 1 = borderline slope, 2 = slope to avoid (effective level ≥ 3 in each case). */
 export type ReleaseClassifier = (slopeDeg: number, ele: number, aspectDeg: number, i: number) => 0 | 1 | 2;
 
 export interface RunoutResult {
-  /** 0 = nicht erreichbar, 1 = Grenzbereich (große Lawinen), 2 = Auslaufbereich eines heute zu meidenden Hangs */
+  /** 0 = not reachable, 1 = borderline (large avalanches), 2 = runout zone of a slope to be avoided today */
   cls: Uint8Array;
-  /** Index der Anrisszelle, aus der die maßgebliche Lawine kommt (−1 = keine) */
+  /** Index of the release cell the relevant avalanche comes from (−1 = none) */
   src: Int32Array;
   slope: Float32Array;
   aspect: Float32Array;
@@ -32,7 +32,7 @@ export interface RunoutResult {
 const DX = [0, 1, 1, 1, 0, -1, -1, -1];
 const DY = [-1, -1, 0, 1, 1, 1, 0, -1];
 
-/** Neigung (Grad) und Exposition (Grad, 0 = Nord) je Zelle nach Horn. */
+/** Slope angle (degrees) and aspect (degrees, 0 = north) per cell using Horn's method. */
 export function slopeAspect(g: DemGrid): { slope: Float32Array; aspect: Float32Array } {
   const { h, W, H, res } = g;
   const slope = new Float32Array(W * H), aspect = new Float32Array(W * H);
@@ -54,7 +54,7 @@ export function slopeAspect(g: DemGrid): { slope: Float32Array; aspect: Float32A
   return { slope, aspect };
 }
 
-/** Max-Heap über (Energie, Zelle) – kompakt in typisierten Arrays. */
+/** Max-heap over (energy, cell) – compact in typed arrays. */
 class Heap {
   private k = new Float64Array(1024);
   private v = new Int32Array(1024);
@@ -72,7 +72,7 @@ class Heap {
     }
     this.k[i] = key; this.v[i] = val;
   }
-  /** Gibt die Zelle zurück; der Schlüssel liegt danach in `top`. */
+  /** Returns the cell; the key is then in `top`. */
   top = 0;
   pop(): number {
     const val = this.v[0];
@@ -91,11 +91,11 @@ class Heap {
   }
 }
 
-/** Ausbreitung der Energielinie ab allen Anrisszellen mit Code ≥ minCode. Gibt Energiehöhe je Zelle (−∞ = nicht erreicht) und Quelle zurück. */
+/** Spreads the energy line from all release cells with code ≥ minCode. Returns the energy height per cell (−∞ = not reached) and the source. */
 function spread(g: DemGrid, release: Uint8Array, minCode: number, alphaDeg: number) {
   const { h, W, H, res } = g;
   const N = W * H;
-  const E = new Float64Array(N).fill(-Infinity); // 64 Bit wie die Heap-Schlüssel (sonst Rundungsfehler beim Vergleich)
+  const E = new Float64Array(N).fill(-Infinity); // 64-bit like the heap keys (otherwise rounding errors when comparing)
   const src = new Int32Array(N).fill(-1);
   const dir = new Int8Array(N).fill(-1);
   const t = Math.tan((alphaDeg * Math.PI) / 180);
@@ -113,7 +113,7 @@ function spread(g: DemGrid, release: Uint8Array, minCode: number, alphaDeg: numb
       const n = ny * W + nx;
       const en = e - step[k & 1];
       if (en <= h[n] || en <= E[n]) continue;
-      // Abwärts in jede Richtung; eben oder aufwärts (Gegenhang) nur in Fließrichtung weiter
+      // Downhill in every direction; flat or uphill (opposite slope) only onwards in the flow direction
       if (h[n] >= zi) { if (di < 0) continue; const dd = Math.abs(k - di); if (Math.min(dd, 8 - dd) > 1) continue; }
       E[n] = en; src[n] = src[i]; dir[n] = k;
       heap.push(en, n);
@@ -126,7 +126,7 @@ export function computeRunout(g: DemGrid, classify: ReleaseClassifier): RunoutRe
   const { h, W, H } = g;
   const N = W * H;
   const { slope, aspect } = slopeAspect(g);
-  // Anrisszellen bestimmen; einzelne steile Pixel (Böschungen, Messrauschen) zählen nicht
+  // Determine release cells; isolated steep pixels (embankments, measurement noise) don't count
   const steep = new Uint8Array(N);
   for (let i = 0; i < N; i++) steep[i] = slope[i] >= REL_MIN && slope[i] <= REL_MAX ? 1 : 0;
   const release = new Uint8Array(N);

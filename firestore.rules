@@ -1,10 +1,10 @@
 rules_version = '2';
 
-// Firno – Firestore-Sicherheitsregeln
-// Grundsatz: Jede Person liest und schreibt nur ihre eigenen Daten unter users/{uid}.
-// Ausnahme „gemeinsam bearbeiten“: wer über den Bearbeiten-Link beigetreten ist (editors), darf die Inhalte einer Tour lesen und ändern.
-// Freigaben (shares) sind öffentlich lesbar, ändern darf sie nur die Besitzerin bzw. der Besitzer.
-// Lawinenberichte (bulletins) schreibt ausschließlich die Cloud Function (Admin-SDK).
+// Firno – Firestore security rules
+// Principle: each person reads and writes only their own data under users/{uid}.
+// Exception "co-editing": anyone who joined via the edit link (editors) may read and change a tour's content.
+// Shares are publicly readable; only their owner may change them.
+// Avalanche bulletins (bulletins) are written exclusively by the Cloud Function (Admin SDK).
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -31,17 +31,17 @@ service cloud.firestore {
         allow read: if isOwner(uid) || isEditor();
         allow delete: if isOwner(uid);
         allow create: if isOwner(uid) && validTrack();
-        // Besitzer:in: alles (auch Freigaben, Bearbeiten-Link, Bearbeiter:innen verwalten)
+        // Owner: everything (including managing shares, the edit link and editors)
         allow update: if isOwner(uid) && validTrack() && request.resource.data.get('editors', []).size() <= 20;
-        // Bearbeiter:in: nur Inhalte – nicht Besitz, Freigabe, Bearbeitungsrechte oder das persönliche Tempo-Modell
+        // Editor: content only – not ownership, sharing, edit rights or the personal pace model
         allow update: if isEditor() && validTrack()
           && changed().hasOnly(['name', 'notes', 'markers', 'condition', 'activity', 'date', 'plan', 'stats', 'bins', 'preview', 'bbox', 'start', 'pointCount', 'conditions', 'updatedAt']);
-        // Bearbeiter:in verlässt die Tour: entfernt nur sich selbst
+        // Editor leaves the tour: removes only themselves
         allow update: if isEditor()
           && changed().hasOnly(['editors', 'editorNames'])
           && request.resource.data.get('editors', []).toSet() == editors().toSet().difference([request.auth.uid].toSet())
           && request.resource.data.get('editorNames', {}).diff(resource.data.get('editorNames', {})).affectedKeys().hasOnly([request.auth.uid]);
-        // Beitreten über den Bearbeiten-Link: nur sich selbst hinzufügen und nur mit gültigem Token
+        // Joining via the edit link: add only yourself and only with a valid token
         allow update: if signedIn() && !isOwner(uid)
           && resource.data.get('editToken', null) is string
           && request.resource.data.get('joinToken', '') == resource.data.editToken
@@ -52,7 +52,7 @@ service cloud.firestore {
           && request.resource.data.editorNames[request.auth.uid] is string
           && request.resource.data.editorNames[request.auth.uid].size() <= 60;
 
-        // Volle Geometrie getrennt von den Metadaten, damit die Tourenliste klein bleibt.
+        // Full geometry kept separate from the metadata so the tour list stays small.
         match /data/{docId} {
           function trackEditor() {
             return signedIn() && request.auth.uid in get(/databases/$(database)/documents/users/$(uid)/tracks/$(trackId)).data.get('editors', []);
@@ -62,13 +62,13 @@ service cloud.firestore {
       }
     }
 
-    // „Mit mir geteilt“: Sammlungsgruppen-Abfrage über alle Touren, in denen ich als Bearbeiter:in stehe
+    // "Shared with me": collection group query over all tours where I am listed as an editor
     match /{path=**}/tracks/{trackId} {
       allow read: if signedIn() && request.auth.uid in resource.data.get('editors', []);
     }
 
     match /shares/{shareId} {
-      // Einzeln abrufbar für jeden mit Link; auflisten nur die eigenen (kein Durchstöbern fremder Freigaben).
+      // Fetchable individually by anyone with the link; list only your own (no browsing other people's shares).
       allow get: if true;
       allow list: if signedIn() && resource.data.ownerUid == request.auth.uid;
       allow create: if signedIn()

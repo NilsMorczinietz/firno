@@ -11,7 +11,7 @@ import { km, meters } from '../../lib/format';
 
 type Pos = { lat: number; lon: number; acc?: number; ele?: number | null; source: 'gps' | 'map' };
 
-const W_FRAGEN = [
+const W_QUESTIONS = [
   ['Wo?', 'Standort: Koordinaten oben vorlesen, Gipfel/Weg/Hütte in der Nähe nennen.'],
   ['Was?', 'Was ist passiert? (Sturz, Lawine, Erschöpfung, Verirrt …)'],
   ['Wie viele?', 'Anzahl Verletzte bzw. Betroffene.'],
@@ -106,7 +106,7 @@ export function EmergencyDialog({ lat, lon }: { lat?: number; lon?: number }) {
       <div>
         <div className="sec-title">Notruf absetzen – die 5 W</div>
         <dl className="dl" style={{ margin: 0 }}>
-          {W_FRAGEN.map(([q, a]) => <Fragment key={q}><dt><b>{q}</b></dt><dd style={{ textAlign: 'left' }}>{a}</dd></Fragment>)}
+          {W_QUESTIONS.map(([q, a]) => <Fragment key={q}><dt><b>{q}</b></dt><dd style={{ textAlign: 'left' }}>{a}</dd></Fragment>)}
         </dl>
       </div>
 

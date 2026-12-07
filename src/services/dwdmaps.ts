@@ -1,5 +1,5 @@
-// DWD-GeoServer (WMS, CORS offen, frei): Niederschlagsradar mit 2-h-Vorhersage und
-// ICON-EU-Neuschneeprognose (fester Niederschlag, Summe ab Modelllauf).
+// DWD GeoServer (WMS, open CORS, free): precipitation radar with 2 h forecast and
+// ICON-EU new-snow forecast (solid precipitation, accumulated since model run).
 
 const WMS = 'https://maps.dwd.de/geoserver/dwd';
 
@@ -7,13 +7,13 @@ export type WxLayer = 'radar' | 'snowFc';
 
 interface Def { layer: string; before: number; stepMin: number; label: string }
 export const WX: Record<WxLayer, Def> = {
-  // Radar: Analyse bis zur Referenzzeit, danach Nowcast (+2 h); 2 h Rückblick
+  // Radar: analysis up to the reference time, then nowcast (+2 h); 2 h look-back
   radar: { layer: 'Niederschlagsradar', before: 120, stepMin: 5, label: 'Niederschlagsradar' },
-  // ICON-EU: stündlich bis +120 h, Summe ab Referenzzeit (Modelllauf)
+  // ICON-EU: hourly up to +120 h, accumulated since reference time (model run)
   snowFc: { layer: 'Icon-eu_reg00625_fd_sl_TOTSNOW', before: 0, stepMin: 180, label: 'Neuschnee-Vorhersage' },
 };
 
-/** Farbstufen (aus den DWD-Legenden) für eine kompakte Legende. */
+/** Colour steps (from the DWD legends) for a compact legend. */
 export const WX_LEGEND: Record<WxLayer, { unit: string; stops: [string, string][] }> = {
   radar: { unit: 'mm/h', stops: [['#33ffff', '0,1'], ['#019934', '0,5'], ['#99cc01', '2'], ['#ffff01', '3'], ['#ff8901', '10'], ['#fe0000', '30'], ['#cc0098', '75'], ['#0000fe', '150']] },
   snowFc: { unit: 'mm ≈ cm Neuschnee', stops: [['#c0c0c0', '0,1'], ['#fefe5b', '5'], ['#a0d625', '15'], ['#36c969', '20'], ['#00a6dd', '30'], ['#0000fe', '40'], ['#9730c2', '60'], ['#fe0000', '100']] },
@@ -23,7 +23,7 @@ export interface WxCaps { ref: number; start: number; end: number; step: number;
 
 const capsCache = new Map<WxLayer, Promise<WxCaps>>();
 
-/** Zeitachse aus den (kleinen) Capabilities der einzelnen Ebene. Radar alle 5 min neu. */
+/** Time axis from the (small) capabilities of the individual layer. Radar refreshes every 5 min. */
 export function wxCaps(id: WxLayer, force = false): Promise<WxCaps> {
   const hit = capsCache.get(id);
   if (hit && !force) return hit;
@@ -46,7 +46,7 @@ export function wxCaps(id: WxLayer, force = false): Promise<WxCaps> {
   return p;
 }
 
-/** GetMap-URL für einen Ausschnitt in Web-Mercator (EPSG:3857). */
+/** GetMap URL for an extent in Web Mercator (EPSG:3857). */
 export function wxImageUrl(id: WxLayer, bbox: [number, number, number, number], w: number, h: number, time: number, ref?: number): string {
   const q = new URLSearchParams({
     service: 'WMS', version: '1.1.1', request: 'GetMap', layers: WX[id].layer, styles: '', format: 'image/png', transparent: 'true',
@@ -57,7 +57,7 @@ export function wxImageUrl(id: WxLayer, bbox: [number, number, number, number], 
   return `${WMS}/wms?${q}`;
 }
 
-/** Standardzeit: Radar = letzte Analyse, Neuschnee = Summe der nächsten ~3 Tage. */
+/** Default time: radar = latest analysis, new snow = total over the next ~3 days. */
 export function defaultTime(id: WxLayer, c: WxCaps): number {
   if (id === 'radar') return c.ref;
   const target = Date.now() + 72 * 3600_000;

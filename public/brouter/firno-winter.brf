@@ -1,4 +1,4 @@
-# firno-winter – abgeleitet von hiking-mountain (BRouter, poutnikl), Winteranpassungen von firno.de
+# firno-winter – derived from hiking-mountain (BRouter, poutnikl), winter adjustments by firno.de
 # Walking-Hiking-Mountain/Alpine Hiking profile TEMPLATE
 # 18/5/2016  v1.8.7   ! Fixed down/uphillcostfactors for shortest_way - to be really shortest
 #
@@ -328,7 +328,7 @@ assign rawcostfactor2w
   else if is_ldhr                 then    rawcostfactor  # is hiking route
                           else    multiply rawcostfactor nonhiking_route_penalty
 
-# firno-winter: Wege, die im Winter gespurt/geräumt sind, bevorzugen; Sommersteige, Pisten und Loipen meiden
+# firno-winter: prefer ways that are tracked/cleared in winter; avoid summer trails, pistes and cross-country tracks
 assign winterfactor
   if piste:type=skitour|hiking               then 1.0
   else if piste:type=sled                    then 1.3

@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import react from '@vitejs/plugin-react';
 import { WORDMARK } from './src/lib/brand';
 
-/** Startbild direkt im HTML: Kopfleiste mit Schriftzug, sichtbar, bevor das JavaScript geladen ist (React ersetzt es dann).
- *  Aus denselben Logo-Daten wie die App erzeugt (src/lib/brand.ts) – Größen wie in Topbar.tsx. */
+/** Boot screen inlined in the HTML: header with wordmark, visible before the JavaScript has loaded (React then replaces it).
+ *  Generated from the same logo data as the app (src/lib/brand.ts) – sizes as in Topbar.tsx. */
 function bootShell(): Plugin {
   const [, , w, h] = WORDMARK.viewBox.split(' ').map(Number);
   const wm = (xh: number, cls: string) => {
@@ -17,8 +17,8 @@ function bootShell(): Plugin {
   return { name: 'firno-boot-shell', transformIndexHtml: (src) => src.replace('<!--boot-shell-->', html) };
 }
 
-/** Service Worker für den Offline-Betrieb: Vorlage scripts/sw.template.js + Liste der Dateien dieses Builds.
- *  Nur im Build (im Entwicklungsserver gibt es keinen Service Worker). */
+/** Service worker for offline use: template scripts/sw.template.js + list of this build's files.
+ *  Build only (the dev server has no service worker). */
 function serviceWorker(): Plugin {
   const STATIC = ['/', '/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/apple-touch-icon.png',
     '/data/countries.geojson', '/data/avalanche-regions.geojson', '/data/emergency.geojson', '/brouter/firno-winter.brf'];

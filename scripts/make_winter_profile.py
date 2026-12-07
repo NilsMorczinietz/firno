@@ -1,4 +1,4 @@
-# Erzeugt public/brouter/firno-winter.brf aus dem BRouter-Profil hiking-mountain.brf:
+# Generates public/brouter/firno-winter.brf from the BRouter profile hiking-mountain.brf:
 #   curl -s https://brouter.de/brouter/profiles2/hiking-mountain.brf -o /tmp/hm.brf
 #   python3 scripts/make_winter_profile.py /tmp/hm.brf public/brouter/firno-winter.brf
 import sys,re
@@ -12,7 +12,7 @@ rep("  if    ( and highway= not route=ferry )  then 100000",
 rep("""assign rawcostfactor2
 ""","""assign rawcostfactor2w
 """)
-rep("""assign noise_penalty""","""# firno-winter: Wege, die im Winter gespurt/geräumt sind, bevorzugen; Sommersteige, Pisten und Loipen meiden
+rep("""assign noise_penalty""","""# firno-winter: prefer ways that are tracked/cleared in winter; avoid summer trails, pistes and cross-country tracks
 assign winterfactor
   if piste:type=skitour|hiking               then 1.0
   else if piste:type=sled                    then 1.3
@@ -26,5 +26,5 @@ assign winterfactor
 assign rawcostfactor2 multiply rawcostfactor2w winterfactor
 
 assign noise_penalty""")
-src="# firno-winter – abgeleitet von hiking-mountain (BRouter, poutnikl), Winteranpassungen von firno.de\n"+src
+src="# firno-winter – derived from hiking-mountain (BRouter, poutnikl), winter adjustments by firno.de\n"+src
 open(sys.argv[2],'w').write(src)

@@ -1,4 +1,4 @@
-// Datei-Download im Browser (Blob → Link → Klick).
+// File download in the browser (blob → link → click).
 export function downloadBlob(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

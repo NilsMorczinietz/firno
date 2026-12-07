@@ -1,4 +1,4 @@
-// Popup-Inhalte für Beobachtungen (Lawinenabgänge, Schneeprofile) – reines DOM, ohne React.
+// Popup contents for observations (avalanche events, snow profiles) – plain DOM, no React.
 
 import { PROBLEMS } from '../services/avalanche';
 import { ASPECT_DE } from '../lib/risk';
@@ -25,7 +25,7 @@ function dl(rows: [string, string | null | undefined][]) {
   return d;
 }
 
-/** Längeren Text gekürzt anzeigen, mit „mehr“. */
+/** Show longer text truncated, with "mehr". */
 function longText(text: string, max = 220) {
   const p = el('div', 'pop-text');
   if (text.length <= max) { p.textContent = text; return p; }
@@ -70,17 +70,17 @@ function grainColor(g?: string) {
   if (!g) return '#ced4da';
   if (g.startsWith('PP') || g.startsWith('DF')) return '#a5d8ff';
   if (g.startsWith('MF') || g.startsWith('IF')) return '#4c6ef5';
-  return '#adb5bd'; // rundkörnig u. a.
+  return '#adb5bd'; // rounded grains etc.
 }
 
-/** Handhärteprofil: Balken von rechts, Länge = Härte, Farbe = Kornform; Bruchstellen der Tests gestrichelt. */
+/** Hand hardness profile: bars from the right, length = hardness, color = grain form; test fractures dashed. */
 function profileChart(p: SnowProfile): SVGElement | null {
   if (!p.layers.length) return null;
   const W = 264, H = 150, L = 34, R = 6, T = 6, B = 16;
   const hs = Math.max(p.hs ?? 0, ...p.layers.map((l) => l.top + l.thick)) || 1;
   const y = (cm: number) => T + (cm / hs) * (H - T - B);
   const s = svg('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', class: 'prof-svg', role: 'img', 'aria-label': `Schichtprofil, ${hs} cm Schneehöhe` });
-  // Achse links: Tiefe
+  // Left axis: depth
   for (let cm = 0; cm <= hs; cm += hs > 150 ? 50 : 25) {
     s.append(svg('line', { x1: L, x2: W - R, y1: y(cm), y2: y(cm), class: 'prof-grid' }));
     const t = svg('text', { x: L - 4, y: y(cm) + 3.5, 'text-anchor': 'end', class: 'prof-ax' }); t.textContent = `${cm}`; s.append(t);
@@ -93,7 +93,7 @@ function profileChart(p: SnowProfile): SVGElement | null {
     const tt = svg('title', {}); tt.textContent = `${l.top}–${l.top + l.thick} cm · ${GRAIN_DE[l.grain ?? ''] ?? l.grain ?? '?'} · Härte ${l.hardness ?? '?'}`; r.append(tt);
     s.append(r);
   }
-  // Härteskala unten
+  // Hardness scale at the bottom
   ['F', '4F', '1F', 'P', 'K', 'I'].forEach((h, i) => { const t = svg('text', { x: W - R - ((i + 1) / 6) * span + 3, y: H - 3, class: 'prof-ax' }); t.textContent = h; s.append(t); });
   for (const t of [...new Map(p.tests.map((x) => [`${x.score}|${x.depth ?? ''}`, x])).values()]) if (t.depth != null) {
     s.append(svg('line', { x1: L, x2: W - R, y1: y(t.depth), y2: y(t.depth), class: t.propagates ? 'prof-fail crit' : 'prof-fail' }));
@@ -127,8 +127,8 @@ export function profilePopup(p: SnowProfile): HTMLElement {
 
 const DIRS = ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'];
 
-/** Webcam: aktuelles Bild (erst beim Antippen geladen), Blickrichtung, Link zur Quelle.
- *  Panomax-Kameras liefern breite Panoramen (oft 360°) → waagerecht verschiebbarer Bildstreifen. */
+/** Webcam: current image (only loaded on tap), viewing direction, link to the source.
+ *  Panomax cameras deliver wide panoramas (often 360°) → horizontally scrollable image strip. */
 export function webcamPopup(pr: Record<string, unknown>): HTMLElement {
   const box = el('div', 'pop pop-wide');
   const pmx = pr.src === 'pmx';
@@ -147,10 +147,10 @@ export function webcamPopup(pr: Record<string, unknown>): HTMLElement {
     img.draggable = false;
     img.onload = () => {
       frame.classList.add('loaded');
-      if (pmx) frame.scrollLeft = (frame.scrollWidth - frame.clientWidth) / 2; // Mitte des Panoramas zeigen
+      if (pmx) frame.scrollLeft = (frame.scrollWidth - frame.clientWidth) / 2; // show the middle of the panorama
     };
     img.onerror = () => { frame.classList.add('loaded'); frame.replaceChildren(el('span', 'muted small', 'Bild gerade nicht verfügbar')); };
-    img.src = `${String(pr.img)}?t=${Math.floor(Date.now() / 600_000)}`; // alle 10 min neu
+    img.src = `${String(pr.img)}?t=${Math.floor(Date.now() / 600_000)}`; // refresh every 10 min
     frame.append(img);
     if (pmx) dragScroll(frame);
     box.append(frame);
@@ -165,7 +165,7 @@ export function webcamPopup(pr: Record<string, unknown>): HTMLElement {
   return box;
 }
 
-/** Mit der Maus ziehen = waagerecht scrollen (Touch scrollt ohnehin nativ). */
+/** Dragging with the mouse = horizontal scrolling (touch scrolls natively anyway). */
 function dragScroll(node: HTMLElement) {
   let x0 = 0, s0 = 0, on = false;
   node.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') return; on = true; x0 = e.clientX; s0 = node.scrollLeft; node.setPointerCapture(e.pointerId); node.classList.add('dragging'); });

@@ -1,4 +1,4 @@
-// Höhenmodell (Mapterhorn, Terrarium-Kodierung, 512-px-Kacheln) – Höhen und Hangneigung abfragen.
+// Elevation model (Mapterhorn, Terrarium encoding, 512 px tiles) – query elevations and slope angle.
 
 import type { LatLon } from './geo';
 
@@ -41,7 +41,7 @@ function project(lat: number, lon: number, z: number) {
   return { x, y };
 }
 
-/** Höhe (m) an einer Koordinate, bilinear interpoliert. */
+/** Elevation (m) at a coordinate, bilinearly interpolated. */
 export async function elevationAt(lat: number, lon: number, z = 13): Promise<number | null> {
   const { x, y } = project(lat, lon, z);
   const tx = Math.floor(x), ty = Math.floor(y);
@@ -55,7 +55,7 @@ export async function elevationAt(lat: number, lon: number, z = 13): Promise<num
   return a * (1 - fx) * (1 - fy) + b * fx * (1 - fy) + c * (1 - fx) * fy + d * fx * fy;
 }
 
-/** Hangneigung (Grad) und Exposition (Grad, 0 = Nord) nach Horn. */
+/** Slope angle (degrees) and aspect (degrees, 0 = north) using Horn's method. */
 export async function slopeAt(lat: number, lon: number, z = 14): Promise<{ slope: number; aspect: number } | null> {
   const { x, y } = project(lat, lon, z);
   const tx = Math.floor(x), ty = Math.floor(y);
@@ -68,13 +68,13 @@ export async function slopeAt(lat: number, lon: number, z = 14): Promise<{ slope
   const dzdx = ((g(1, -1) + 2 * g(1, 0) + g(1, 1)) - (g(-1, -1) + 2 * g(-1, 0) + g(-1, 1))) / (8 * res);
   const dzdy = ((g(-1, 1) + 2 * g(0, 1) + g(1, 1)) - (g(-1, -1) + 2 * g(0, -1) + g(1, -1))) / (8 * res);
   const slope = (Math.atan(Math.hypot(dzdx, dzdy)) * 180) / Math.PI;
-  // Gefälle zeigt nach „unten“: Exposition = Richtung des stärksten Abfalls
-  let aspect = (Math.atan2(-dzdx, dzdy) * 180) / Math.PI; // dy wächst nach Süden
+  // The gradient points "downhill": aspect = direction of steepest descent
+  let aspect = (Math.atan2(-dzdx, dzdy) * 180) / Math.PI; // dy increases southwards
   aspect = (aspect + 360) % 360;
   return { slope, aspect };
 }
 
-/** Höhen für viele Punkte (für Routen ohne Höhenangabe). */
+/** Elevations for many points (for routes without elevation data). */
 export async function elevationsFor(points: LatLon[], z = 13): Promise<(number | null)[]> {
   return Promise.all(points.map((p) => elevationAt(p.lat, p.lon, z)));
 }
@@ -82,7 +82,7 @@ export async function elevationsFor(points: LatLon[], z = 13): Promise<(number |
 export interface SlopeSample { d: number; slope: number; aspect: number; lat: number; lon: number; ele: number | null }
 export interface SlopeStats { samples: SlopeSample[]; over30: number; over35: number; over40: number; max: number }
 
-/** Hangneigung (und Exposition, Höhe) entlang einer Linie in festen Abständen. */
+/** Slope angle (and aspect, elevation) along a line at fixed intervals. */
 export async function slopeAlong(points: (LatLon & { ele?: number | null })[], cum: number[], step = 25): Promise<SlopeStats> {
   const total = cum[cum.length - 1] ?? 0;
   const samples: SlopeSample[] = [];
@@ -99,7 +99,7 @@ export async function slopeAlong(points: (LatLon & { ele?: number | null })[], c
     tasks.push(slopeAt(lat, lon).then((r) => { samples[idx].slope = r?.slope ?? 0; samples[idx].aspect = r?.aspect ?? 0; }));
   }
   await Promise.all(tasks);
-  // fehlende Höhen aus dem Geländemodell
+  // missing elevations from the terrain model
   const miss = samples.filter((x) => x.ele == null);
   if (miss.length) await Promise.all(miss.map(async (x) => { x.ele = await elevationAt(x.lat, x.lon); }));
   const share = (deg: number) => (samples.length ? samples.filter((s) => s.slope >= deg).length / samples.length : 0);

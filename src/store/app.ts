@@ -9,11 +9,11 @@ import type { AvoidSpot, RoutingMode } from '../services/places';
 import { localDateString } from '../lib/sun';
 
 export type Theme = 'system' | 'light' | 'dark';
-export type Tab = 'karte' | 'touren' | 'planen';
-export type Basemap = 'hell' | 'grau' | 'winter' | 'standard' | 'satellite' | 'dop';
+export type Tab = 'map' | 'tours' | 'plan';
+export type Basemap = 'light' | 'dark' | 'winter' | 'standard' | 'satellite' | 'aerial';
 export type LayerId =
   | 'terrain3d' | 'hillshade' | 'contours' | 'slope' | 'sunshade' | 'forest'
-  | 'trails' | 'steige' | 'paths' | 'roads' | 'transit'
+  | 'trails' | 'viaFerrata' | 'paths' | 'roads' | 'transit'
   | 'pistes' | 'lifts' | 'avalanche' | 'risk' | 'incidents' | 'profiles' | 'wildlife'
   | 'peaks' | 'huts' | 'water' | 'lakes' | 'places'
   | 'weatherSpots' | 'stations'
@@ -37,16 +37,16 @@ export type Dialog =
   | { type: 'shortcuts' }
   | { type: 'offline'; bbox?: [number, number, number, number]; name?: string };
 
-export interface ImportItem { id: string; fileName: string; name: string; date: string; points: TrackPoint[]; isRoute: boolean; /** gemacht oder geplant – im Import-Dialog wählbar */ kind: 'track' | 'plan'; hasTime: boolean; condition: Condition; activity: Activity; error?: string; warn?: string; waypoints: { lat: number; lon: number; ele: number | null; name: string; desc?: string }[] }
+export interface ImportItem { id: string; fileName: string; name: string; date: string; points: TrackPoint[]; isRoute: boolean; /** done or planned – selectable in the import dialog */ kind: 'track' | 'plan'; hasTime: boolean; condition: Condition; activity: Activity; error?: string; warn?: string; waypoints: { lat: number; lon: number; ele: number | null; name: string; desc?: string }[] }
 
 export interface PlanState {
   name: string;
   waypoints: { lat: number; lon: number }[];
-  legs: TrackPoint[][]; // Abschnitt i verbindet waypoint i und i+1
+  legs: TrackPoint[][]; // leg i connects waypoint i and i+1
   routing: RoutingMode;
-  /** Stellen, die der Router umgehen soll („Kritische Stellen umgehen“) */
+  /** Spots the router should avoid („Kritische Stellen umgehen“) */
   avoid: AvoidSpot[];
-  imported: TrackPoint[] | null; // GPX-Route statt gezeichneter Route
+  imported: TrackPoint[] | null; // GPX route instead of a drawn route
   date: string;
   startTime: string;
   condition: Condition;
@@ -55,24 +55,24 @@ export interface PlanState {
   drawing: boolean;
   busy: boolean;
   error: string | null;
-  /** Gespeicherter Plan, den diese Planung bearbeitet (null = neuer Plan) */
+  /** Saved plan being edited by this planning session (null = new plan) */
   savedId: string | null;
-  /** Besitzer:in des gespeicherten Plans, falls er mir nur zum Bearbeiten freigegeben ist */
+  /** Owner of the saved plan, if it is only shared with me for editing */
   savedOwner: string | null;
-  /** Ungespeicherte Änderungen */
+  /** Unsaved changes */
   dirty: boolean;
 }
 
 const LS_KEY = 'firno.ui.v2';
-type Persisted = { /** Stand der Standard-Ebenen (2 = Lawinen-Check, 3 = Wald standardmäßig an, 07.12.2026) */ defaultsV?: number; layers: Record<LayerId, boolean>; basemap: Basemap; theme: Theme; exaggeration: number; /** Höhenprofil unten aufgeklappt */ profileOpen?: boolean; view?: { center: [number, number]; zoom: number; pitch: number; bearing: number } };
+type Persisted = { /** Version of the default layers (2 = avalanche check, 3 = forest on by default, 2026-12-07) */ defaultsV?: number; layers: Record<LayerId, boolean>; basemap: Basemap; theme: Theme; exaggeration: number; /** Elevation profile at the bottom expanded */ profileOpen?: boolean; view?: { center: [number, number]; zoom: number; pitch: number; bearing: number } };
 
-/** Beim ersten Öffnen: helles Design (unabhängig von der System-Einstellung). */
+/** On first visit: light theme (regardless of the system setting). */
 export const DEFAULT_THEME: Theme = 'light';
 
-/** Beim ersten Öffnen eingeschaltete Ebenen; danach gilt die gespeicherte Auswahl. */
+/** Layers enabled on first visit; after that the saved selection applies. */
 export const DEFAULT_LAYERS: Record<LayerId, boolean> = {
   terrain3d: false, hillshade: false, contours: true, slope: false, sunshade: false, forest: true,
-  trails: false, steige: true, paths: true, roads: true, transit: false,
+  trails: false, viaFerrata: true, paths: true, roads: true, transit: false,
   pistes: false, lifts: true, avalanche: false, risk: true, incidents: false, profiles: false, wildlife: true,
   peaks: true, huts: true, water: false, lakes: true, places: true,
   weatherSpots: true, stations: false,
@@ -85,13 +85,18 @@ function loadPersisted(): Partial<Persisted> {
   try { return JSON.parse(localStorage.getItem(LS_KEY) ?? '{}') as Partial<Persisted>; } catch { return {}; }
 }
 const persisted = loadPersisted();
-/** Standardkarte passend zum Design: hell → „Hell“, dunkel → „Dunkel“ (beides schnelles 2D). */
+/** Base map ids were German before 2026-12-07 (hell/grau/dop); map stored values to the current ids. */
+function migrateBasemap(b: string | undefined): Basemap | undefined {
+  const legacy: Record<string, Basemap> = { hell: 'light', grau: 'dark', dop: 'aerial' };
+  return b ? legacy[b] ?? (b as Basemap) : undefined;
+}
+/** Default base map matching the theme: light → „Hell“, dark → „Dunkel“ (both fast 2D). */
 function resolveTheme(theme: Theme = DEFAULT_THEME): 'light' | 'dark' {
   if (theme === 'light' || theme === 'dark') return theme;
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 export function defaultBasemap(theme?: Theme): Basemap {
-  return resolveTheme(theme) === 'dark' ? 'grau' : 'hell';
+  return resolveTheme(theme) === 'dark' ? 'dark' : 'light';
 }
 
 function emptyPlan(): PlanState {
@@ -115,9 +120,9 @@ interface AppState {
   tab: Tab; setTab: (t: Tab) => void;
   sheet: 'peek' | 'half' | 'full'; setSheet: (s: 'peek' | 'half' | 'full') => void;
   sidebarOpen: boolean; setSidebarOpen: (v: boolean) => void;
-  /** Höhenprofil unten auf der Karte auf- oder zugeklappt (Route bleibt sichtbar) */
+  /** Elevation profile at the bottom of the map expanded or collapsed (route stays visible) */
   profileOpen: boolean; setProfileOpen: (v: boolean) => void;
-  /** Karte im Vollbild: Kopfleiste, Seitenleiste, Statuskarten und Profil ausgeblendet */
+  /** Fullscreen map: header, sidebar, status cards and profile hidden */
   fullscreen: boolean; setFullscreen: (v: boolean) => void;
 
   user: AppUser | null; authReady: boolean; profile: Profile | null;
@@ -157,14 +162,14 @@ export const useApp = create<AppState>((set, get) => ({
   resolved: resolveTheme(persisted.theme),
   setTheme: (theme) => {
     set({ theme });
-    // sofort sichern (nicht erst verzögert), damit die Wahl ein schnelles Neuladen übersteht
-    try { localStorage.setItem(LS_KEY, JSON.stringify({ ...loadPersisted(), theme })); } catch { /* privat-Modus */ }
+    // save immediately (not debounced) so the choice survives a quick reload
+    try { localStorage.setItem(LS_KEY, JSON.stringify({ ...loadPersisted(), theme })); } catch { /* private mode */ }
   },
   setResolved: (resolved) => set({ resolved }),
 
-  // Neue Standard-Ebenen einmalig auch für wiederkehrende Besucher einschalten (danach gilt ihre eigene Wahl)
-  layers: { ...DEFAULT_LAYERS, ...(persisted.layers ?? {}), ...((persisted.defaultsV ?? 1) < 2 ? { risk: true } : {}), ...((persisted.defaultsV ?? 1) < 3 ? { forest: true } : {}) },
-  basemap: persisted.basemap ?? defaultBasemap(persisted.theme),
+  // Turn new default layers on once for returning visitors too (after that their own choice applies)
+  layers: { ...DEFAULT_LAYERS, ...(persisted.layers ?? {}), ...((persisted.defaultsV ?? 1) < 2 ? { risk: true } : {}), ...((persisted.defaultsV ?? 1) < 3 ? { forest: true } : {}), terrain3d: false }, // always start in 2D, even if the last session ended in 3D
+  basemap: migrateBasemap(persisted.basemap) ?? defaultBasemap(persisted.theme),
   exaggeration: persisted.exaggeration ?? 1.3,
   sunHour: new Date().getHours() + new Date().getMinutes() / 60,
   layerLoading: {},
@@ -180,7 +185,7 @@ export const useApp = create<AppState>((set, get) => ({
   setWx: (id, p) => set((s) => ({ wx: { ...s.wx, [id]: { ...s.wx[id], ...p } } })),
   setRadarPlaying: (radarPlaying) => set({ radarPlaying }),
 
-  tab: 'karte',
+  tab: 'map',
   setTab: (tab) => set({ tab }),
   sheet: 'peek',
   setSheet: (sheet) => set({ sheet }),
@@ -199,8 +204,8 @@ export const useApp = create<AppState>((set, get) => ({
   setTracks: (tracks) => set({ tracks, tracksLoaded: true, tracksError: null }),
   setTracksError: (tracksError) => set({ tracksError, tracksLoaded: true }),
   selectedId: null,
-  // Geplante Touren gehören zu „Planen“, gemachte zu „Touren“ – der passende Reiter öffnet sich mit.
-  select: (selectedId) => set((s) => { const t = selectedId ? s.tracks.find((x) => x.id === selectedId) : null; return { selectedId, selectedPoints: null, hoverD: null, markMode: false, ...(t ? { tab: t.kind === 'plan' ? 'planen' as const : 'touren' as const } : {}) }; }),
+  // Planned tours belong to „Planen“, done ones to „Touren“ – the matching tab opens along with it.
+  select: (selectedId) => set((s) => { const t = selectedId ? s.tracks.find((x) => x.id === selectedId) : null; return { selectedId, selectedPoints: null, hoverD: null, markMode: false, ...(t ? { tab: t.kind === 'plan' ? 'plan' as const : 'tours' as const } : {}) }; }),
   selectedPoints: null,
   setSelectedPoints: (selectedPoints) => set({ selectedPoints }),
   shared: null,
@@ -217,7 +222,7 @@ export const useApp = create<AppState>((set, get) => ({
   avalanche: null, avalancheError: null,
   setAvalanche: (avalanche, avalancheError = null) => set({ avalanche, avalancheError }),
 
-  // Kartenmitte: gespeicherter Ausschnitt (sonst stünden Lawinen-/Warnkarten nach dem Neuladen bis zur ersten Bewegung auf dem Allgäu)
+  // Map center: saved viewport (otherwise avalanche/warning maps would sit on the Allgäu after a reload until the first move)
   focus: persisted.view ? { lat: persisted.view.center[1], lon: persisted.view.center[0], zoom: persisted.view.zoom } : { lat: 47.45, lon: 10.3, zoom: 10 },
   setFocus: (focus) => set({ focus }),
   inspect: null,
@@ -239,7 +244,7 @@ export const useApp = create<AppState>((set, get) => ({
   setOnline: (online) => set({ online }),
 }));
 
-// UI-Einstellungen im Browser merken
+// Remember UI settings in the browser
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 useApp.subscribe((s) => {
   clearTimeout(saveTimer);
@@ -247,15 +252,15 @@ useApp.subscribe((s) => {
     try {
       const prev = loadPersisted();
       localStorage.setItem(LS_KEY, JSON.stringify({ ...prev, defaultsV: 3, layers: s.layers, basemap: s.basemap, theme: s.theme, exaggeration: s.exaggeration, profileOpen: s.profileOpen } satisfies Partial<Persisted>));
-    } catch { /* privat-Modus */ }
+    } catch { /* private mode */ }
   }, 300);
 });
 
 export function saveView(view: Persisted['view']) {
-  try { localStorage.setItem(LS_KEY, JSON.stringify({ ...loadPersisted(), view })); } catch { /* ignorieren */ }
+  try { localStorage.setItem(LS_KEY, JSON.stringify({ ...loadPersisted(), view })); } catch { /* ignore */ }
 }
 export function savedView() { return loadPersisted().view; }
-/** Vom Nutzer auf diesem Gerät gewähltes Design (undefined = noch nie gewählt). */
+/** Theme chosen by the user on this device (undefined = never chosen). */
 export function savedTheme() { return loadPersisted().theme; }
 
 window.addEventListener('popstate', () => useApp.setState({ path: location.pathname }));

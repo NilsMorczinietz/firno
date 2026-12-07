@@ -1,4 +1,4 @@
-// Netzwerk-Helfer mit Zeitlimit, kleinem Cache und verständlichen Fehlermeldungen.
+// Network helpers with timeout, a small cache and understandable error messages.
 
 export type NetErrorKind = 'offline' | 'timeout' | 'http' | 'parse' | 'notfound' | 'aborted';
 
@@ -13,7 +13,7 @@ const memo = new Map<string, { t: number; v: unknown }>();
 export interface FetchOpts { timeout?: number; signal?: AbortSignal; ttl?: number; source?: string; init?: RequestInit }
 
 async function doFetch(url: string, o: FetchOpts): Promise<Response> {
-  // Offline ohne Service Worker gleich abbrechen; mit Service Worker kann die letzte Antwort aus dem Speicher kommen
+  // Offline without a service worker: abort right away; with a service worker the last response may come from the cache
   if (typeof navigator !== 'undefined' && navigator.onLine === false && !navigator.serviceWorker?.controller) {
     throw new NetError('Keine Internetverbindung. Bitte Verbindung prüfen und erneut versuchen.', 'offline', undefined, o.source);
   }
@@ -59,7 +59,7 @@ export async function getText(url: string, o: FetchOpts = {}): Promise<string> {
   return res.text();
 }
 
-/** Für Anzeige: beliebigen Fehler in einen freundlichen deutschen Satz übersetzen. */
+/** For display: turn any error into a friendly German sentence. */
 export function friendlyError(e: unknown, fallback = 'Etwas ist schiefgelaufen. Bitte erneut versuchen.'): string {
   if (!e) return fallback;
   if (e instanceof NetError) return e.message;
@@ -68,7 +68,7 @@ export function friendlyError(e: unknown, fallback = 'Etwas ist schiefgelaufen. 
   if (code?.startsWith('auth/')) return 'Anmeldung fehlgeschlagen. Bitte Eingaben prüfen und erneut versuchen.';
   if (code === 'permission-denied') return 'Dafür fehlt die Berechtigung. Bitte neu anmelden.';
   const msg = (e as Error).message;
-  if (msg && /[äöüß]|\b(der|die|das|bitte|nicht)\b/i.test(msg)) return msg; // bereits deutsch
+  if (msg && /[äöüß]|\b(der|die|das|bitte|nicht)\b/i.test(msg)) return msg; // already German
   return fallback;
 }
 

@@ -13,7 +13,7 @@ import { undo, canUndo } from '../services/planner';
 import { haversine } from '../lib/geo';
 import { km } from '../lib/format';
 
-/** Handy: Zeichnen bei eingeklapptem Sheet – Hinweis, Strecke, Zurück und Fertig über der Karte. */
+/** Phone: drawing with the sheet collapsed – hint, distance, undo and done above the map. */
 function DrawBar() {
   const plan = useApp((s) => s.plan);
   const n = plan.waypoints.length;
@@ -28,9 +28,9 @@ function DrawBar() {
 }
 
 const TABS: { id: Tab; label: string; icon: typeof Layers }[] = [
-  { id: 'karte', label: 'Karte', icon: Layers },
-  { id: 'touren', label: 'Touren', icon: Footprints },
-  { id: 'planen', label: 'Planen', icon: Route },
+  { id: 'map', label: 'Karte', icon: Layers },
+  { id: 'tours', label: 'Touren', icon: Footprints },
+  { id: 'plan', label: 'Planen', icon: Route },
 ];
 
 export function Sidebar() {
@@ -43,14 +43,14 @@ export function Sidebar() {
   const onTab = (t: Tab) => {
     if (mobile && t === s.tab && s.sheet !== 'peek') return;
     s.setTab(t);
-    if (t !== 'planen' && s.plan.drawing) s.setPlan({ drawing: false });
-    // Geöffnete Tour bzw. geöffneter Plan gehört zum jeweiligen Reiter; erneutes Tippen auf den aktiven Reiter führt zurück zur Liste
+    if (t !== 'plan' && s.plan.drawing) s.setPlan({ drawing: false });
+    // An open tour or plan belongs to its tab; tapping the active tab again goes back to the list
     const sel = s.selectedId ? s.tracks.find((x) => x.id === s.selectedId) : null;
-    if (sel && (t === 'karte' ? false : t === s.tab ? !mobile : (t === 'planen') !== (sel.kind === 'plan'))) s.select(null);
+    if (sel && (t === 'map' ? false : t === s.tab ? !mobile : (t === 'plan') !== (sel.kind === 'plan'))) s.select(null);
     if (mobile && s.sheet === 'peek') s.setSheet('half');
   };
 
-  // Handy: Ortsinfo öffnet das Sheet halb und hält den Punkt im freien Kartenteil; Schließen stellt den vorigen Zustand her.
+  // Phone: place info opens the sheet halfway and keeps the point in the visible part of the map; closing restores the previous state.
   const before = useRef<SheetState | null>(null);
   useEffect(() => {
     if (!mobile) return;
@@ -65,12 +65,12 @@ export function Sidebar() {
     }
   }, [s.inspect, mobile]);
 
-  // Handy: Zeichnen braucht die Karte – Sheet einklappen
+  // Phone: drawing needs the map – collapse the sheet
   useEffect(() => {
     if (mobile && s.plan.drawing) useApp.getState().setSheet('peek');
   }, [s.plan.drawing, mobile]);
 
-  // Handy: Tour geöffnet → Karte mit Tour sichtbar lassen
+  // Phone: tour open → keep the map with the tour visible
   useEffect(() => {
     if (mobile && s.selectedId && useApp.getState().sheet !== 'half') useApp.getState().setSheet('half');
   }, [s.selectedId, mobile]);
@@ -82,7 +82,7 @@ export function Sidebar() {
           <>
             <div {...headProps}>
               <div className="grabber" aria-hidden="true" />
-              {/* Eingeklappt sichtbar: so hoch wie die Reiter, damit der Griff nicht in der Wischleiste des Handys liegt */}
+              {/* Visible when collapsed: as tall as the tabs so the handle doesn't sit in the phone's gesture bar */}
               <SharedPeek onOpen={() => s.setSheet(s.sheet === 'peek' ? 'half' : s.sheet)} />
             </div>
             <div className="side-body"><SharedPanel /></div>
@@ -96,15 +96,15 @@ export function Sidebar() {
                 {TABS.map((t) => (
                   <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} aria-controls="side-panel" aria-selected={s.tab === t.id} className="tab" onClick={() => onTab(t.id)}>
                     <t.icon size={17} aria-hidden="true" /> {t.label}
-                    {t.id === 'touren' && nDone > 0 && <span className="count">{nDone}</span>}{t.id === 'planen' && nPlans > 0 && <span className="count">{nPlans}</span>}
+                    {t.id === 'tours' && nDone > 0 && <span className="count">{nDone}</span>}{t.id === 'plan' && nPlans > 0 && <span className="count">{nPlans}</span>}
                   </button>
                 ))}
               </div>
             </div>
             <div className="side-body" id="side-panel" role="tabpanel" aria-labelledby={`tab-${s.tab}`}>
-              {s.tab === 'karte' && <LayerPanel />}
-              {s.tab === 'touren' && <ToursPanel />}
-              {s.tab === 'planen' && <PlanPanel />}
+              {s.tab === 'map' && <LayerPanel />}
+              {s.tab === 'tours' && <ToursPanel />}
+              {s.tab === 'plan' && <PlanPanel />}
             </div>
           </>
         )}

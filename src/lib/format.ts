@@ -1,11 +1,11 @@
-// Anzeige-Formate (deutsch).
+// Display formats (German).
 
 const nf1 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 const nf0 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
 
 export const km = (m: number | null | undefined) => (m == null ? '–' : m < 1000 ? `${nf0.format(m)} m` : `${nf1.format(m / 1000)} km`);
 export const meters = (m: number | null | undefined) => (m == null ? '–' : `${nf0.format(Math.round(m))} m`);
-// Intl-Formatierer einmal anlegen: toLocale…String mit Optionen baut sie bei jedem Aufruf neu (teuer, v. a. beim Neuzeichnen)
+// Create Intl formatters once: toLocale…String with options rebuilds them on every call (expensive, especially when redrawing)
 const nfd = new Map<number, Intl.NumberFormat>();
 export const num = (v: number | null | undefined, digits = 0) => {
   if (v == null || !Number.isFinite(v)) return '–';
@@ -16,7 +16,7 @@ export const num = (v: number | null | undefined, digits = 0) => {
 export const pct = (v: number) => `${nf0.format(v * 100)} %`;
 export const temp = (v: number | null | undefined) => (v == null ? '–' : `${nf0.format(Math.round(v))} °C`);
 
-/** Sekunden → „3:45 h“ bzw. „45 min“ */
+/** Seconds → "3:45 h" or "45 min" */
 export function dur(s: number | null | undefined): string {
   if (s == null || !Number.isFinite(s)) return '–';
   const m = Math.round(s / 60);

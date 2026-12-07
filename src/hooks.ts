@@ -8,7 +8,7 @@ import type { TrackPoint } from './lib/geo';
 
 export function modelTracks(tracks: ReturnType<typeof useApp.getState>['tracks']): ModelTrack[] {
   return tracks
-    // Nur eigene Aufzeichnungen: mir freigegebene Touren anderer gehen nicht in mein Tempo-Modell ein.
+    // Own recordings only: other people's tours shared with me do not feed into my pace model.
     .filter((t) => t.kind === 'track' && t.bins && !t.excludeFromModel && (!t.ownerUid || t.ownerUid === useApp.getState().user?.uid))
     .map((t) => ({ id: t.id, name: t.name, condition: t.condition, activity: t.activity, bins: t.bins!, movingTime: t.stats.movingTime, pauseTime: t.stats.pauseTime }));
 }
@@ -25,19 +25,19 @@ export function analysisOf(points: TrackPoint[]): Analysis {
   return a;
 }
 
-/** Aktuell angezeigte Linie: ausgewählte Tour, geteilte Tour oder Plan. */
+/** Currently displayed line: selected tour, shared tour or plan. */
 export function useSelectedAnalysis(): Analysis | null {
   const pts = useApp((s) => s.selectedPoints ?? (s.path.startsWith('/s/') ? s.shared?.points ?? null : null));
   return useMemo(() => (pts && pts.length > 1 ? analysisOf(pts) : null), [pts]);
 }
 
 const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 759px)') : null;
-/** Handy-Layout (Bottom-Sheet) – reagiert auf Drehen/Größenänderung. */
+/** Mobile layout (bottom sheet) – reacts to rotation/resizing. */
 export function useIsMobile() {
   return useSyncExternalStore((cb) => { mq?.addEventListener('change', cb); return () => mq?.removeEventListener('change', cb); }, () => !!mq?.matches, () => false);
 }
 
-/** Land an einer Koordinate (für Notrufnummern): sofort geschätzt, dann exakt nachgeladen. */
+/** Country at a coordinate (for emergency numbers): estimated immediately, then loaded exactly. */
 export function useCountry(lat: number | undefined, lon: number | undefined) {
   const [c, setC] = useState<Country>(lat != null && lon != null ? guessCountry(lat, lon) : 'DE');
   useEffect(() => {
@@ -51,19 +51,19 @@ export function useCountry(lat: number | undefined, lon: number | undefined) {
 }
 
 export interface ViewTiming {
-  /** 'gps' = echte Zeitstempel der Aufzeichnung, 'plan' = geplante Startzeit + Gehzeit-Prognose */
+  /** 'gps' = real timestamps of the recording, 'plan' = planned start time + walking-time forecast */
   source: 'gps' | 'plan';
   start: number; end: number; endLate: number | null;
-  /** Uhrzeit (ms) an einer Strecke in m */
+  /** Clock time (ms) at a distance in m */
   timeAt: (d: number) => number | null;
-  /** volle Stunden entlang der Strecke – für Profil und Karte */
+  /** full hours along the route – for profile and map */
   ticks: { d: number; label: string }[];
 }
 
-/** Uhrzeiten für die Ansicht einer gespeicherten oder geteilten Tour (nicht im Planer):
- *  Aufzeichnungen mit Zeitstempeln → echte Uhrzeiten; Pläne mit Startzeit → Startzeit + Prognose.
- *  Bei Plänen wird die Prognose auf die gespeicherte Gesamtzeit skaliert, damit alle dieselben Zeiten sehen
- *  wie die Person, die geplant hat (auch mit anderem eigenem Tempo-Modell). */
+/** Clock times for viewing a saved or shared tour (not in the planner):
+ *  recordings with timestamps → real clock times; plans with a start time → start time + forecast.
+ *  For plans the forecast is scaled to the stored total time, so everyone sees the same times
+ *  as the person who planned it (even with a different pace model of their own). */
 export function useViewTiming(): ViewTiming | null {
   const a = useSelectedAnalysis();
   const doc = useApp((s) => (s.path.startsWith('/s/') ? s.shared?.share ?? null : s.tracks.find((t) => t.id === s.selectedId) ?? null));

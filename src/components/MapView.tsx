@@ -7,7 +7,7 @@ import { Snowflake, Wind } from 'lucide-react';
 import { SPOTS, forecastSpots, type Forecast } from '../services/weather';
 import { Spinner, WxIcon } from './ui';
 
-/** Inhalt einer Wetterkachel – Linien-Icons statt Emojis, Aufbau wie die Datenkacheln der Referenz. */
+/** Content of a weather tile – line icons instead of emojis, laid out like the data tiles of the reference. */
 function SpotCard({ name, ele, f, compact }: { name: string; ele: number; f: Forecast; compact: boolean }) {
   const t = `${Math.round(f.now.temp)}°`;
   if (compact) return <><span className="sn1">{name}</span><WxIcon code={f.now.code} isDay={f.now.isDay} size={14} /><b>{t}</b></>;
@@ -25,13 +25,13 @@ function SpotCard({ name, ele, f, compact }: { name: string; ele: number; f: For
 function WeatherSpots({ map }: { map: MLMap }) {
   const on = useApp((s) => s.layers.weatherSpots);
   const [data, setData] = useState<Map<string, Forecast> | null>(null);
-  // Darstellung hängt nur grob vom Zoom ab – Marker nur neu bauen, wenn sich die Stufe ändert (nicht bei jedem Zoom)
+  // Rendering depends only roughly on zoom – rebuild markers only when the zoom step changes (not on every zoom)
   const modeOf = (z: number) => (z < 8.3 ? 'off' : z < 9.5 ? 'gipfel' : z < 10.3 ? 'compact' : 'full');
   const [mode, setMode] = useState(() => modeOf(map.getZoom()));
   const markers = useRef<maplibregl.Marker[]>([]);
   const roots = useRef<Root[]>([]);
 
-  // Nur die Punkte im (etwas erweiterten) Kartenausschnitt laden; schon geladene bleiben 20 min gültig.
+  // Only load the spots in the (slightly expanded) map viewport; already loaded ones stay valid for 20 min.
   const loadedAt = useRef(new Map<string, number>());
   useEffect(() => {
     if (!on) return;
@@ -99,8 +99,8 @@ export function MapView() {
     if (!ref.current) return;
     let m: MLMap | null = null;
     let cancelled = false;
-    // Karte erst nach dem ersten Bild starten: WebGL und Shader blockieren auf schwachen Geräten über eine Sekunde –
-    // so erscheint die Oberfläche sofort, und die Karte baut sich direkt danach auf.
+    // Start the map only after the first frame: WebGL and shaders block for over a second on weak devices –
+    // this way the UI appears immediately and the map builds right after.
     const start = () => {
       if (cancelled || !ref.current) return;
       try {

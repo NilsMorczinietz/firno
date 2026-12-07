@@ -1,4 +1,4 @@
-// Verbindet den App-Zustand mit der MapLibre-Karte (eine Karteninstanz für die ganze App).
+// Connects the app state to the MapLibre map (one map instance for the whole app).
 import maplibregl, { type Map as MLMap, type GeoJSONSource, type MapMouseEvent, type ExpressionSpecification } from 'maplibre-gl';
 import { sheetVisible } from '../lib/sheet';
 import mlcontour from 'maplibre-contour';
@@ -37,7 +37,7 @@ export const snapshotData = () => new Map(data);
 
 const busy = (ids: LayerId[], v: boolean) => useApp.getState().setLayerLoading(ids, v);
 
-// ---------- Protokolle (einmalig) ----------
+// ---------- Protocols (once) ----------
 let protocolsReady = false;
 let pool: Worker[] = [];
 let seq = 0;
@@ -45,11 +45,11 @@ const pending = new Map<number, { res: (b: unknown) => void; rej: (e: Error) => 
 const workerFor = (z: number, x: number, y: number) => pool[Math.abs((x * 73856093) ^ (y * 19349663) ^ z) % pool.length];
 
 export interface RunoutHit { cls: 1 | 2; slope: number; aspect: number; ele: number; dist: number; drop: number }
-/** Liegen die Punkte im Auslaufbereich eines heute kritischen Hangs? (null = nein bzw. kein Bericht) */
+/** Are the points in the runout zone of a slope that is critical today? (null = no, or no bulletin) */
 export async function runoutAt(pts: { lat: number; lon: number }[]): Promise<(RunoutHit | null)[]> {
   if (!pool.length || !pts.length) return pts.map(() => null);
   await riskReady;
-  // je Kachel (z12) bündeln und an den zuständigen Worker schicken
+  // group per tile (z12) and send to the responsible worker
   const groups = new Map<string, { w: Worker; idx: number[] }>();
   pts.forEach((p, i) => {
     const n = 4096, gx = Math.floor(((p.lon + 180) / 360) * n);
@@ -70,12 +70,12 @@ let riskVersion = 0;
 let riskConfigured = false;
 let resolveRisk: () => void = () => {};
 const riskReady = new Promise<void>((r) => { resolveRisk = r; });
-/** 1 × 1 px durchsichtig – „keine Kachel“ für Rasterquellen. */
+/** 1 × 1 px transparent – "no tile" for raster sources. */
 const EMPTY_PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVQI12NgAAIAAAUAAeImBZsAAAAASUVORK5CYII='), (c) => c.charCodeAt(0)).buffer;
 let orthoPool: Worker[] | null = null;
 let orthoSeq = 0, orthoRR = 0;
 const orthoPending = new Map<number, (r: { data: ArrayBuffer }) => void>();
-/** Luftbilder der Länder: ortho://<URL ohne https://> – weiße Flächen außerhalb des Landes werden durchsichtig (ortho.worker.ts). */
+/** National/state aerial imagery: ortho://<URL without https://> – white areas outside the territory become transparent (ortho.worker.ts). */
 function orthoProtocol(params: { url: string }) {
   orthoPool ??= Array.from({ length: 2 }, () => {
     const w = new OrthoWorker();
@@ -99,7 +99,7 @@ function setupProtocols() {
   protocolsReady = true;
   maplibregl.addProtocol('ortho', orthoProtocol);
   maplibregl.addProtocol('ext', extProtocol);
-  // Hangneigung im Worker-Pool
+  // Slope angle in the worker pool
   pool = Array.from({ length: Math.min(3, Math.max(1, (navigator.hardwareConcurrency ?? 4) - 2)) }, () => new SlopeWorker());
   let rr = 0;
   for (const w of pool) w.onmessage = (e: MessageEvent<{ id: number; buf?: ArrayBuffer; data?: unknown; error?: string }>) => {
@@ -108,7 +108,7 @@ function setupProtocols() {
     pending.delete(e.data.id);
     if (e.data.buf) p.res(e.data.buf);
     else if (e.data.data !== undefined) p.res(e.data.data);
-    else p.rej(new Error(e.data.error ?? 'Hangneigung fehlgeschlagen'));
+    else p.rej(new Error(e.data.error ?? 'Slope computation failed'));
   };
   maplibregl.addProtocol('slope', (params) => {
     const [z, x, y] = params.url.replace('slope://', '').split('/').map(Number);
@@ -118,23 +118,23 @@ function setupProtocols() {
       pool[rr++ % pool.length].postMessage({ id, z, x, y });
     });
   });
-  // Lawinen-Check: risk://v{Version}/{z}/{x}/{y} – Version wechselt mit dem Lawinenbericht
+  // Avalanche check: risk://v{version}/{z}/{x}/{y} – version changes with the avalanche bulletin
   maplibregl.addProtocol('risk', (params) => {
     const [, z, x, y] = params.url.replace('risk://', '').split('/');
     const id = ++seq;
-    // erst rechnen, wenn der Lawinenbericht an die Worker übergeben ist
+    // only compute once the avalanche bulletin has been handed to the workers
     return riskReady.then(() => new Promise((res, rej) => {
       pending.set(id, { res: (buf) => res({ data: buf as ArrayBuffer }), rej });
-      // Gleiches Auslauf-Fenster (Elternkachel auf z12) → gleicher Worker, damit dessen Zwischenspeicher greift
+      // Same runout window (parent tile at z12) → same worker, so that its cache is hit
       const zn = Number(z), zr = Math.min(zn, 12);
       workerFor(zr, Number(x) >> (zn - zr), Number(y) >> (zn - zr)).postMessage({ id, mode: 'risk', z: zn, x: Number(x), y: Number(y) });
     }));
   });
-  // Höhenlinien aus dem Höhenmodell (maplibre-contour)
+  // Contour lines from the elevation model (maplibre-contour)
   try {
     const dem = new mlcontour.DemSource({ url: DEM_TILES[0], encoding: 'terrarium', maxzoom: 13, worker: true, cacheSize: 60 });
-    // Im Kerngebiet kommen die Höhenlinien bis z13 als fertige Kacheln vom Server (scripts/build-contours.mjs) –
-    // dort liefert die Geräte-Berechnung leere Kacheln und lädt kein Höhenmodell.
+    // In the core area, contour lines up to z13 come from the server as prebuilt tiles (scripts/build-contours.mjs) –
+    // there the on-device computation returns empty tiles and loads no elevation model.
     dem.setupMaplibre({
       addProtocol: (id, fn) => maplibregl.addProtocol(id, id !== dem.contourProtocolId ? fn as never : (params, abort) => {
         const [z, x, y] = params.url.slice(params.url.indexOf('://') + 3).split(/[/?]/).map(Number);
@@ -151,7 +151,7 @@ function setupProtocols() {
   }
 }
 
-/** Liegt die Kachel ganz im Kerngebiet (dort gibt es eigene, schönere Daten)? */
+/** Is the tile entirely inside the core area (where we have our own, nicer data)? */
 function tileInsideCore(z: number, x: number, y: number) {
   const n = 2 ** z;
   const lon = (tx: number) => (tx / n) * 360 - 180;
@@ -160,8 +160,8 @@ function tileInsideCore(z: number, x: number, y: number) {
   return lon(x) >= w && lon(x + 1) <= e && lat(y) <= nn && lat(y + 1) >= s;
 }
 
-/** Fremde Rasterkacheln nur außerhalb des Kerngebiets: ext://<URL ohne https://, endet auf /{z}/{x}/{y}.png>.
- *  So ergänzen Waymarked Trails und OpenSnowMap die eigenen Wanderweg- und Pisten-Daten in ganz Österreich und der Schweiz. */
+/** Third-party raster tiles only outside the core area: ext://<URL without https://, ending in /{z}/{x}/{y}.png>.
+ *  This way Waymarked Trails and OpenSnowMap complement our own hiking trail and piste data across Austria and Switzerland. */
 async function extProtocol(params: { url: string }, abort: AbortController) {
   const url = 'https://' + params.url.slice('ext://'.length);
   const m = /\/(\d+)\/(\d+)\/(\d+)\.\w+$/.exec(url);
@@ -171,7 +171,7 @@ async function extProtocol(params: { url: string }, abort: AbortController) {
   return { data: await res.arrayBuffer() };
 }
 
-/** Liegt die Kachel (ganz oder teilweise) im Kerngebiet? Gleiche Abgrenzung wie die vorberechneten Kacheln. */
+/** Is the tile (fully or partly) inside the core area? Same boundary as the precomputed tiles. */
 function tileInCore(z: number, x: number, y: number) {
   const n = 2 ** z;
   const tx = (lon: number) => Math.floor(((lon + 180) / 360) * n);
@@ -182,21 +182,21 @@ function tileInCore(z: number, x: number, y: number) {
 
 let styleReady = false;
 
-/** Soll eine Ebene laut App-Zustand sichtbar sein? */
+/** Should a layer be visible according to the app state? */
 export function layerOn(md: { g?: LayerId; b?: string } | undefined, s = useApp.getState()): boolean {
   if (!md) return true;
-  const raster = s.basemap === 'satellite' || s.basemap === 'dop';
+  const raster = s.basemap === 'satellite' || s.basemap === 'aerial';
   let on = true;
   if (md.g) on = !!s.layers[md.g];
   if (md.b === 'vector') on = on && !raster;
   if (md.b === 'satellite') on = s.basemap === 'satellite';
-  if (md.b === 'dop') on = s.basemap === 'dop';
+  if (md.b === 'aerial') on = s.basemap === 'aerial';
   if (md.g === 'avalanche') on = on && !!s.avalanche;
   if (md.g === 'satNow') on = on && !!s.sat.date && (md.b !== 'sat2' || SAT_MODES[s.sat.mode].layers.length > 1);
   return on;
 }
 
-/** Stil inkl. aktueller Sichtbarkeiten – so blitzen ausgeschaltete Ebenen beim Laden nicht auf. */
+/** Style including current visibilities – so disabled layers don't flash up while loading. */
 function styleNow() {
   const s = useApp.getState();
   const style = buildStyle({ theme: s.resolved, basemap: s.basemap, contourUrl, relief3d: s.layers.terrain3d, riskVersion, sat: satSpec() });
@@ -207,7 +207,7 @@ function styleNow() {
   return style;
 }
 
-// ---------- Daten ----------
+// ---------- Data ----------
 export function setData(id: string, fc: GeoJSON.FeatureCollection) {
   data.set(id, fc);
   const src = map?.getSource(id) as GeoJSONSource | undefined;
@@ -218,9 +218,9 @@ function resendAll() { for (const [id, fc] of data) (map?.getSource(id) as GeoJS
 const line = (pts: TrackPoint[], props: Record<string, unknown> = {}): GeoJSON.Feature => ({ type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: pts.map((p) => [p.lon, p.lat]) } });
 const point = (lon: number, lat: number, props: Record<string, unknown> = {}): GeoJSON.Feature => ({ type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: [lon, lat] } });
 
-// ---------- Sichtbarkeit ----------
+// ---------- Visibility ----------
 function applyVisibility() {
-  // Hinweis: map.isStyleLoaded() ist false, solange Kacheln laden – daher eigenes Flag.
+  // Note: map.isStyleLoaded() is false while tiles are loading – hence our own flag.
   if (!map || !styleReady) return;
   const s = useApp.getState();
   for (const l of map.getStyle().layers) {
@@ -254,7 +254,7 @@ function applyTerrain() {
   if (!want && cur) map.setTerrain(null);
 }
 
-// ---------- Lazy-Daten für Ebenen ----------
+// ---------- Lazy data for layers ----------
 let emergencyLoaded = false, stationsLoaded = false, pistesLoaded = false, incidentsLoaded = false, profilesLoaded = false, webcamsLoaded = false;
 const incidents = new Map<string, Incident>();
 const profiles = new Map<string, SnowProfile>();
@@ -329,10 +329,10 @@ export async function syncAvalanche() {
   applyVisibility();
 }
 
-/** Lawinen-Check: Regionen mit Bericht an die Worker geben und Kacheln neu anfordern. */
+/** Avalanche check: pass regions with a bulletin to the workers and re-request tiles. */
 async function syncRisk() {
   const { avalanche: rep, avalancheError } = useApp.getState();
-  if (!rep && !avalancheError) return; // Bericht lädt noch – Kacheln warten
+  if (!rep && !avalancheError) return; // bulletin still loading – tiles wait
   const fc = await avalancheRegions().catch(() => null);
   if (!fc || !pool.length) return;
   const regions = [];
@@ -349,13 +349,13 @@ async function syncRisk() {
   }
   for (const wk of pool) wk.postMessage({ type: 'config', regions });
   if (!riskConfigured) { riskConfigured = true; resolveRisk(); return; }
-  // neuer Bericht: Quelle samt Ebene ersetzen
+  // new bulletin: replace source and layers
   riskVersion++;
   replaceRaster('risk', [`risk://v${riskVersion}/{z}/{x}/{y}`]);
 }
 
-/** Kachel-URL einer Rasterquelle wechseln: Quelle und Ebenen neu anlegen
- *  (setTiles auf Rasterquellen kann beim Nachladen Kacheln ohne Textur rendern → Renderfehler). */
+/** Change a raster source's tile URL: recreate the source and its layers
+ *  (setTiles on raster sources can render tiles without a texture while reloading → render errors). */
 function replaceRaster(id: string, tiles: string[], maxzoom?: number) {
   if (!map || !styleReady || !map.getSource(id)) return;
   const old = map.getStyle().sources[id] as maplibregl.RasterSourceSpecification;
@@ -369,7 +369,7 @@ function replaceRaster(id: string, tiles: string[], maxzoom?: number) {
   for (const { l } of mine) map.addLayer(l, before);
 }
 
-// ---------- DWD: Radar & Neuschnee-Vorhersage (Bild für den aktuellen Ausschnitt) ----------
+// ---------- DWD: radar & new-snow forecast (image for the current viewport) ----------
 const WX_SRC: Record<WxLayer, string> = { radar: 'radar', snowFc: 'snowfc' };
 const R = 6378137;
 const merc = (lon: number, lat: number): [number, number] => [(lon * Math.PI * R) / 180, R * Math.log(Math.tan(Math.PI / 4 + (Math.max(-85, Math.min(85, lat)) * Math.PI) / 360))];
@@ -387,7 +387,7 @@ function wxFrame(id: WxLayer, t: number) {
   return { url, coordinates: [[w, n], [e, n], [e, so], [w, so]] as [[number, number], [number, number], [number, number], [number, number]] };
 }
 
-/** Zeitachse laden (einmalig bzw. Radar alle 5 min) und Bild für Ausschnitt und Zeit setzen. */
+/** Load the time axis (once, or every 5 min for radar) and set the image for viewport and time. */
 async function syncWx(id: WxLayer, refreshCaps = false) {
   const s = useApp.getState();
   if (!map || !styleReady || !s.layers[id]) return;
@@ -400,7 +400,7 @@ async function syncWx(id: WxLayer, refreshCaps = false) {
       caps = next;
       if (atLatest || t == null || t < next.start || t > next.end) t = defaultTime(id, next);
       useApp.getState().setWx(id, { caps, t, error: null });
-      return; // Store-Änderung löst syncWx erneut aus
+      return; // store change triggers syncWx again
     } catch (e) {
       useApp.getState().setWx(id, { error: friendlyError(e) });
       return;
@@ -413,7 +413,7 @@ async function syncWx(id: WxLayer, refreshCaps = false) {
 
 let radarTimer: ReturnType<typeof setInterval> | null = null;
 let radarRefresh: ReturnType<typeof setInterval> | null = null;
-/** Radar abspielen: 10-min-Schritte, nächstes Bild vorladen. */
+/** Play radar: 10-min steps, preload the next image. */
 function syncRadarPlay() {
   const s = useApp.getState();
   const on = s.radarPlaying && s.layers.radar;
@@ -437,7 +437,7 @@ function syncRadarRefresh() {
   radarRefresh ??= setInterval(() => void syncWx('radar', true), 5 * 60_000);
 }
 
-// ---------- Satellit aktuell ----------
+// ---------- Current satellite ----------
 function satSpec() {
   const s = useApp.getState().sat;
   const date = s.date ?? new Date().toISOString().slice(0, 10);
@@ -451,7 +451,7 @@ function syncSatSources() {
   applyVisibility();
 }
 let satProbeKey = '';
-/** Verfügbare Aufnahmetage für die Kartenmitte ermitteln (nur bei aktiver Ebene, je Probe-Kachel einmal). */
+/** Determine available capture dates for the map center (only with the layer active, once per probe tile). */
 async function probeSat(force = false) {
   const s = useApp.getState();
   if (!map || !s.layers.satNow) return;
@@ -470,7 +470,7 @@ async function probeSat(force = false) {
   } finally { busy(['satNow'], false); }
 }
 
-// ---------- Touren ----------
+// ---------- Tours ----------
 function syncMyTracks() {
   const s = useApp.getState();
   const features = s.tracks.filter((t) => t.id !== s.selectedId && t.kind === 'track').map((t) => {
@@ -481,7 +481,7 @@ function syncMyTracks() {
 
 let selCum: number[] = [];
 let selGradient: ExpressionSpecification | null = null;
-/** Ausgewählte Tour je nach Steigung einfärben (line-gradient über line-progress). */
+/** Color the selected tour by gradient (line-gradient over line-progress). */
 function gradientFor(pts: TrackPoint[], cum: number[]): ExpressionSpecification | null {
   const stops = slopeStops(pts, cum);
   if (!stops) return null;
@@ -513,7 +513,7 @@ function syncSelected() {
 }
 
 function syncEndpoints() {
-  const pts = selectedLine() ?? (useApp.getState().tab === 'planen' ? planPoints() : null);
+  const pts = selectedLine() ?? (useApp.getState().tab === 'plan' ? planPoints() : null);
   if (!pts || pts.length < 2) { setData('endpoints', EMPTY); return; }
   const a = pts[0], b = pts[pts.length - 1];
   setData('endpoints', { type: 'FeatureCollection', features: [point(b.lon, b.lat, { k: 'end' }), point(a.lon, a.lat, { k: 'start' })] });
@@ -530,14 +530,14 @@ function syncPlan() {
   syncEndpoints();
 }
 
-/** Kritische Abschnitte der geplanten Route (Lawinen-Check) hervorheben. */
+/** Highlight critical sections of the planned route (avalanche check). */
 export function setRouteRisk(spans: { cls: number; path: { lat: number; lon: number }[] }[], runout: { cls: number; path: { lat: number; lon: number }[] }[] = []) {
   const line = (sp: { cls: number; path: { lat: number; lon: number }[] }, kind: string) => ({ type: 'Feature' as const, properties: { cls: sp.cls, kind }, geometry: { type: 'LineString' as const, coordinates: sp.path.map((q) => [q.lon, q.lat]) } });
   setData('routerisk', { type: 'FeatureCollection', features: [...runout.filter((sp) => sp.path.length > 1).map((sp) => line(sp, 'run')), ...spans.filter((sp) => sp.path.length > 1).map((sp) => line(sp, 'slope'))] });
 }
 
-/** Wildschutz- und Schongebiete entlang einer Route (aus den geladenen Kartenkacheln). Liefert zusammenhängende
- *  Abschnitte je Gebiet. Ohne geladene Kacheln (Route außerhalb des Ausschnitts, Zoom < 8) → leere Liste. */
+/** Wildlife protection and refuge areas along a route (from the loaded map tiles). Returns contiguous
+ *  sections per area. Without loaded tiles (route outside the viewport, zoom < 8) → empty list. */
 export function protectedAreasAlong(pts: { lat: number; lon: number; d: number }[]): { name: string; from: number; to: number }[] {
   if (!map || !map.getSource('ofm')) return [];
   let feats: GeoJSON.Feature[] = [];
@@ -555,48 +555,48 @@ export function protectedAreasAlong(pts: { lat: number; lon: number; d: number }
   return out;
 }
 
-export type SteigKind = 'vf' | 'rope' | 'alpin';
-export const STEIG_INFO: Record<SteigKind, { label: string; text: string }> = {
+export type ViaFerrataKind = 'vf' | 'rope' | 'alpine';
+export const VIA_FERRATA_INFO: Record<ViaFerrataKind, { label: string; text: string }> = {
   vf: { label: 'Klettersteig', text: 'Nur mit Klettersteigset, Helm und Erfahrung. Im Winter meist vereist oder eingeschneit – dann nicht begehbar.' },
   rope: { label: 'Gesicherter Steig', text: 'Drahtseile, Leitern oder Eisenstifte an ausgesetzten Stellen. Trittsicherheit und Schwindelfreiheit nötig; mit Schnee und Eis gefährlich.' },
-  alpin: { label: 'Alpinweg', text: 'Schwieriger, teils wegloser Steig (SAC T4–T6): Trittsicherheit, Orientierung und alpine Erfahrung nötig.' },
+  alpine: { label: 'Alpinweg', text: 'Schwieriger, teils wegloser Steig (SAC T4–T6): Trittsicherheit, Orientierung und alpine Erfahrung nötig.' },
 };
-/** Popup für Klettersteige, gesicherte Steige und Alpinwege */
-function steigPopup(pr: Record<string, string | number>): HTMLElement {
-  const k = (String(pr.k) as SteigKind) in STEIG_INFO ? String(pr.k) as SteigKind : 'rope';
+/** Popup for via ferratas, secured paths and alpine routes */
+function viaFerrataPopup(pr: Record<string, string | number>): HTMLElement {
+  const k = (String(pr.k) as ViaFerrataKind) in VIA_FERRATA_INFO ? String(pr.k) as ViaFerrataKind : 'rope';
   const box = el('div', 'pop');
   const grade = pr.g ? (k === 'vf' ? `Schwierigkeit ${pr.g}` : `SAC ${pr.g}`) : '';
-  box.append(el('div', 'pop-kicker', [STEIG_INFO[k].label, grade].filter(Boolean).join(' · ')), el('div', 'pop-title', String(pr.n ?? STEIG_INFO[k].label)));
-  box.append(el('div', 'pop-text', STEIG_INFO[k].text));
+  box.append(el('div', 'pop-kicker', [VIA_FERRATA_INFO[k].label, grade].filter(Boolean).join(' · ')), el('div', 'pop-title', String(pr.n ?? VIA_FERRATA_INFO[k].label)));
+  box.append(el('div', 'pop-text', VIA_FERRATA_INFO[k].text));
   if (k === 'vf') box.append(el('div', 'pop-note', 'Skala A (leicht) bis F (extrem schwierig). Daten: OpenStreetMap – vor Ort prüfen.'));
   else box.append(el('div', 'pop-note', 'Daten: OpenStreetMap – Angaben vor Ort prüfen.'));
   return box;
 }
 
-/** Klettersteige, gesicherte Steige und Alpinwege entlang der Route (Abstand ≤ 15 m) – aus den geladenen Kacheln. */
-export function steigeAlong(pts: { lat: number; lon: number; d: number }[]): { k: SteigKind; g: string; n: string; from: number; to: number; path: { lat: number; lon: number }[] }[] {
-  if (!map || !map.getSource('steige') || !pts.length) return [];
+/** Via ferratas, secured paths and alpine routes along the route (distance ≤ 15 m) – from the loaded tiles. */
+export function viaFerrataAlong(pts: { lat: number; lon: number; d: number }[]): { k: ViaFerrataKind; g: string; n: string; from: number; to: number; path: { lat: number; lon: number }[] }[] {
+  if (!map || !map.getSource('via-ferrata') || !pts.length) return [];
   let feats: GeoJSON.Feature[] = [];
-  try { feats = map.querySourceFeatures('steige', { sourceLayer: 'steige' }) as unknown as GeoJSON.Feature[]; } catch { return []; }
+  try { feats = map.querySourceFeatures('via-ferrata', { sourceLayer: 'via-ferrata' }) as unknown as GeoJSON.Feature[]; } catch { return []; }
   if (!feats.length) return [];
-  // Nur Linien in der Nähe der Route (Bounding Box + Rand)
+  // Only lines near the route (bounding box + margin)
   let w = 180, s = 90, e = -180, n = -90;
   for (const q of pts) { w = Math.min(w, q.lon); e = Math.max(e, q.lon); s = Math.min(s, q.lat); n = Math.max(n, q.lat); }
   const pad = 0.001;
   const kx = 111320 * Math.cos((((s + n) / 2) * Math.PI) / 180), ky = 110570;
-  const segs: { ax: number; ay: number; bx: number; by: number; k: SteigKind; g: string; n: string }[] = [];
+  const segs: { ax: number; ay: number; bx: number; by: number; k: ViaFerrataKind; g: string; n: string }[] = [];
   for (const f of feats) {
     const lines = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [];
     const pr = f.properties ?? {};
     for (const l of lines) for (let i = 1; i < l.length; i++) {
       const [x1, y1] = l[i - 1], [x2, y2] = l[i];
       if (Math.max(x1, x2) < w - pad || Math.min(x1, x2) > e + pad || Math.max(y1, y2) < s - pad || Math.min(y1, y2) > n + pad) continue;
-      segs.push({ ax: x1 * kx, ay: y1 * ky, bx: x2 * kx, by: y2 * ky, k: pr.k as SteigKind, g: String(pr.g ?? ''), n: String(pr.n ?? '') });
+      segs.push({ ax: x1 * kx, ay: y1 * ky, bx: x2 * kx, by: y2 * ky, k: pr.k as ViaFerrataKind, g: String(pr.g ?? ''), n: String(pr.n ?? '') });
     }
   }
   if (!segs.length) return [];
-  const RANK: Record<SteigKind, number> = { vf: 3, rope: 2, alpin: 1 };
-  const out: { k: SteigKind; g: string; n: string; from: number; to: number; path: { lat: number; lon: number }[] }[] = [];
+  const RANK: Record<ViaFerrataKind, number> = { vf: 3, rope: 2, alpine: 1 };
+  const out: { k: ViaFerrataKind; g: string; n: string; from: number; to: number; path: { lat: number; lon: number }[] }[] = [];
   let cur: (typeof out)[number] | null = null;
   for (const q of pts) {
     const px = q.lon * kx, py = q.lat * ky;
@@ -621,7 +621,7 @@ export function setTimeTicks(ticks: { lat: number; lon: number; label: string }[
 function syncWaypoints() {
   if (!map) return;
   const s = useApp.getState();
-  const wps = s.tab === 'planen' && !s.plan.imported ? s.plan.waypoints : [];
+  const wps = s.tab === 'plan' && !s.plan.imported ? s.plan.waypoints : [];
   while (wpMarkers.length > wps.length) wpMarkers.pop()!.remove();
   wps.forEach((w, i) => {
     let m = wpMarkers[i];
@@ -644,7 +644,7 @@ function syncWaypoints() {
 
 function syncHover() {
   const s = useApp.getState();
-  const pts = selectedLine() ?? (s.tab === 'planen' ? planPoints() : null);
+  const pts = selectedLine() ?? (s.tab === 'plan' ? planPoints() : null);
   if (s.hoverD == null || !pts || pts.length < 2) { setData('hover', EMPTY); return; }
   const cum = pts === selectedLine() ? selCum : cumulativeDistance(pts);
   const p = pointAtDistance(pts, cum, s.hoverD);
@@ -656,8 +656,8 @@ function syncInspect() {
   setData('inspect', i ? { type: 'FeatureCollection', features: [point(i.lon, i.lat)] } : EMPTY);
 }
 
-// ---------- Interaktion ----------
-const INTERACTIVE = ['emergency', 'aed', 'mytracks-hit', 'stations', 'obs-incidents', 'obs-profiles', 'webcams', 'sel-markers', 'steige-hit'];
+// ---------- Interaction ----------
+const INTERACTIVE = ['emergency', 'aed', 'mytracks-hit', 'stations', 'obs-incidents', 'obs-profiles', 'webcams', 'sel-markers', 'via-ferrata-hit'];
 
 function el(tag: string, cls?: string, text?: string) {
   const e = document.createElement(tag);
@@ -674,7 +674,7 @@ function showPopup(lngLat: [number, number], content: HTMLElement, maxWidth = '2
 function onClick(e: MapMouseEvent) {
   const s = useApp.getState();
   const ll = { lat: e.lngLat.lat, lon: e.lngLat.lng };
-  if (s.tab === 'planen' && s.plan.drawing && !s.plan.imported) { addWaypoint(ll); return; }
+  if (s.tab === 'plan' && s.plan.drawing && !s.plan.imported) { addWaypoint(ll); return; }
   if (s.markMode) {
     const pts = selectedLine();
     if (pts) {
@@ -692,7 +692,7 @@ function onClick(e: MapMouseEvent) {
     const lp = f.layer.id;
     const pr = f.properties as Record<string, string | number>;
     if (lp === 'mytracks-hit') { s.select(String(pr.id)); return; }
-    if (lp === 'steige-hit') { showPopup([e.lngLat.lng, e.lngLat.lat], steigPopup(pr)); return; }
+    if (lp === 'via-ferrata-hit') { showPopup([e.lngLat.lng, e.lngLat.lat], viaFerrataPopup(pr)); return; }
     const c = (f.geometry as GeoJSON.Point).coordinates as [number, number];
     if (lp === 'emergency' || lp === 'aed') {
       const k = pr.k as EmergencyKind;
@@ -734,12 +734,12 @@ function onClick(e: MapMouseEvent) {
   s.setInspect(ll);
 }
 
-/** Blickfeld einer Webcam als Kreissektor (Richtung und Öffnungswinkel in Grad, Radius in km). */
+/** A webcam's field of view as a circular sector (direction and opening angle in degrees, radius in km). */
 function viewCone([lon, lat]: [number, number], dir: number, fov: number, rKm: number): GeoJSON.Feature {
   const pts: [number, number][] = [[lon, lat]];
   const kx = 111.32 * Math.cos((lat * Math.PI) / 180), ky = 110.57;
   const full = fov >= 360;
-  if (full) pts.length = 0; // 360°: ganzer Kreis ohne Mittelpunkt
+  if (full) pts.length = 0; // 360°: full circle without center point
   const half = full ? 180 : Math.min(170, Math.max(10, fov)) / 2;
   for (let a = dir - half; a <= dir + half + 0.01; a += 4) {
     const r = (a * Math.PI) / 180;
@@ -749,8 +749,8 @@ function viewCone([lon, lat]: [number, number], dir: number, fov: number, rKm: n
   return { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [pts] } };
 }
 
-// ---------- Initialisierung ----------
-/** 2D/3D-Umschalter im Stil der übrigen Kartenknöpfe (wie „3D“ in Karten-Apps). */
+// ---------- Initialization ----------
+/** 2D/3D toggle styled like the other map buttons (like "3D" in map apps). */
 class TerrainControl implements maplibregl.IControl {
   private el?: HTMLDivElement;
   private unsub?: () => void;
@@ -774,8 +774,8 @@ class TerrainControl implements maplibregl.IControl {
   onRemove() { this.unsub?.(); this.el?.remove(); }
 }
 
-/** Karte im Vollbild: Bedienleisten ausblenden und – wo der Browser es kann – echtes Vollbild (Fullscreen-API).
- *  iPhone-Safari kennt die API für Seiten nicht → dort nur das Ausblenden. */
+/** Map in fullscreen: hide the toolbars and – where the browser supports it – real fullscreen (Fullscreen API).
+ *  iPhone Safari doesn't support the API for pages → only hiding there. */
 export function setMapFullscreen(on: boolean) {
   useApp.getState().setFullscreen(on);
   const el = document.documentElement;
@@ -783,7 +783,7 @@ export function setMapFullscreen(on: boolean) {
   if (!on && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
 }
 if (typeof document !== 'undefined') {
-  // Vollbild per Esc oder Browser-Geste verlassen → auch die Bedienleisten wieder zeigen
+  // Fullscreen left via Esc or browser gesture → show the toolbars again too
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && useApp.getState().fullscreen) useApp.getState().setFullscreen(false); });
 }
 
@@ -832,8 +832,8 @@ export function initMap(container: HTMLElement): MLMap {
     maxPitch: 80,
     hash: false,
     attributionControl: false,
-    // Hochauflösende Handy-Displays (DPR 2,6–3,5): auf 2 begrenzen – kaum sichtbar, aber bis zu ~55 % weniger Pixel je Bild.
-    // Kantenglättung (MSAA) nur auf Bildschirmen mit niedriger Pixeldichte, wo Treppenstufen sonst auffallen.
+    // High-resolution phone displays (DPR 2.6–3.5): cap at 2 – barely visible, but up to ~55 % fewer pixels per frame.
+    // Anti-aliasing (MSAA) only on low-density screens, where jagged edges would otherwise stand out.
     pixelRatio: Math.min(2, window.devicePixelRatio || 1),
     canvasContextAttributes: { antialias: (window.devicePixelRatio || 1) < 2, preserveDrawingBuffer: false },
     fadeDuration: 150,
@@ -846,16 +846,16 @@ export function initMap(container: HTMLElement): MLMap {
       'AttributionControl.ToggleAttribution': 'Quellen anzeigen', 'CooperativeGesturesHandler.WindowsHelpText': 'Strg + Scrollen zum Zoomen', 'CooperativeGesturesHandler.MobileHelpText': 'Mit zwei Fingern bewegen',
     },
   });
-  if (import.meta.env.DEV) (window as unknown as { __firnoMap?: MLMap }).__firnoMap = map; // für E2E-Tests
+  if (import.meta.env.DEV) (window as unknown as { __firnoMap?: MLMap }).__firnoMap = map; // for E2E tests
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: true }), 'bottom-right');
   map.addControl(new TerrainControl(), 'bottom-right');
   map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true, showAccuracyCircle: true }), 'bottom-right');
   map.addControl(new FullscreenToggle(), 'bottom-right');
-  // Unten links: Maßstab, rechts daneben ein kleiner Info-Knopf (gleich hoch), hinter dem die Quellenangabe liegt.
-  // MapLibre fügt unten neue Elemente vorne ein → Quellenangabe zuerst hinzufügen, dann steht sie rechts vom Maßstab.
+  // Bottom left: scale bar, to its right a small info button (same height) that holds the attribution.
+  // MapLibre inserts new bottom controls at the front → add the attribution first so it ends up right of the scale bar.
   map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
   map.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 90 }), 'bottom-left');
-  // Messpunkte für Performance-Analysen (DevTools → Performance, performance.getEntriesByType('mark'))
+  // Marks for performance analysis (DevTools → Performance, performance.getEntriesByType('mark'))
   map.once('load', () => performance.mark('firno:map-load'));
   map.once('idle', () => performance.mark('firno:map-idle'));
   map.once('load', () => {
@@ -871,17 +871,17 @@ export function initMap(container: HTMLElement): MLMap {
     applyVisibility();
     void syncWx('radar'); void syncWx('snowFc');
   });
-  // Symbole erst zeichnen, wenn eine sichtbare Ebene sie braucht (spart Zeit beim Start und beim Stilwechsel)
+  // Draw icons only when a visible layer needs them (saves time at startup and on style changes)
   map.on('styleimagemissing', (e: { id: string }) => { addIcons(map!, e.id); });
-  // Laufleiste oben auf der Karte, solange Kacheln/Daten laden (erst nach 350 ms, damit kurze Ladevorgänge nicht flackern)
+  // Progress bar at the top of the map while tiles/data load (only after 350 ms, so short loads don't flicker)
   let busyTimer: ReturnType<typeof setTimeout> | null = null;
   map.on('dataloading', () => { if (!busyTimer && !container.classList.contains('map-busy')) busyTimer = setTimeout(() => { container.classList.add('map-busy'); busyTimer = null; }, 350); });
   map.on('idle', () => { if (busyTimer) { clearTimeout(busyTimer); busyTimer = null; } container.classList.remove('map-busy'); });
   map.on('click', onClick);
   map.on('error', (e) => {
     const msg = String((e as { error?: Error }).error?.message ?? '');
-    if (/Failed to fetch|NetworkError|AbortError|404|aborted/i.test(msg)) return; // einzelne Kacheln – still ignorieren
-    console.warn('Kartenfehler', msg);
+    if (/Failed to fetch|NetworkError|AbortError|404|aborted/i.test(msg)) return; // individual tiles – ignore silently
+    console.warn('Map error', msg);
   });
   let moveT: ReturnType<typeof setTimeout> | undefined;
   map.on('moveend', () => {
@@ -900,10 +900,10 @@ export function initMap(container: HTMLElement): MLMap {
     map.on('mouseleave', l, () => { map!.getCanvas().style.cursor = ''; });
   }
 
-  // Zustand → Karte
+  // State → map
   let last = useApp.getState();
   useApp.subscribe((st) => {
-    // „prev“ sofort fortschreiben: Aufrufe unten können den Store erneut ändern (verschachtelte Benachrichtigung)
+    // Advance "prev" immediately: calls below may change the store again (nested notification)
     const prev = last;
     last = st;
     if (!map) return;
@@ -927,8 +927,8 @@ export function initMap(container: HTMLElement): MLMap {
     if (st.sat.mode !== prev.sat.mode || st.layers.satNow !== prev.layers.satNow) void probeSat(st.sat.mode !== prev.sat.mode);
     if (st.sat.opacity !== prev.sat.opacity) for (const id of ['satnow', 'satnow2']) if (map.getLayer(id)) map.setPaintProperty(id, 'raster-opacity', st.sat.opacity);
     if (st.markMode !== prev.markMode || st.plan.drawing !== prev.plan.drawing || st.tab !== prev.tab) {
-      map.getCanvas().style.cursor = st.markMode || (st.tab === 'planen' && st.plan.drawing) ? 'crosshair' : '';
-      map.getContainer().classList.toggle('drawing', st.markMode || (st.tab === 'planen' && st.plan.drawing));
+      map.getCanvas().style.cursor = st.markMode || (st.tab === 'plan' && st.plan.drawing) ? 'crosshair' : '';
+      map.getContainer().classList.toggle('drawing', st.markMode || (st.tab === 'plan' && st.plan.drawing));
     }
   });
   void ensureLayerData();
@@ -942,7 +942,7 @@ export function initMap(container: HTMLElement): MLMap {
   return map;
 }
 
-/** Kamerafahrt, die vor dem (verzögerten) Kartenstart angefordert wurde – wird danach nachgeholt. */
+/** Camera move requested before the (deferred) map start – replayed afterwards. */
 let pendingCamera: (() => void) | null = null;
 
 export function flyToBounds(b: [number, number, number, number], opts: { padding?: number; maxZoom?: number } = {}) {
@@ -950,7 +950,7 @@ export function flyToBounds(b: [number, number, number, number], opts: { padding
   const mobile = window.innerWidth < 760;
   const W = map.getContainer().clientWidth, H = map.getContainer().clientHeight;
   const pad = opts.padding ?? 50;
-  // Schwebende Elemente freihalten: Status-Kacheln rechts, Höhenprofil unten (die Seitenleiste liegt neben der Karte).
+  // Keep floating elements clear: status tiles on the right, elevation profile at the bottom (the sidebar sits beside the map).
   const status = mobile ? 0 : (document.querySelector('.status')?.getBoundingClientRect().width ?? 0) + 12;
   let left = pad + (mobile ? 0 : 64), right = pad + status;
   const top = pad + (mobile ? 56 : 10), bottom = pad + (mobile ? sheetVisible('half') : 190);
@@ -962,13 +962,13 @@ export function flyToBounds(b: [number, number, number, number], opts: { padding
 }
 
 export function flyTo(lat: number, lon: number, zoom = 13.5) {
-  // Handy: Ziel in die Mitte des freien Kartenteils über dem halb offenen Sheet legen
+  // Phone: place the target in the middle of the free map area above the half-open sheet
   const offset: [number, number] = window.innerWidth < 760 ? [0, -sheetVisible('half') / 2] : [0, 0];
   if (!map) { pendingCamera = () => flyTo(lat, lon, zoom); return; }
   map.flyTo({ center: [lon, lat], zoom, duration: 1100, essential: true, offset });
 }
 
-/** Handy: Punkt in den sichtbaren Kartenteil (über dem halb offenen Sheet) schieben, falls verdeckt. */
+/** Phone: pan the point into the visible map area (above the half-open sheet) if it is covered. */
 export function revealPoint(lat: number, lon: number) {
   const m = map;
   if (!m) return;

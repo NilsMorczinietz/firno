@@ -1,6 +1,6 @@
-// Firebase (Anmeldung, Firestore, Functions) erst bei Bedarf laden: Das SDK ist ~200 KB (gzip) groß und wird
-// für die Karte selbst nicht gebraucht. Angemeldete Nutzer:innen laden es gleich nach dem ersten Bild,
-// alle anderen erst, wenn die Karte steht (oder sobald eine Funktion es braucht, z. B. „Anmelden“).
+// Load Firebase (auth, Firestore, Functions) only on demand: the SDK is ~200 KB (gzip) and is not
+// needed for the map itself. Signed-in users load it right after the first paint,
+// everyone else only once the map is ready (or as soon as a feature needs it, e.g. "Anmelden").
 type FB = typeof import('../firebase');
 let p: Promise<FB> | null = null;
 let loaded: FB | null = null;
@@ -12,20 +12,20 @@ export const fb = (): Promise<FB> => (p ??= import('../firebase').then((f) => {
   return f;
 }));
 
-/** Aufrufen, sobald Firebase geladen ist – egal, wer das Laden ausgelöst hat (lädt selbst nichts). */
+/** Call once Firebase is loaded – regardless of who triggered the load (does not load anything itself). */
 export function onFirebase(cb: (f: FB) => void) {
   if (loaded) cb(loaded); else waiting.push(cb);
 }
 
-/** Gibt es eine gespeicherte Anmeldung? (Firebase legt sie mit browserLocalPersistence im localStorage ab.) */
+/** Is there a stored login? (Firebase keeps it in localStorage with browserLocalPersistence.) */
 export function hasStoredLogin(): boolean {
   try {
     for (let i = 0; i < localStorage.length; i++) if (localStorage.key(i)?.startsWith('firebase:authUser:')) return true;
-  } catch { /* privat-Modus */ }
+  } catch { /* private mode */ }
   return false;
 }
 
-/** Eine Firestore-Abo-Funktion sofort mit Abmelde-Funktion zurückgeben, obwohl das SDK erst noch lädt. */
+/** Return a Firestore subscription immediately with an unsubscribe function, even though the SDK is still loading. */
 export function lazySubscribe(start: (f: FB) => () => void): () => void {
   let stop: (() => void) | null = null;
   let dead = false;

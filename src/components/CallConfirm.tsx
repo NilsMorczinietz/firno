@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Phone } from 'lucide-react';
 
-/** Notrufnummern in DE/AT/CH/IT (inkl. Bergrettung, Rega, Vergiftung, Polizei, Feuerwehr). */
+/** Emergency numbers in DE/AT/CH/IT (incl. mountain rescue, Rega, poison control, police, fire brigade). */
 const EMERGENCY = /^(\+\d{2})?(112|110|133|140|141|144|117|118|1414|19222|115|113)$/;
 
 interface Call { href: string; number: string; label: string; emergency: boolean }
 
-/** Sicherheitsabfrage vor jedem Anruf: Ein versehentliches Antippen (z. B. im Notfall-Dialog, an einer Hütte auf der
- *  Karte) soll nicht sofort wählen. Fängt alle Links `tel:` in der App ab – auch die in Karten-Popups.
- *  Nutzt das native <dialog> (oberste Ebene, über allen anderen Fenstern; Esc schließt). */
+/** Confirmation before every call: an accidental tap (e.g. in the emergency dialog, on a hut on the
+ *  map) should not dial right away. Intercepts all `tel:` links in the app – including those in map popups.
+ *  Uses the native <dialog> (top layer, above all other windows; Esc closes it). */
 export function CallConfirm() {
   const [call, setCall] = useState<Call | null>(null);
   const ref = useRef<HTMLDialogElement>(null);

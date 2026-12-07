@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Firno-Marke: erzeugt alle Logo-Dateien aus einer Quelle.
+"""Firno brand: generates all logo files from a single source.
 
-  Schriftzug  „firno“ klein in Gloock (Duarte Pires, SIL OFL 1.1) mit fi-Ligatur – als Umriss, keine Webschrift nötig
-  Zeichen     das „f“ desselben Schnitts in Papierweiß auf dem Verlauf der Kopfleiste (Petrol → Mint → Gold, weich verschwommen)
-  Teilen-Bild ruhiges Papierweiß, echte Höhenlinien (Höfats/Oytal, aus public/data/contours) und der Schriftzug
+  Wordmark     lowercase "firno" in Gloock (Duarte Pires, SIL OFL 1.1) with fi ligature, as outlines, no web font needed
+  Monogram     the "f" from the same face in paper white on the header gradient (petrol → mint → gold, softly blurred)
+  Share image  calm paper white, real contour lines (Höfats/Oytal, from public/data/contours) and the wordmark
 
-Erzeugt:
-  src/lib/brand.ts                      Geometrie für React-Logo, Startbild (vite.config.ts) und PDF-Export
-  public/favicon.svg, favicon.ico       Browser-Tab
-  public/icon-192.png, icon-512.png     App-Symbol (PWA)
-  public/icon-maskable-512.png          App-Symbol mit Schutzzone (Android)
-  public/apple-touch-icon.png           iOS-Startbildschirm (180 px, randlos – iOS rundet selbst)
-  public/og-image.jpg                   Vorschaubild beim Teilen (1200 × 630)
+Generates:
+  src/lib/brand.ts                      Geometry for the React logo, splash screen (vite.config.ts) and PDF export
+  public/favicon.svg, favicon.ico       Browser tab
+  public/icon-192.png, icon-512.png     App icon (PWA)
+  public/icon-maskable-512.png          App icon with safe zone (Android)
+  public/apple-touch-icon.png           iOS home screen (180 px, full-bleed, iOS rounds it itself)
+  public/og-image.jpg                   Link preview image (1200 × 630)
 
-Aufruf:  python3 scripts/brand_assets.py
-Braucht: fonttools + brotli (pip install --user fonttools brotli), inkscape, ImageMagick (magick), node
-         (Höhenlinien fürs Teilen-Bild; vorher einmal `npm run data:contours`).
+Usage:    python3 scripts/brand_assets.py
+Requires: fonttools + brotli (pip install --user fonttools brotli), inkscape, ImageMagick (magick), node
+          (contour lines for the share image; run `npm run data:contours` once beforehand).
 """
 
 import json
@@ -35,17 +35,17 @@ ROOT = Path(__file__).resolve().parent.parent
 PUB = ROOT / 'public'
 FONTSRC = ROOT / 'node_modules' / '@fontsource-variable'
 
-GREEN = '#17322b'   # Tannengrün: Kachel, Themenfarbe
-PAPER = '#f4f0e6'   # Papierweiß: Zeichen auf Grün, Grund des Teilen-Bilds
+GREEN = '#17322b'   # Fir green: icon tile, theme color
+PAPER = '#f4f0e6'   # Paper white: monogram on green, share image background
 INK = '#17322b'
 MUTED = '#5d6b64'
 WORD = 'firno'
 
 
-# ---------- Schrift als Umriss ----------
+# ---------- Text as outlines ----------
 def ligatures(font):
-    """Zweier-Ligaturen aus GSUB (nur 'liga'), z. B. f+i → fi. Andere Ersetzungen (Gloock: keine,
-    Newsreader z. B. „No“ → №) bleiben bewusst außen vor."""
+    """Two-glyph ligatures from GSUB ('liga' only), e.g. f+i → fi. Other substitutions (Gloock: none,
+    Newsreader e.g. "No" → №) are deliberately left out."""
     out = {}
     if 'GSUB' not in font:
         return out
@@ -66,7 +66,7 @@ def ligatures(font):
 
 
 def pair_kerning(font):
-    """Einfaches Paar-Kerning aus GPOS (Format 1 und 2) – reicht für Überschriften."""
+    """Simple pair kerning from GPOS (formats 1 and 2), good enough for headings."""
     out = {}
     if 'GPOS' not in font:
         return out
@@ -103,7 +103,7 @@ def short(path):
 
 
 def outline(font, text, size, x=0.0, baseline=0.0, track=0.0, liga=True):
-    """Text als SVG-Pfad (absolute Koordinaten). Gibt (pfad, breite, bounds) zurück."""
+    """Text as an SVG path (absolute coordinates). Returns (path, width, bounds)."""
     upm = font['head'].unitsPerEm
     k = size / upm
     cmap, gs, hmtx = font.getBestCmap(), font.getGlyphSet(), font['hmtx']
@@ -128,25 +128,25 @@ def outline(font, text, size, x=0.0, baseline=0.0, track=0.0, liga=True):
     return short(pen.getCommands()), (cx - track * upm) * k, bp.bounds
 
 
-# ---------- Zeichen: „f“ im 64er-Raster ----------
+# ---------- Monogram: "f" on a 64-unit grid ----------
 def monogram(font, box=64.0, fill_h=0.70):
-    """„f“ zentriert: Höhe = fill_h × box, waagerecht nach der Glyphenmitte, senkrecht optisch etwas über der Mitte."""
+    """Centered "f": height = fill_h × box, horizontally by the glyph center, vertically optically a little above center."""
     gs = font.getGlyphSet()
     g = font.getBestCmap()[ord('f')]
     bp = BoundsPen(gs); gs[g].draw(bp)
     x0, y0, x1, y1 = bp.bounds
     k = box * fill_h / (y1 - y0)
     tx = box / 2 - (x0 + x1) / 2 * k
-    ty = box / 2 + (y1 - y0) * k / 2 - 0.01 * box  # Grundlinie (Glyphe steht auf y0 = 0)
+    ty = box / 2 + (y1 - y0) * k / 2 - 0.01 * box  # baseline (glyph sits on y0 = 0)
     pen = SVGPathPen(gs)
     gs[g].draw(TransformPen(pen, (k, 0, 0, -k, tx, ty + y0 * k)))
     return short(pen.getCommands())
 
 
-# Hintergrund wie die Kopfleiste der App (app.css: .top-bg): dunkles Petrol links oben, Mint und Gold weich
-# verschwommen nach rechts unten. Das „f“ steht im dunklen Teil, damit es lesbar bleibt.
+# Background like the app header (app.css: .top-bg): dark petrol top left, mint and gold softly
+# blurred toward the bottom right. The "f" sits in the dark part so it stays legible.
 TILE_STOPS = [(0, '#142a24'), (.40, '#1d4f43'), (.62, '#2a6656'), (.80, '#5f9d80'), (1, '#c9b878')]
-BLOBS = [  # (cx, cy, rx, ry, Farbe, Deckkraft) – wie die drei unscharfen Flecken der Kopfleiste
+BLOBS = [  # (cx, cy, rx, ry, color, opacity), like the three blurred blobs in the header
     (60, 62, 17, 14, '#cfa65a', .80),   # Gold
     (66, 24, 10, 24, '#86cfa9', .70),   # Mint
     (2, 0, 28, 30, '#1f5f50', .55),     # Petrol
@@ -163,7 +163,7 @@ def tile_bg(uid, rx):
 
 
 def tile_svg(f_path, inset=0.0, rx=14.0, size=64, bold=0.0, uid='t'):
-    """Kachel: Verlauf wie die Kopfleiste, „f“ in Papierweiß. inset = Schutzrand in Einheiten (maskierbare Symbole)."""
+    """Tile: gradient like the header, "f" in paper white. inset = safe margin in units (maskable icons)."""
     s = (64 - 2 * inset) / 64
     defs, bg = tile_bg(uid, rx)
     stroke = f' stroke="{PAPER}" stroke-width="{bold}" stroke-linejoin="round"' if bold else ''
@@ -190,7 +190,7 @@ def png(svg_text, out, w, h):
         os.unlink(f.name)
 
 
-# ---------- echte Höhenlinien fürs Teilen-Bild ----------
+# ---------- real contour lines for the share image ----------
 CONTOUR_JS = r"""
 const { readFileSync } = require('fs');
 const { VectorTile } = require('@mapbox/vector-tile');
@@ -211,14 +211,14 @@ process.stdout.write(JSON.stringify(out));
 
 
 def contour_paths(z, x0, y0, nx, ny, scale, ox, oy):
-    """Höhenlinien von nx × ny Kacheln als zwei SVG-Pfade (normale, Zähllinien), in Bildkoordinaten."""
+    """Contour lines from nx × ny tiles as two SVG paths (minor, index lines), in image coordinates."""
     d = ROOT / 'public' / 'data' / 'contours'
     res = subprocess.run(['node', '-e', CONTOUR_JS, str(d), str(z), str(x0), str(y0), str(nx), str(ny)],
                          check=True, capture_output=True, text=True, cwd=ROOT,
                          env={**os.environ, 'NODE_PATH': str(ROOT / 'node_modules')})
     minor, major = [], []
     for line in json.loads(res.stdout):
-        pts = line['pts'][::2] + ([line['pts'][-1]] if len(line['pts']) % 2 == 0 else [])  # halbe Punktzahl reicht
+        pts = line['pts'][::2] + ([line['pts'][-1]] if len(line['pts']) % 2 == 0 else [])  # half the points is enough
         if len(pts) < 2:
             continue
         seg = 'M' + ' '.join(f'{ox + px * scale:.1f} {oy + py * scale:.1f}' for px, py in pts)
@@ -232,23 +232,23 @@ def main():
     inter_sb, inter_m = inter(600), inter(500)
 
     upm, xh = gloock['head'].unitsPerEm, gloock['OS/2'].sxHeight
-    # Schriftzug in Schrift-Einheiten, Grundlinie bei y = upm: viewBox = Umriss (mit Oberlänge des f)
+    # Wordmark in font units, baseline at y = upm: viewBox = outline bounds (including the f's ascender)
     wm_path, _, b = outline(gloock, WORD, upm, baseline=upm, track=-0.005)
     wm_vb = f'{b[0]:.0f} {b[1]:.0f} {b[2] - b[0]:.0f} {b[3] - b[1]:.0f}'
     f_path = monogram(gloock)
 
     # ---- src/lib/brand.ts ----
-    ts = f"""// Erzeugt von scripts/brand_assets.py – nicht von Hand ändern.
-/** Farben der Marke: Tannengrün (Kachel, Themenfarbe) und Papierweiß. */
+    ts = f"""// Generated by scripts/brand_assets.py – do not edit by hand.
+/** Brand colours: fir green (tile, theme colour) and paper white. */
 export const BRAND = {{ green: '{GREEN}', paper: '{PAPER}' }};
-/** Zeichen: „f“ aus Gloock im 64er-Raster, auf einer tannengrünen Kachel (rx 14) in Papierweiß. */
+/** Mark: "f" from Gloock on a 64-unit grid, in paper white on a fir-green tile (rx 14). */
 export const MONOGRAM = '{f_path}';
-/** Schriftzug „firno“ (Gloock, SIL OFL 1.1, fi-Ligatur) als Umriss. xHeight in viewBox-Einheiten → Größe über die x-Höhe. */
+/** Wordmark "firno" (Gloock, SIL OFL 1.1, fi ligature) as an outline. xHeight in viewBox units → size via the x-height. */
 export const WORDMARK = {{ path: '{wm_path}', viewBox: '{wm_vb}', xHeight: {xh} }};
 """
     (ROOT / 'src' / 'lib' / 'brand.ts').write_text(ts)
 
-    # ---- Favicon & App-Symbole ----
+    # ---- Favicon & app icons ----
     rounded = tile_svg(f_path)
     (PUB / 'favicon.svg').write_text(rounded)
     png(rounded, PUB / 'icon-512.png', 512, 512)
@@ -256,22 +256,22 @@ export const WORDMARK = {{ path: '{wm_path}', viewBox: '{wm_vb}', xHeight: {xh} 
     png(tile_svg(f_path, rx=0), PUB / 'apple-touch-icon.png', 180, 180)
     png(tile_svg(f_path, inset=9, rx=0), PUB / 'icon-maskable-512.png', 512, 512)
     with tempfile.TemporaryDirectory() as d:
-        # Kleine Größen: „f“ etwas größer, damit es bei 16 px nicht verschwimmt
-        small = tile_svg(monogram(gloock, fill_h=0.80), rx=10, bold=3.2)  # Haarstriche verstärken
+        # Small sizes: slightly larger "f" so it doesn't blur at 16 px
+        small = tile_svg(monogram(gloock, fill_h=0.80), rx=10, bold=3.2)  # thicken hairlines
         for s in (16, 32, 48):
             png(small if s < 48 else rounded, Path(d) / f'{s}.png', s, s)
         run('magick', *(str(Path(d) / f'{s}.png') for s in (16, 32, 48)), str(PUB / 'favicon.ico'))
 
-    # ---- Vorschaubild zum Teilen (1200 × 630) ----
+    # ---- Link preview image (1200 × 630) ----
     W, H, L = 1200, 630, 88
-    # Allgäuer Hauptkamm um Oberstdorf (eine z11-Kachel: 100-m-Linien, 500-m-Zähllinien), rechts angeschnitten
+    # Allgäu main ridge around Oberstdorf (one z11 tile: 100 m lines, 500 m index lines), cropped on the right
     s = 840 / 4096
     minor, major = contour_paths(11, 1082, 717, 1, 1, s, 400, -110)
-    # Nur Schriftzug + Höhenlinien (Nutzerwunsch 07.12.2026: ohne Unterzeile, Detailtext und Domain)
-    wm_x = 120  # x-Höhe des Schriftzugs in px
+    # Only wordmark + contour lines (owner request 2026-12-07: no tagline, detail text or domain)
+    wm_x = 120  # x-height of the wordmark in px
     k = wm_x / xh
     wm_w = (b[2] - b[0]) * k
-    ty = H / 2 - (b[1] + b[3]) / 2 * k  # Umriss senkrecht mittig
+    ty = H / 2 - (b[1] + b[3]) / 2 * k  # outline vertically centered
     og = svg(
         '<defs><linearGradient id="fade" x1="0" x2="1"><stop offset=".40" stop-color="#fff" stop-opacity="0"/><stop offset=".78" stop-color="#fff"/></linearGradient>'
         f'<mask id="m"><rect width="{W}" height="{H}" fill="url(#fade)"/></mask></defs>'
@@ -284,7 +284,7 @@ export const WORDMARK = {{ path: '{wm_path}', viewBox: '{wm_vb}', xHeight: {xh} 
         png(og, Path(d) / 'og.png', W, H)
         run('magick', str(Path(d) / 'og.png'), '-sampling-factor', '4:4:4', '-quality', '88', '-strip', str(PUB / 'og-image.jpg'))
 
-    print(f'Schriftzug {wm_w:.0f} px breit im Teilen-Bild · Dateien in public/ und src/lib/brand.ts geschrieben')
+    print(f'Wordmark {wm_w:.0f} px wide in share image · files written to public/ and src/lib/brand.ts')
 
 
 if __name__ == '__main__':

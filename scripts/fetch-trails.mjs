@@ -1,8 +1,8 @@
-// Erzeugt public/data/trails/{z}/{x}/{y}.pbf (eigene Vektorkacheln): markierte Wanderwege (OSM-Routen route=hiking/foot) als Vektor.
-// Statt der Waymarked-Trails-Rasterkacheln (256 px, unscharf auf Handy-Displays) → scharf auf jedem Zoom,
-// passend zum Kartenstil gefärbt und mit Wegnummern beschriftet.
-// Jeder Weg-Abschnitt kommt nur einmal vor; die Routen, zu denen er gehört, stehen in den Eigenschaften.
-// Aufruf: npm run data:trails   (ab und zu ausführen)
+// Generates public/data/trails/{z}/{x}/{y}.pbf (custom vector tiles): waymarked hiking trails (OSM routes route=hiking/foot) as vectors.
+// Instead of the Waymarked Trails raster tiles (256 px, blurry on phone displays) → sharp at every zoom,
+// colored to match the map style and labeled with trail numbers.
+// Each way segment appears only once; the routes it belongs to are stored in its properties.
+// Usage: npm run data:trails   (run now and then)
 
 import { writeFileSync, mkdirSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import GeoJSONVT from 'geojson-vt';
@@ -10,11 +10,11 @@ import vtpbf from 'vt-pbf';
 
 const OUT = new URL('../public/data/', import.meta.url);
 mkdirSync(OUT, { recursive: true });
-const BBOX = '47.15,9.6,47.95,13.2'; // wie Pisten/Notfall: Allgäu, Bayerische Voralpen, Außerfern, Tiroler Unterland
+const BBOX = '47.15,9.6,47.95,13.2'; // same as pistes/emergency: Allgäu, Bavarian Prealps, Außerfern, Tyrolean Unterland
 
-// Mitgliedschaften (Relation → Ways) kommen nur mit „out body“; die Geometrie separat als „skel geom“.
+// Memberships (relation → ways) only come with "out body"; the geometry separately as "skel geom".
 const qMembers = `[out:json][timeout:240];rel["type"="route"]["route"~"^(hiking|foot)$"](${BBOX});out body;`;
-// Overpass ist oft ausgelastet (429/502/504) → Spiegelserver reihum, mit Pause
+// Overpass is often overloaded (429/502/504) → rotate through mirror servers, with a pause
 const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 async function overpassQ(query) {
   for (let i = 0; ; i++) {
@@ -30,12 +30,12 @@ async function overpassQ(query) {
       } else why = (/<remark>([^<]*)/.exec(txt)?.[1] ?? txt.slice(0, 120)).trim();
     }
     if (i >= 8) throw new Error(`Overpass → ${why}`);
-    console.log(`${new URL(url).host}: ${why}, nächster Versuch …`);
+    console.log(`${new URL(url).host}: ${why}, retrying …`);
     await new Promise((res) => setTimeout(res, 5000 + i * 5000));
   }
 }
 
-// TRAILS_CACHE=<datei.json> hebt die Overpass-Antworten auf (zum Ausprobieren der Kachel-Erzeugung)
+// TRAILS_CACHE=<file.json> keeps the Overpass responses (for experimenting with tile generation)
 const CACHE = process.env.TRAILS_CACHE;
 let raw = CACHE && existsSync(CACHE) ? JSON.parse(readFileSync(CACHE, 'utf8')) : null;
 if (!raw) {
@@ -46,11 +46,11 @@ if (!raw) {
   if (CACHE) writeFileSync(CACHE, JSON.stringify(raw));
 }
 const { rels, geo } = raw;
-console.log(`Routen: ${rels.length}`);
-console.log(`Weg-Abschnitte: ${geo.length}`);
+console.log(`Routes: ${rels.length}`);
+console.log(`Way segments: ${geo.length}`);
 
 const round = (c) => [Math.round(c[0] * 1e5) / 1e5, Math.round(c[1] * 1e5) / 1e5];
-// Douglas-Peucker (Grad, ~4 m – reicht bis Zoom 16)
+// Douglas-Peucker (degrees, ~4 m – good enough up to zoom 16)
 function simplify(pts, tol = 0.00004) {
   if (pts.length < 3) return pts.map(round);
   const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
@@ -72,7 +72,7 @@ function simplify(pts, tol = 0.00004) {
   return pts.filter((_, i) => keep[i]).map(round);
 }
 
-// Netz: iwn/nwn = Fernwanderweg (2), rwn = regional (1), lwn/sonst = lokal (0)
+// Network: iwn/nwn = long-distance trail (2), rwn = regional (1), lwn/other = local (0)
 const LEVEL = { iwn: 2, nwn: 2, rwn: 1, lwn: 0 };
 const routes = new Map(); // wayId → { lv, refs:Set }
 for (const r of rels) {
@@ -91,7 +91,7 @@ for (const r of rels) {
 
 const sortRefs = (a, b) => a.localeCompare(b, 'de', { numeric: true });
 
-// 1) Abschnitte mit gleichen Eigenschaften zu langen Linien verbinden (weniger Objekte, durchgehende Beschriftung)
+// 1) Join segments with identical properties into long lines (fewer objects, continuous labels)
 const groups = new Map();
 for (const e of geo) {
   const w = routes.get(e.id);
@@ -105,7 +105,7 @@ for (const e of geo) {
 }
 const k = (c) => `${c[0].toFixed(7)},${c[1].toFixed(7)}`;
 function mergeLines(lines) {
-  const ends = new Map(); // Endpunkt → Liste von Linien-Indizes
+  const ends = new Map(); // endpoint → list of line indices
   const add = (key, i) => { if (!ends.has(key)) ends.set(key, []); ends.get(key).push(i); };
   lines.forEach((l, i) => { add(k(l[0]), i); add(k(l.at(-1)), i); });
   const used = new Uint8Array(lines.length);
@@ -115,7 +115,7 @@ function mergeLines(lines) {
     if (used[i]) continue;
     used[i] = 1;
     let chain = lines[i].slice();
-    for (let dir = 0; dir < 2; dir++) { // erst nach hinten, dann nach vorne verlängern
+    for (let dir = 0; dir < 2; dir++) { // extend backward first, then forward
       for (;;) {
         const endKey = k(chain.at(-1));
         const j = take(endKey);
@@ -139,11 +139,11 @@ for (const g of groups.values()) {
     features.push({ type: 'Feature', properties: p, geometry: { type: 'LineString', coordinates: c } });
   }
 }
-features.sort((a, b) => a.properties.l - b.properties.l); // Wichtigste zuletzt zeichnen
-console.log(`Zusammengefasst: ${features.length} Linien`);
+features.sort((a, b) => a.properties.l - b.properties.l); // draw the most important last
+console.log(`Merged: ${features.length} lines`);
 
-// 2) Eigene Vektorkacheln (MVT) z8–z13 → public/data/trails/{z}/{x}/{y}.pbf; darüber vergrößert MapLibre scharf.
-//    Kleine Maßstäbe nur mit den wichtigeren Routen, damit die Kacheln klein bleiben.
+// 2) Custom vector tiles (MVT) z8–z13 → public/data/trails/{z}/{x}/{y}.pbf; above that MapLibre overzooms sharply.
+//    Small scales only with the more important routes so the tiles stay small.
 const DIR = new URL('trails/', OUT);
 rmSync(DIR, { recursive: true, force: true });
 const MINZ = 8, MAXZ = 13;
@@ -167,7 +167,7 @@ for (const set of sets) {
   }
 }
 const [s0, w0, n0, e0] = BBOX.split(',').map(Number);
-// Lücken im Gebiet mit leeren Kacheln füllen – sonst liefert das Hosting (SPA-Rewrite) index.html statt 404
+// Fill gaps in the area with empty tiles – otherwise hosting (SPA rewrite) serves index.html instead of 404
 const tx = (lon, z) => Math.floor(((lon + 180) / 360) * 2 ** z);
 const ty = (lat, z) => { const r = (lat * Math.PI) / 180; return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z); };
 let empty = 0;
@@ -180,8 +180,8 @@ for (let z = MINZ; z <= MAXZ; z++) {
     empty++;
   }
 }
-console.log(`Leere Kacheln ergänzt: ${empty}`);
+console.log(`Empty tiles added: ${empty}`);
 writeFileSync(new URL('trails/meta.json', OUT), JSON.stringify({ generated: new Date().toISOString(), minzoom: MINZ, maxzoom: MAXZ, bounds: [w0, s0, e0, n0], routes: rels.length }));
 const c = [0, 0, 0];
 for (const f of features) c[f.properties.l]++;
-console.log(`Kacheln: ${files} (${Math.round(bytes / 1024)} KB gesamt, größte ${Math.round(biggest / 1024)} KB) – Linien lokal ${c[0]}, regional ${c[1]}, Fernwanderweg ${c[2]}`);
+console.log(`Tiles: ${files} (${Math.round(bytes / 1024)} KB total, largest ${Math.round(biggest / 1024)} KB) – lines local ${c[0]}, regional ${c[1]}, long-distance ${c[2]}`);

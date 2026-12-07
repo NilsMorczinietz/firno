@@ -11,13 +11,13 @@ interface Item { id: LayerId; label: string; icon: ReactNode; help?: ReactNode; 
 
 function Category({ title, items, state, badge, children, defaultOpen = true }: { title: string; items: Item[]; state?: 'ok' | 'warn'; badge?: ReactNode; children?: ReactNode; defaultOpen?: boolean }) {
   const mobile = useIsMobile();
-  // Handy: Kategorien eingeklappt – die wichtigsten Ebenen stehen in der Schnellwahl darüber
+  // Phone: categories collapsed – the most important layers are in the quick picks above
   const [open, setOpen] = useState(defaultOpen && !mobile);
   const layers = useApp((s) => s.layers);
   const toggle = useApp((s) => s.toggleLayer);
   const loading = useApp((s) => s.layerLoading);
   const active = items.filter((i) => layers[i.id]).length;
-  // Wird eine Ebene mit Einstellungen/Legende eingeschaltet (z. B. über die Schnellwahl), Kategorie aufklappen
+  // When a layer with settings/legend is turned on (e.g. via the quick picks), expand its category
   const withExtra = items.filter((i) => i.extra && layers[i.id]).map((i) => i.id);
   const prevExtra = useRef(withExtra);
   useEffect(() => {
@@ -55,9 +55,9 @@ function Category({ title, items, state, badge, children, defaultOpen = true }: 
   );
 }
 
-function SteigLegend() {
+function ViaFerrataLegend() {
   return (
-    <div className="steig-legend" aria-hidden="true">
+    <div className="vf-legend" aria-hidden="true">
       <span><svg width="26" height="10" viewBox="0 0 26 10"><path d="M1 5h24" stroke="var(--ink)" strokeWidth="1.6" /><path d="M6 2.5l5 5M11 2.5l-5 5M17 2.5l5 5M22 2.5l-5 5" stroke="var(--ink)" strokeWidth="1.4" /></svg>Klettersteig</span>
       <span><svg width="26" height="10" viewBox="0 0 26 10"><path d="M1 5h24" stroke="var(--ink)" strokeWidth="1.6" /><path d="M8 2v6M18 2v6" stroke="var(--ink)" strokeWidth="1.4" /></svg>gesichert (Drahtseil)</span>
       <span><svg width="26" height="10" viewBox="0 0 26 10"><path d="M1 5h24" stroke="#1971c2" strokeWidth="1.6" strokeDasharray="4 2.5" /></svg>Alpinweg T4–T6</span>
@@ -178,7 +178,7 @@ function SlopeLegend() {
 }
 
 interface Quick { id: LayerId; label: string; icon: typeof Mountain }
-/** Schnellwahl nach Jahreszeit: das, was man vor und auf der Tour am häufigsten braucht. */
+/** Quick picks by season: what you need most often before and during a tour. */
 const QUICK_WINTER: Quick[] = [
   { id: 'risk', label: 'Lawinen-Check', icon: TriangleAlert },
   { id: 'slope', label: 'Hangneigung', icon: Mountain },
@@ -221,7 +221,7 @@ export function LayerPanel() {
   const report = useApp((s) => s.avalanche);
   const avErr = useApp((s) => s.avalancheError);
 
-  // Höchste Stufe beim Warndienst in der Kartenmitte (z. B. ganz Tirol oder die ganze Schweiz) – nicht im ganzen Alpenraum
+  // Highest level of the warning service at the map center (e.g. all of Tyrol or all of Switzerland) – not across the whole Alps
   const focus = useApp((s) => s.focus);
   const [prov, setProv] = useState('DE-BY');
   useEffect(() => {
@@ -273,9 +273,9 @@ export function LayerPanel() {
 
       <Category title="Wege" items={[
         { id: 'trails', label: 'Markierte Wanderwege', icon: <Signpost size={18} />, help: <p>Offiziell markierte Wanderrouten aus OpenStreetMap mit Wegnummern und Wegweisern. Fernwanderwege in Himbeerrot, regionale und örtliche Routen in Violett. Im Winter sind viele Sommerwege nicht gespurt oder lawinengefährdet.</p> },
-        { id: 'steige', label: 'Klettersteige & schwierige Steige', icon: <Spline size={18} />,
+        { id: 'viaFerrata', label: 'Klettersteige & schwierige Steige', icon: <Spline size={18} />,
           help: <><p>Aus OpenStreetMap (Allgäu bis Tiroler Unterland): <b>Klettersteige</b> mit Schwierigkeit A–F, <b>gesicherte Steige</b> mit Drahtseil, Leitern oder Eisenstiften und <b>Alpinwege</b> (SAC T4–T6). Antippen zeigt Details.</p><p>Führt eine geplante Route darüber, warnt firno bei den Sicherheits-Checks. Im Winter sind solche Wege meist nicht begehbar.</p></>,
-          extra: <SteigLegend /> },
+          extra: <ViaFerrataLegend /> },
         { id: 'paths', label: 'Pfade & Fahrwege', icon: <Route size={18} />, help: <p>Alle Pfade (fein gestrichelt) und Forst-/Fahrwege (grob gestrichelt).</p> },
         { id: 'roads', label: 'Straßen & Parkplätze', icon: <MapIcon size={18} /> },
         { id: 'transit', label: 'Bus & Bahn', icon: <Navigation size={18} />, help: <p>Haltestellen und Bahnlinien – für die Anreise ohne Auto.</p> },

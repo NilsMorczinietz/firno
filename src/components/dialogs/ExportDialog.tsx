@@ -31,7 +31,7 @@ export function ExportDialog({ source }: { source: 'track' | 'plan' | 'share' })
   const country = useCountry(src.points[0]?.lat, src.points[0]?.lon);
   const em = EMERGENCY[country];
   const viewTiming = useViewTiming();
-  // Uhrzeiten für Karte und Höhenprofil – wie in der App (Planen: Prognose ab Startzeit, Touren: Aufzeichnung)
+  // Times for map and elevation profile – as in the app (planning: forecast from start time, tours: recording)
   const timing = useMemo<PrintTiming | null>(() => {
     if (source === 'plan') {
       if (!pred || !a || !s.plan.date || !s.plan.startTime) return null;
@@ -54,8 +54,8 @@ export function ExportDialog({ source }: { source: 'track' | 'plan' | 'share' })
   const [format, setFormat] = useState<Format>('pdf');
   const [paper, setPaper] = useState<PaperId>('a4l');
   const [dpi, setDpi] = useState(200);
-  // Für Papier ist die helle Winterkarte besser lesbar als die dunkle Standardkarte.
-  const [basemap, setBasemap] = useState<Basemap>(s.basemap === 'grau' ? 'hell' : s.basemap);
+  // On paper the light winter map is easier to read than the dark default map.
+  const [basemap, setBasemap] = useState<Basemap>(s.basemap === 'dark' ? 'light' : s.basemap);
   const [scale, setScale] = useState<'auto' | '25000' | '50000'>('auto');
   const [title, setTitle] = useState(src.name);
   const [subtitle, setSubtitle] = useState(a ? [src.date ? dateShort(src.date) : '', km(a.stats.distance), `↑ ${meters(a.stats.ascent)} ↓ ${meters(a.stats.descent)}`, pred ? `Gehzeit ca. ${dur(pred.total)}` : a.stats.movingTime ? `Gehzeit ${dur(a.stats.movingTime)}` : `DAV-Gehzeit ${dur(a.stats.dinTime)}`].filter(Boolean).join(' · ') : '');
@@ -144,7 +144,7 @@ export function ExportDialog({ source }: { source: 'track' | 'plan' | 'share' })
                 </label>
               ) : <div />}
               <label className="field"><span>Kartenstil</span>
-                <select className="input" value={basemap} onChange={(e) => { setBasemap(e.target.value as Basemap); setPreview(null); }}><option value="hell">Hell</option><option value="grau">Dunkel</option><option value="winter">Winter</option><option value="standard">Sommer</option><option value="satellite">Satellit</option><option value="dop">Luftbild Bayern</option></select>
+                <select className="input" value={basemap} onChange={(e) => { setBasemap(e.target.value as Basemap); setPreview(null); }}><option value="light">Hell</option><option value="dark">Dunkel</option><option value="winter">Winter</option><option value="standard">Sommer</option><option value="satellite">Satellit</option><option value="aerial">Luftbild Bayern</option></select>
               </label>
               <label className="field"><span>Maßstab <InfoTip><p>„Einpassen“ zeigt die ganze Tour. Feste Maßstäbe wie auf Wanderkarten (1:25.000) – bei langen Touren passt dann evtl. nicht alles aufs Blatt.</p></InfoTip></span>
                 <select className="input" value={scale} onChange={(e) => { setScale(e.target.value as typeof scale); setPreview(null); }} disabled={!PAPERS.find((p) => p.id === paper)?.mm}><option value="auto">Tour einpassen</option><option value="25000">1:25.000</option><option value="50000">1:50.000</option></select>

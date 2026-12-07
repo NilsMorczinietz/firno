@@ -1,5 +1,5 @@
-// Offline-Gebiete: Kartenkacheln (OpenFreeMap), Geländemodell (Mapterhorn), Wege/Höhenlinien und Schriften für einen
-// Ausschnitt in einen eigenen Cache laden. Der Service Worker (scripts/sw.template.js) liefert sie dann ohne Netz aus.
+// Offline areas: load map tiles (OpenFreeMap), terrain model (Mapterhorn), trails/contour lines and fonts for an
+// extent into a dedicated cache. The service worker (scripts/sw.template.js) then serves them without a network.
 import { CORE_BOUNDS, DEM_TILES } from '../map/style';
 
 export type BBox = [number, number, number, number]; // w, s, e, n
@@ -10,15 +10,15 @@ const CACHE = 'firno-offline-v1';
 const KEY = 'firno.offline.areas';
 const META = (id: string) => `/__offline/area-${id}.json`;
 const OFM_META = '/__offline/ofm-versions.json';
-/** Obergrenze je Gebiet (≈ 40 × 40 km mit allen Ebenen) */
+/** Upper limit per area (≈ 40 × 40 km with all layers) */
 export const MAX_TILES = 6000;
 const FONTS = ['Noto Sans Regular', 'Noto Sans Bold'];
 const GLYPH_RANGES = [0, 256, 512, 768, 8192];
-/** typische Kachelgrößen (gemessen in den Alpen): niedrige Zoomstufen sind groß, hohe klein */
+/** typical tile sizes (measured in the Alps): low zoom levels are large, high ones small */
 const OFM_SIZE = (z: number) => (z <= 8 ? 350_000 : z <= 10 ? 150_000 : z <= 12 ? 65_000 : 30_000);
 
 export const offlineSupported = () => typeof caches !== 'undefined' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator;
-/** Der Service Worker steuert die Seite (erst nach dem ersten Laden der App der Fall). */
+/** The service worker controls the page (only the case after the app's first load). */
 export const offlineReady = () => offlineSupported() && !!navigator.serviceWorker.controller;
 
 export function listAreas(): OfflineArea[] {
@@ -56,7 +56,7 @@ const insideCore = (z: number, x: number, y: number) => {
   return t[0] >= c[0] && t[2] <= c[2] && t[1] >= c[1] && t[3] <= c[3];
 };
 
-/** Ausschnitt um eine Route (Rand in km). */
+/** Extent around a route (margin in km). */
 export function bboxAround(pts: { lat: number; lon: number }[], marginKm = 1.5): BBox {
   let w = 180, s = 90, e = -180, n = -90;
   for (const p of pts) { w = Math.min(w, p.lon); e = Math.max(e, p.lon); s = Math.min(s, p.lat); n = Math.max(n, p.lat); }
@@ -64,12 +64,12 @@ export function bboxAround(pts: { lat: number; lon: number }[], marginKm = 1.5):
   return [w - dLon, s - dLat, e + dLon, n + dLat];
 }
 
-/** Welche Dateien gehören zu einem Gebiet? (mit Schätzung der Größe) */
+/** Which files belong to an area? (with a size estimate) */
 export async function planArea(b: BBox, opts: { trailsOverlay?: boolean } = {}): Promise<AreaPlan> {
   const urls: string[] = [];
   let est = 0;
   const add = (list: string[], each: number) => { urls.push(...list); est += list.length * each; };
-  // Grundkarte: Version steht im TileJSON
+  // Base map: the version is in the TileJSON
   let ofmVersion: string | null = null;
   try {
     const tj = (await (await fetch('https://tiles.openfreemap.org/planet')).json()) as { tiles: string[]; maxzoom?: number };
@@ -77,18 +77,18 @@ export async function planArea(b: BBox, opts: { trailsOverlay?: boolean } = {}):
     ofmVersion = /\/planet\/([^/]+)\//.exec(tpl)?.[1] ?? null;
     urls.push('https://tiles.openfreemap.org/planet');
     for (const t of tilesFor(b, 0, Math.min(14, tj.maxzoom ?? 14))) add([fill(tpl, t)], OFM_SIZE(t[0]));
-  } catch { /* ohne Grundkarte weiter – dann fehlt sie offline */ }
-  // Geländemodell (Relief, 3D, Höhenlinien, Hangneigung, Lawinen-Check)
+  } catch { /* continue without the base map – it will then be missing offline */ }
+  // Terrain model (relief, 3D, contour lines, slope angle, "Lawinen-Check")
   for (const t of tilesFor(b, 6, 14)) add([fill(DEM_TILES[0], t)], t[0] <= 9 ? 240_000 : t[0] <= 11 ? 150_000 : 130_000);
-  // eigene Wege und vorberechnete Höhenlinien im Kerngebiet
+  // own trails and precomputed contour lines in the core area
   if (intersects(b, CORE_BOUNDS)) {
     add(tilesFor(b, 8, 13).map((t) => fill(`${location.origin}/data/trails/{z}/{x}/{y}.pbf`, t)), 15_000);
     add(tilesFor(b, 10, 13).map((t) => fill(`${location.origin}/data/contours/{z}/{x}/{y}.pbf`, t)), 60_000);
-    add(tilesFor(b, 11, 13).map((t) => fill(`${location.origin}/data/steige/{z}/{x}/{y}.pbf`, t)), 1_500);
+    add(tilesFor(b, 11, 13).map((t) => fill(`${location.origin}/data/via-ferrata/{z}/{x}/{y}.pbf`, t)), 1_500);
   }
-  // Wanderweg-Overlay außerhalb des Kerngebiets
+  // Hiking trail overlay outside the core area
   if (opts.trailsOverlay) add(tilesFor(b, 8, 15, (z, x, y) => !insideCore(z, x, y)).map((t) => fill('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', t)), 12_000);
-  // Schriften für Beschriftungen
+  // Fonts for labels
   for (const f of FONTS) for (const r of GLYPH_RANGES) urls.push(`https://tiles.openfreemap.org/fonts/${encodeURIComponent(f)}/${r}-${r + 255}.pbf`);
   est += FONTS.length * GLYPH_RANGES.length * 60_000;
   return { urls: [...new Set(urls)], estBytes: est, ofmVersion };
@@ -96,7 +96,7 @@ export async function planArea(b: BBox, opts: { trailsOverlay?: boolean } = {}):
 
 export interface Progress { done: number; total: number; bytes: number; failed: number }
 
-/** Gebiet herunterladen. Bereits vorhandene Dateien werden übersprungen. */
+/** Download an area. Files that are already present are skipped. */
 export async function saveArea(name: string, b: BBox, plan: AreaPlan, onProgress: (p: Progress) => void, signal?: AbortSignal): Promise<OfflineArea> {
   await navigator.storage?.persist?.().catch(() => false);
   const cache = await caches.open(CACHE);
@@ -110,7 +110,7 @@ export async function saveArea(name: string, b: BBox, plan: AreaPlan, onProgress
         const hit = await cache.match(url, { ignoreVary: true });
         if (hit) { p.bytes += Number(hit.headers.get('content-length') ?? 0); }
         else {
-          // cache:'no-store' → am Service Worker vorbei (sonst landet die Kachel doppelt im Laufzeit-Cache)
+          // cache:'no-store' → bypasses the service worker (otherwise the tile ends up twice in the runtime cache)
           const res = await fetch(url, { mode: 'cors', cache: 'no-store', signal });
           if (res.ok) {
             const blob = await res.blob();
@@ -118,7 +118,7 @@ export async function saveArea(name: string, b: BBox, plan: AreaPlan, onProgress
             headers.set('content-length', String(blob.size));
             await cache.put(url, new Response(blob, { status: 200, headers }));
             p.bytes += blob.size;
-          } else if (res.status !== 404 && res.status !== 204) p.failed++; // 404 = keine Daten (z. B. außerhalb Kerngebiet)
+          } else if (res.status !== 404 && res.status !== 204) p.failed++; // 404 = no data (e.g. outside the core area)
         }
       } catch { if (!signal?.aborted) p.failed++; }
       p.done++;
@@ -140,7 +140,7 @@ export async function saveArea(name: string, b: BBox, plan: AreaPlan, onProgress
   return area;
 }
 
-/** Gebiet löschen – Dateien, die auch zu einem anderen Gebiet gehören, bleiben. */
+/** Delete an area – files that also belong to another area are kept. */
 export async function deleteArea(id: string) {
   const cache = await caches.open(CACHE);
   const rest = listAreas().filter((a) => a.id !== id);

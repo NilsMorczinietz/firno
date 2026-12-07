@@ -1,4 +1,4 @@
-// Kartensymbole, zur Laufzeit gezeichnet (scharf auf allen Displays, keine Bilddateien).
+// Map icons, drawn at runtime (sharp on all displays, no image files).
 import type { Map as MLMap } from 'maplibre-gl';
 
 const PR = 2;
@@ -30,12 +30,12 @@ function letter(t: string, size = 13) {
   return (c: CanvasRenderingContext2D) => { c.font = `700 ${size}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, 13, 13.8); };
 }
 
-/** Alle Symbole: werden erst beim ersten Bedarf gezeichnet und dann wiederverwendet (auch nach Stilwechseln). */
+/** All icons: drawn only when first needed and then reused (also after style changes). */
 const ICONS: Record<string, { draw: () => ImageData; sdf?: boolean }> = {};
 const add = (name: string, draw: () => ImageData, sdf = false) => { ICONS[name] = { draw, sdf }; };
 {
 
-  // SDF-Symbole (Farbe per Stil)
+  // SDF icons (color set by the style)
   add('tri', () => make(20, 18, (c) => { c.fillStyle = '#000'; c.beginPath(); c.moveTo(10, 2); c.lineTo(18.5, 16); c.lineTo(1.5, 16); c.closePath(); c.fill(); }), true);
   add('hut', () => make(20, 20, (c) => {
     c.fillStyle = '#000'; c.beginPath(); c.moveTo(10, 2); c.lineTo(19, 10); c.lineTo(16.5, 10); c.lineTo(16.5, 18); c.lineTo(3.5, 18); c.lineTo(3.5, 10); c.lineTo(1, 10); c.closePath(); c.fill();
@@ -47,7 +47,7 @@ const add = (name: string, draw: () => ImageData, sdf = false) => { ICONS[name] 
     c.closePath(); c.fill();
   }), true);
 
-  // Farbige Symbole
+  // Colored icons
   add('guidepost', () => make(16, 20, (c) => {
     c.fillStyle = '#4a3b2a'; c.fillRect(7, 6, 2, 13);
     c.fillStyle = '#ffd43b'; c.strokeStyle = '#1b1b1b'; c.lineWidth = 1;
@@ -55,18 +55,18 @@ const add = (name: string, draw: () => ImageData, sdf = false) => { ICONS[name] 
   }));
   add('parking', () => make(18, 18, (c) => { c.fillStyle = '#fff'; roundRect(c, 0, 0, 18, 18, 4); c.fill(); c.fillStyle = '#1c64c8'; roundRect(c, 1.5, 1.5, 15, 15, 3); c.fill(); c.fillStyle = '#fff'; c.font = '700 12px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('P', 9, 9.8); }));
   add('bus', () => make(18, 18, (c) => { c.fillStyle = '#fff'; c.beginPath(); c.arc(9, 9, 8.5, 0, Math.PI * 2); c.fill(); c.fillStyle = '#2b8a3e'; c.beginPath(); c.arc(9, 9, 7, 0, Math.PI * 2); c.fill(); c.fillStyle = '#ffd43b'; c.font = '700 9px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('H', 9, 9.5); }));
-  // Linien-Signaturen: Kreuz = Klettersteig, Querstrich = gesicherter Steig (Drahtseil) – wie auf Alpenvereinskarten
-  add('steig-x', () => make(12, 12, (c) => {
+  // Line symbols: cross = via ferrata, cross bar = secured path (steel cable) – as on Alpine Club maps
+  add('vf-cross', () => make(12, 12, (c) => {
     c.lineCap = 'round';
     for (const [col, w] of [['#ffffff', 4], ['#16191c', 2]] as const) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(3, 3); c.lineTo(9, 9); c.moveTo(9, 3); c.lineTo(3, 9); c.stroke(); }
   }));
-  add('steig-bar', () => make(6, 12, (c) => {
+  add('vf-rung', () => make(6, 12, (c) => {
     c.lineCap = 'round';
     for (const [col, w] of [['#ffffff', 3.6], ['#16191c', 1.8]] as const) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(3, 2); c.lineTo(3, 10); c.stroke(); }
   }));
   add('tick', () => make(12, 12, (c) => { c.fillStyle = '#fff'; c.beginPath(); c.arc(6, 6, 5.5, 0, Math.PI * 2); c.fill(); c.fillStyle = '#0d9488'; c.beginPath(); c.arc(6, 6, 3.8, 0, Math.PI * 2); c.fill(); }));
 
-  // Beobachtungen: Lawinenabgang (Hang mit Schneebrocken), Schneeprofil (Schichten)
+  // Observations: avalanche event (slope with snow blocks), snow profile (layers)
   add('obs-aval', () => badge('#c92a2a', (c) => {
     c.beginPath(); c.moveTo(5, 19); c.lineTo(13, 6); c.lineTo(15.5, 10); c.lineTo(12, 19); c.closePath(); c.fill();
     for (const [x, y, r] of [[16, 15, 2.1], [19.5, 18.3, 1.8], [15.2, 19.4, 1.4]] as const) { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); }
@@ -105,7 +105,7 @@ function image(name: string) {
   return img;
 }
 
-/** Ein Symbol (bei `styleimagemissing`) oder alle Symbole zur Karte hinzufügen. */
+/** Add one icon (on `styleimagemissing`) or all icons to the map. */
 export function addIcons(map: MLMap, only?: string) {
   for (const name of only ? [only] : Object.keys(ICONS)) {
     if (!ICONS[name] || map.hasImage(name)) continue;

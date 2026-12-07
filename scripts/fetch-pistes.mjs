@@ -1,12 +1,12 @@
-// Erzeugt public/data/pistes.geojson: Skipisten, Loipen, Skitouren-, Rodel- und Winterwanderwege aus OpenStreetMap.
-// Vektor statt OpenSnowMap-Rasterkacheln → scharf auf jedem Zoom und passend zum Kartenstil gefärbt.
-// Aufruf: npm run data:pistes   (ca. 1× pro Saison ausführen)
+// Generates public/data/pistes.geojson: ski pistes, cross-country tracks, ski touring, sledding and winter hiking trails from OpenStreetMap.
+// Vector instead of OpenSnowMap raster tiles → sharp at every zoom and colored to match the map style.
+// Usage: npm run data:pistes   (run about once per season)
 
 import { writeFileSync, mkdirSync } from 'node:fs';
 
 const OUT = new URL('../public/data/', import.meta.url);
 mkdirSync(OUT, { recursive: true });
-const BBOX = '47.15,9.6,47.95,13.2'; // wie Notfall-Standorte: Allgäu, Bayerische Voralpen, Außerfern, Tiroler Unterland
+const BBOX = '47.15,9.6,47.95,13.2'; // same as emergency locations: Allgäu, Bavarian Prealps, Außerfern, Tyrolean Unterland
 const TYPES = 'downhill|nordic|skitour|sled|hike|snow_park';
 const DIFF = new Set(['novice', 'easy', 'intermediate', 'advanced', 'expert', 'freeride', 'extreme']);
 
@@ -16,20 +16,20 @@ const q = `[out:json][timeout:180];(
   relation["piste:type"~"^(${TYPES})$"](${BBOX});
 );out tags geom;`;
 
-// Overpass ist oft ausgelastet (429/502/504) → bis zu 4 Versuche mit Pause
+// Overpass is often overloaded (429/502/504) → up to 4 attempts with a pause
 async function overpass() {
   for (let i = 1; ; i++) {
     const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', headers: { 'User-Agent': 'firno-build/1.0 (data refresh script)' }, body: new URLSearchParams({ data: q }) });
     if (r.ok) return r.json();
     if (i >= 4) throw new Error(`Overpass → HTTP ${r.status}`);
-    console.log(`Overpass HTTP ${r.status}, neuer Versuch in ${i * 20} s …`);
+    console.log(`Overpass HTTP ${r.status}, retrying in ${i * 20} s …`);
     await new Promise((res) => setTimeout(res, i * 20000));
   }
 }
 const d = await overpass();
 
 const round = (c) => [Math.round(c[0] * 1e5) / 1e5, Math.round(c[1] * 1e5) / 1e5];
-// Douglas-Peucker (Grad, ~4 m – reicht bis Zoom 16)
+// Douglas-Peucker (degrees, ~4 m – good enough up to zoom 16)
 function simplify(pts, tol = 0.00004) {
   if (pts.length < 3) return pts.map(round);
   const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
@@ -79,7 +79,7 @@ for (const e of d.elements) {
     features.push({ type: 'Feature', properties: p, geometry: { type: 'LineString', coordinates: simplify(pts) } });
   }
 }
-// Routen-Relationen (z. B. Loipen) – nur Mitglieder, die nicht schon selbst als Piste getaggt sind
+// Route relations (e.g. cross-country tracks) – only members not already tagged as a piste themselves
 for (const e of d.elements) {
   if (e.type !== 'relation') continue;
   const p = props(e.tags ?? {});
@@ -97,4 +97,4 @@ const out = JSON.stringify({ type: 'FeatureCollection', generated: new Date().to
 writeFileSync(new URL('pistes.geojson', OUT), out);
 const c = {};
 for (const f of features) c[f.properties.t] = (c[f.properties.t] ?? 0) + 1;
-console.log(`Pisten: ${features.length} (${Math.round(out.length / 1024)} KB)`, c);
+console.log(`Pistes: ${features.length} (${Math.round(out.length / 1024)} KB)`, c);

@@ -44,8 +44,8 @@ export function StatsGrid({ t }: { t: Pick<TrackDoc, 'stats'> }) {
   );
 }
 
-/** Vier Kernwerte – der Rest steht aufklappbar in „Alle Kennzahlen“. */
-/** Legende zur Steigungs-Einfärbung der Tour auf der Karte. */
+/** Four key values – the rest is in the expandable „Alle Kennzahlen“. */
+/** Legend for the gradient colouring of the tour on the map. */
 export function SlopeLegend() {
   return (
     <div className="slope-legend" aria-label="Farben der Tour auf der Karte nach Steigung">
@@ -82,7 +82,7 @@ function StatsList({ t }: { t: Pick<TrackDoc, 'stats'> }) {
   );
 }
 
-/** Kurzform für Abschnittsköpfe: Land und Hauptnummer am Startpunkt der Route. */
+/** Short form for section headers: country and main number at the start of the route. */
 export function EmergencyHint({ lat, lon, regionId }: { lat: number; lon: number; regionId?: string | null }) {
   const guessed = useCountry(lat, lon);
   const em = EMERGENCY[countryOfRegion(regionId) ?? guessed];
@@ -181,12 +181,12 @@ export function TrackDetail() {
     text: `Du kannst „${t.name}“ danach nicht mehr bearbeiten. ${t.ownerName ?? 'Die Besitzerin bzw. der Besitzer'} behält die Tour.`,
     onConfirm: async () => { await removeEditor(t.ownerUid!, t.id, uid!); s.select(null); toast({ kind: 'success', text: 'Aus deiner Liste entfernt.' }); },
   });
-  // Gemachte Tour → neuer Plan (Kopie). Geplante Tour → diesen Plan bearbeiten, Speichern aktualisiert ihn.
+  // Done tour → new plan (copy). Planned tour → edit this plan, saving updates it.
   const asPlan = () => {
     const pts = s.selectedPoints;
     if (!pts) return;
     confirmReplacePlan(() => {
-      s.setTab('planen');
+      s.setTab('plan');
       s.resetPlan();
       void importRoute(pts.map((p) => ({ ...p, t: null })), `${t.name} (Plan)`);
       s.setPlan({ condition: t.condition, activity: t.activity });
@@ -315,13 +315,13 @@ export function TrackDetail() {
   }
 }
 
-/** Zusatz zur Datumszeile: geplante Start-/Ankunftszeit (Aufzeichnungen zeigen ihre echten Zeiten schon selbst). */
+/** Addition to the date line: planned start/arrival time (recordings already show their real times). */
 export function timingText(timing: ViewTiming | null): string {
   if (!timing || timing.source !== 'plan') return '';
   return ` · Start ${clock(timing.start)} Uhr · Ankunft ca. ${clock(timing.end)}${timing.endLate ? ` (spätestens ${clock(timing.endLate)})` : ''} Uhr`;
 }
 
-/** Volle Stunden als Uhrzeit-Marken auf der Karte – wie beim Planen, für die Ansicht gespeicherter und geteilter Touren. */
+/** Full hours as time markers on the map – as in planning, for viewing saved and shared tours. */
 export function useMapTimeTicks(timing: ViewTiming | null) {
   const pts = useApp((s) => s.selectedPoints ?? (s.path.startsWith('/s/') ? s.shared?.points ?? null : null));
   const a = useSelectedAnalysis();

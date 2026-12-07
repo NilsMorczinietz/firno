@@ -1,4 +1,4 @@
-// Geometrie-Helfer (WGS84, Meter).
+// Geometry helpers (WGS84, metres).
 
 export interface LatLon { lat: number; lon: number }
 export interface TrackPoint extends LatLon { ele: number | null; t: number | null }
@@ -35,7 +35,7 @@ export function cumulativeDistance(points: LatLon[]): number[] {
   return out;
 }
 
-/** Douglas-Peucker in lokaler Projektion (Toleranz in Metern). Gibt Indizes zurück. */
+/** Douglas-Peucker in a local projection (tolerance in metres). Returns indices. */
 export function simplifyIndices(points: LatLon[], tolerance: number): number[] {
   const n = points.length;
   if (n <= 2) return points.map((_, i) => i);
@@ -74,7 +74,7 @@ export function simplify<T extends LatLon>(points: T[], tolerance: number): T[] 
   return simplifyIndices(points, tolerance).map((i) => points[i]);
 }
 
-/** Punkt in Polygon (Ring-Array im GeoJSON-Format, [lon, lat]). */
+/** Point in polygon (ring array in GeoJSON format, [lon, lat]). */
 export function pointInRing(lon: number, lat: number, ring: number[][]): boolean {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -95,7 +95,7 @@ export function pointInGeometry(lon: number, lat: number, geom: GeoJSON.Geometry
   return false;
 }
 
-/** Punkt bei Distanz d (Meter) entlang einer Linie mit kumulierten Distanzen. */
+/** Point at distance d (metres) along a line with cumulative distances. */
 export function pointAtDistance<T extends LatLon>(points: T[], cum: number[], d: number): { lat: number; lon: number; i: number } {
   if (!points.length) return { lat: 0, lon: 0, i: 0 };
   if (d <= 0) return { lat: points[0].lat, lon: points[0].lon, i: 0 };
@@ -111,7 +111,7 @@ export function pointAtDistance<T extends LatLon>(points: T[], cum: number[], d:
   return { lat: points[lo].lat + (points[hi].lat - points[lo].lat) * t, lon: points[lo].lon + (points[hi].lon - points[lo].lon) * t, i: lo };
 }
 
-/** Nächster Punkt einer Linie zu einer Koordinate → Distanz entlang der Linie. */
+/** Nearest point of a line to a coordinate → distance along the line. */
 export function nearestAlong<T extends LatLon>(points: T[], cum: number[], q: LatLon): { d: number; dist: number; i: number } {
   let best = Infinity, bi = 0;
   for (let i = 0; i < points.length; i++) {
@@ -125,7 +125,7 @@ export function formatCoord(lat: number, lon: number): string {
   return `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
 }
 
-/** Grad-Minuten-Sekunden für Notrufe. */
+/** Degrees-minutes-seconds for emergency calls. */
 export function formatDMS(lat: number, lon: number): string {
   const f = (v: number, pos: string, neg: string) => {
     const a = Math.abs(v);
@@ -137,7 +137,7 @@ export function formatDMS(lat: number, lon: number): string {
   return `${f(lat, 'N', 'S')}, ${f(lon, 'O', 'W')}`;
 }
 
-/** UTM (Zone automatisch) – Standard für Bergrettung/Karten. */
+/** UTM (zone chosen automatically) – the standard for mountain rescue/maps. */
 export function toUTM(lat: number, lon: number): string {
   const zone = Math.floor((lon + 180) / 6) + 1;
   const a = 6378137, f = 1 / 298.257223563, k0 = 0.9996;

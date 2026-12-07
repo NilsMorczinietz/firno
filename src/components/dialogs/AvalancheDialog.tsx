@@ -7,7 +7,7 @@ import { dateLong, clock } from '../../lib/format';
 const ASPECTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const ASPECT_DE: Record<string, string> = { N: 'N', NE: 'NO', E: 'O', SE: 'SO', S: 'S', SW: 'SW', W: 'W', NW: 'NW' };
 
-/** Expositionsrose: betroffene Hangrichtungen gefüllt. */
+/** Aspect rose: affected slope aspects filled. */
 export function AspectRose({ aspects, size = 92 }: { aspects: string[]; size?: number }) {
   const c = size / 2, r = c - 12;
   const set = new Set(aspects.map((a) => a.toUpperCase()));
@@ -26,7 +26,7 @@ export function AspectRose({ aspects, size = 92 }: { aspects: string[]; size?: n
   );
 }
 
-/** Zerlegt englische Lagetexte in Absätze (HTML-frei). */
+/** Splits English bulletin texts into paragraphs (HTML-free). */
 function Paras({ text, lang }: { text: string; lang: string }) {
   const parts = text.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').split(/\n+/).map((x) => x.trim()).filter(Boolean);
   return <>{parts.map((p, i) => <p key={i} lang={lang} style={{ margin: '0 0 8px' }}>{p}</p>)}</>;

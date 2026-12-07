@@ -1,7 +1,7 @@
-// Steigungs-Farbverlauf für die Tour auf der Karte (MapLibre line-gradient) und die Legende.
+// Gradient colour ramp for the tour on the map (MapLibre line-gradient) and the legend.
 import type { TrackPoint } from './geo';
 
-/** Farbrampe über der Steigung (Betrag, 0.1 = 10 %): Türkis → Mint → Gold → Orange → Rot – angelehnt an den Marken-Verlauf. */
+/** Colour ramp over the gradient (absolute, 0.1 = 10 %): turquoise → mint → gold → orange → red – based on the brand gradient. */
 export const SLOPE_RAMP: [number, string][] = [
   [0, '#2a9d8f'],
   [0.08, '#57c08d'],
@@ -29,18 +29,18 @@ export function slopeColor(grade: number): string {
   return SLOPE_RAMP[SLOPE_RAMP.length - 1][1];
 }
 
-/** CSS-Verlauf für die Legende (0 … 40 % Steigung). */
+/** CSS gradient for the legend (0 … 40 % gradient). */
 export const SLOPE_CSS = `linear-gradient(90deg, ${SLOPE_RAMP.filter(([g]) => g <= 0.4).map(([g, c]) => `${c} ${Math.round((g / 0.4) * 100)}%`).join(', ')}, ${slopeColor(0.4)} 100%)`;
 
 /**
- * Stützstellen [Anteil der Strecke 0…1, Steigung] – geglättet über ein Fenster von ±40…100 m,
- * damit GPS-Höhenrauschen nicht als Farbflackern erscheint. null, wenn keine Höhen vorliegen.
+ * Stops [fraction of distance 0…1, gradient] – smoothed over a window of ±40…100 m
+ * so that GPS elevation noise does not show up as colour flicker. null if there are no elevations.
  */
 export function slopeStops(pts: TrackPoint[], cum: number[], samples = 240): [number, number][] | null {
   const n = pts.length;
   const total = cum[n - 1] ?? 0;
   if (n < 2 || total <= 0) return null;
-  // Höhen ohne Lücken (fehlende Werte vom Nachbarn übernehmen)
+  // Elevations without gaps (missing values taken from the neighbour)
   const ele: number[] = new Array(n);
   let last: number | null = null;
   for (let i = 0; i < n; i++) { const e = pts[i].ele; if (e != null) last = e; ele[i] = last ?? NaN; }

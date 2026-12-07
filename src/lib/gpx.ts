@@ -1,4 +1,4 @@
-// GPX lesen und GPX/KML/GeoJSON schreiben.
+// Read GPX and write GPX/KML/GeoJSON.
 
 import type { TrackPoint } from './geo';
 
@@ -7,13 +7,13 @@ export interface ParsedGpx {
   name: string;
   points: TrackPoint[];
   waypoints: ParsedWaypoint[];
-  isRoute: boolean; // keine Zeitstempel → geplante Route
+  isRoute: boolean; // no timestamps → planned route
   creator?: string;
 }
 
 export class GpxError extends Error {}
 
-// Namensraum-unabhängig (GPX 1.0/1.1, mit/ohne Präfix)
+// Namespace-independent (GPX 1.0/1.1, with/without prefix)
 const byTag = (el: Element | Document, tag: string): Element[] => {
   const out: Element[] = [];
   const all = el.getElementsByTagName('*');
@@ -53,7 +53,7 @@ export function parseGpx(xml: string, fileName = 'Tour.gpx'): ParsedGpx {
   });
   if (points.length < 2) throw new GpxError('In der Datei wurden keine Trackpunkte gefunden.');
 
-  // Zeit nur übernehmen, wenn sie monoton und plausibel ist.
+  // Keep times only if they are monotonic and plausible.
   const timed = points.filter((p) => p.t != null).length;
   if (timed < points.length * 0.9) points = points.map((p) => ({ ...p, t: null }));
   else {

@@ -1,4 +1,4 @@
-// GPX-Dateien einlesen und als Touren speichern.
+// Read GPX files and save them as tours.
 import { parseGpx, GpxError } from '../lib/gpx';
 import { analyze, previewLine, reduceForStorage } from '../lib/analysis';
 import { encodeTrack } from '../lib/codec';
@@ -10,7 +10,7 @@ import type { Activity, Condition } from '../lib/model';
 
 const MAX_SIZE = 25 * 1024 * 1024;
 
-/** Bedingung grob aus dem Datum schätzen (Nutzer:in kann ändern). */
+/** Roughly estimate the condition from the date (the user can change it). */
 function guessCondition(date: string): Condition {
   const m = Number(date.slice(5, 7));
   return m === 12 || m <= 3 ? 'winterweg' : m === 4 || m === 11 ? 'winterweg' : 'schneefrei';

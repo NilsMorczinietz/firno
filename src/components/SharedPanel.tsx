@@ -11,7 +11,7 @@ import { condChip } from './ToursPanel';
 import { Alert, Spinner, ActionBar } from './ui';
 import { ElevationProfile } from './ElevationProfile';
 
-/** Zur Tour in der eigenen Liste wechseln („Touren“ bzw. „Planen“), sobald sie in der eigenen Liste auftaucht (Abo kann einen Moment brauchen). */
+/** Switch to the tour in your own list („Touren“ or „Planen“) as soon as it shows up there (the subscription can take a moment). */
 function openWhenListed(trackId: string) {
   const go = () => { const s = useApp.getState(); s.setShared(null); s.navigate('/'); s.select(trackId); };
   if (useApp.getState().tracks.some((t) => t.id === trackId)) { go(); return; }
@@ -19,7 +19,7 @@ function openWhenListed(trackId: string) {
   const timer = setTimeout(() => { stop(); toast({ kind: 'warn', text: 'Die Tour erscheint gleich in deiner Liste.' }); }, 10000);
 }
 
-/** Einladung zum gemeinsamen Bearbeiten (Link mit ?bearbeiten=…): Ansehen ohne Konto, Bearbeiten nach Anmeldung. */
+/** Invitation to edit together (link with ?bearbeiten=…): view without an account, edit after signing in. */
 function InviteCard({ ownerUid, ownerName, trackId, name }: { ownerUid: string; ownerName: string; trackId: string; name: string }) {
   const user = useApp((s) => s.user);
   const profile = useApp((s) => s.profile);
@@ -43,7 +43,7 @@ function InviteCard({ ownerUid, ownerName, trackId, name }: { ownerUid: string; 
     }
     setBusy(false);
   };
-  // Nach der Anmeldung automatisch beitreten, wenn die Person das vorher angestoßen hat
+  // Join automatically after signing in if the person requested it beforehand
   useEffect(() => { if (user && wantJoin) { setWantJoin(false); void join(); } }, [user?.uid, wantJoin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!token) return null;
@@ -102,7 +102,7 @@ export function SharedPanel() {
       </div>
       <ActionBar label="Aktionen" items={[
         { icon: <Download />, label: 'Export', onClick: () => s.openDialog({ type: 'export', source: 'share' }) },
-        { icon: <Route />, label: 'Selbst planen', onClick: () => { const pts = sh.points.map((p) => ({ ...p, t: null })); s.navigate('/'); s.setShared(null); s.setTab('planen'); s.resetPlan(); void importRoute(pts, t.name); } },
+        { icon: <Route />, label: 'Selbst planen', onClick: () => { const pts = sh.points.map((p) => ({ ...p, t: null })); s.navigate('/'); s.setShared(null); s.setTab('plan'); s.resetPlan(); void importRoute(pts, t.name); } },
       ]} />
       {mobile && a && <div className="card panel-profile" style={{ padding: 6 }}><ElevationProfile graded points={a.points} cum={a.cum} ele={a.ele} hoverD={s.hoverD} onHover={s.setHoverD} ticks={timing?.ticks} timeAt={timing ? timing.timeAt : (d) => timeAtTrack(a, d)} markers={t.markers.map((m) => ({ d: m.d, color: MARKER_TYPES[m.type].color, label: m.note }))} /></div>}
       <StatsGrid t={t} />
@@ -125,7 +125,7 @@ export function SharedPanel() {
   );
 }
 
-/** Kopfzeile des eingeklappten Sheets (nur Handy): Name und Eckdaten der geteilten Tour, Antippen öffnet. */
+/** Header row of the collapsed sheet (phone only): name and key data of the shared tour, tapping opens it. */
 export function SharedPeek({ onOpen }: { onOpen: () => void }) {
   const sh = useApp((s) => s.shared);
   const t = sh?.share;

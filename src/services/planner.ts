@@ -1,4 +1,4 @@
-// Routenplanung: Wegpunkte → Abschnitte (BRouter auf Wanderwegen oder gerade Linie), Höhen aus dem DEM.
+// Route planning: waypoints → legs (BRouter on hiking trails or a straight line), elevations from the DEM.
 import { useApp, toast } from '../store/app';
 import { routeBetween, straightLine, ROUTING_MODES, type AvoidSpot, type RoutingMode } from './places';
 import { elevationsFor } from '../lib/dem';
@@ -29,7 +29,7 @@ async function computeLeg(a: WP, b: WP, signal: AbortSignal): Promise<TrackPoint
   const { routing: mode, avoid } = useApp.getState().plan;
   if (mode === 'straight') return withEle(straightLine(a, b));
   try {
-    // Sperrstellen direkt an Start/Ziel des Abschnitts ignorieren – sonst findet der Router keinen Anschluss
+    // Ignore avoid spots right at the start/end of the leg – otherwise the router can't find a connection
     const near = avoid.filter((s) => haversine(s, a) > s.r + 80 && haversine(s, b) > s.r + 80);
     return await withEle(await routeBetween(a, b, mode, signal, near));
   } catch (e) {
@@ -106,7 +106,7 @@ export function reverseRoute() {
   useApp.getState().setPlan({ waypoints: [...p.waypoints].reverse(), legs: [...p.legs].reverse().map((l) => [...l].reverse()), dirty: true });
 }
 
-/** Rundtour: zurück zum Start */
+/** Loop tour: back to the start */
 export function closeLoop() {
   const p = useApp.getState().plan;
   if (p.waypoints.length < 2) return;
@@ -119,8 +119,8 @@ export function setRouting(mode: RoutingMode) {
   if (p.waypoints.length > 1) { snapshot(); void recompute(p.waypoints, p.waypoints.slice(1).map(() => null)); }
 }
 
-/** Route neu berechnen und dabei die angegebenen Stellen (steile/kritische Hänge, Auslaufbereiche) möglichst umgehen.
- *  Die Stellen bleiben gemerkt, bis sie zurückgesetzt werden – auch beim Verschieben von Wegpunkten. */
+/** Recompute the route, avoiding the given spots (steep/critical slopes, runout zones) where possible.
+ *  The spots are remembered until they are reset – including when waypoints are moved. */
 export async function rerouteAvoiding(spots: AvoidSpot[]) {
   const p = useApp.getState().plan;
   if (p.waypoints.length < 2 || p.routing === 'straight') return;
@@ -157,7 +157,7 @@ export function clearPlan() {
   useApp.getState().resetPlan();
 }
 
-/** Gespeicherte Route an den Wegpunkten in Abschnitte teilen – so bleibt die Route erhalten und ist trotzdem bearbeitbar. */
+/** Split a saved route into legs at the waypoints – this keeps the route intact while still making it editable. */
 export function splitAtWaypoints(points: TrackPoint[], waypoints: WP[]): TrackPoint[][] | null {
   if (waypoints.length < 2 || points.length < 2) return null;
   const idx = [0];
@@ -166,8 +166,8 @@ export function splitAtWaypoints(points: TrackPoint[], waypoints: WP[]): TrackPo
     let best = Infinity;
     const dist = points.map((q, i) => (i < from ? Infinity : haversine(q, waypoints[k])));
     for (const d of dist) best = Math.min(best, d);
-    if (best > 500) return null; // Wegpunkt liegt nicht an der Route
-    // erster Durchgang in Reichweite (bei Rundtouren kommt die Route mehrfach vorbei)
+    if (best > 500) return null; // waypoint is not on the route
+    // first pass within range (on loop tours the route passes by several times)
     idx.push(dist.findIndex((d) => d <= best + 25));
   }
   idx.push(points.length - 1);
@@ -179,7 +179,7 @@ export function splitAtWaypoints(points: TrackPoint[], waypoints: WP[]): TrackPo
   return legs;
 }
 
-/** Gespeicherten Plan zum Bearbeiten in den Planer laden. „Speichern“ aktualisiert dann diesen Plan. */
+/** Load a saved plan into the planner for editing. "Speichern" then updates this plan. */
 export async function openSavedPlan(t: TrackDoc, points: TrackPoint[]) {
   ctrl?.abort();
   history.length = 0;
@@ -197,7 +197,7 @@ export async function openSavedPlan(t: TrackDoc, points: TrackPoint[]) {
   useApp.getState().setPlan(legs ? { ...base, waypoints: wps, legs, imported: null, busy: false } : { ...base, waypoints: [], legs: [], imported: filled, busy: false });
 }
 
-/** Vor dem Ersetzen der aktuellen Planung nachfragen, falls es ungespeicherte Änderungen gibt. */
+/** Ask before replacing the current plan if there are unsaved changes. */
 export function confirmReplacePlan(run: () => void, keepId?: string) {
   const s = useApp.getState();
   const p = s.plan;
@@ -209,10 +209,10 @@ export function confirmReplacePlan(run: () => void, keepId?: string) {
   });
 }
 
-/** „Route bearbeiten“ an einem gespeicherten Plan: im Planer öffnen (läuft die Bearbeitung schon, einfach dorthin wechseln). */
+/** "Route bearbeiten" on a saved plan: open it in the planner (if it is already being edited, just switch there). */
 export function editSavedPlan(t: TrackDoc) {
   const s = useApp.getState();
-  const go = () => { s.select(null); s.setTab('planen'); flyToBounds(t.bbox); };
+  const go = () => { s.select(null); s.setTab('plan'); flyToBounds(t.bbox); };
   if (s.plan.savedId === t.id) { go(); return; }
   confirmReplacePlan(async () => {
     const uid = s.user?.uid;

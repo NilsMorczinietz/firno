@@ -1,6 +1,6 @@
-// Aktuelle Satellitenbilder über NASA GIBS (WMTS, frei, CORS offen, ohne Schlüssel).
-//  - Detail: HLS (Harmonized Landsat Sentinel-2), 30 m, je nach Überflug alle 2–5 Tage, Streifen mit Lücken
-//  - Täglich: VIIRS NOAA-20 Echtfarben, 375 m, flächendeckend (mit Wolken)
+// Recent satellite imagery via NASA GIBS (WMTS, free, open CORS, no key).
+//  - "Detail": HLS (Harmonized Landsat Sentinel-2), 30 m, every 2–5 days depending on overpass, strips with gaps
+//  - "Täglich": VIIRS NOAA-20 true colour, 375 m, full coverage (with clouds)
 
 export type SatMode = 'hls' | 'viirs';
 
@@ -30,7 +30,7 @@ function tileOf(lat: number, lon: number, z: number) {
 
 const cache = new Map<string, Promise<number>>();
 
-/** Anteil (0–1) der Kachel mit Bilddaten – leere/schwarze Kacheln = 0. */
+/** Fraction (0–1) of the tile with image data – empty/black tiles = 0. */
 function coverage(url: string, jpeg: boolean): Promise<number> {
   let p = cache.get(url);
   if (!p) {
@@ -38,7 +38,7 @@ function coverage(url: string, jpeg: boolean): Promise<number> {
       const res = await fetch(url);
       if (!res.ok) return 0;
       const blob = await res.blob();
-      if (blob.size < 600) return 0; // GIBS liefert für Tage ohne Überflug eine leere 334-Byte-PNG
+      if (blob.size < 600) return 0; // GIBS returns an empty 334-byte PNG for days without an overpass
       const bmp = await createImageBitmap(blob);
       const c = new OffscreenCanvas(64, 64);
       const ctx = c.getContext('2d', { willReadFrequently: true })!;
@@ -55,7 +55,7 @@ function coverage(url: string, jpeg: boolean): Promise<number> {
 
 const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
 
-/** Verfügbare Aufnahmetage an einem Ort, neueste zuerst (nur Tage mit ≥ 5 % Abdeckung). */
+/** Available acquisition days at a location, newest first (only days with ≥ 5 % coverage). */
 export async function satDates(mode: SatMode, lat: number, lon: number): Promise<SatDate[]> {
   const m = SAT_MODES[mode];
   const { x, y } = tileOf(lat, lon, m.probeZ);
@@ -68,7 +68,7 @@ export async function satDates(mode: SatMode, lat: number, lon: number): Promise
   return out.filter((d) => d.cover >= 0.05);
 }
 
-/** Bester Vorschlag: neuester Tag mit ≥ 60 % Abdeckung, sonst der neueste überhaupt. */
+/** Best suggestion: newest day with ≥ 60 % coverage, otherwise the newest overall. */
 export function bestDate(list: SatDate[]): string | null {
   return (list.find((d) => d.cover >= 0.6) ?? list[0])?.date ?? null;
 }

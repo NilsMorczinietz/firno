@@ -16,7 +16,7 @@ export function condChip(c: string) {
   return <span className={`chip ${c === 'winterweg' ? 'winter' : c === 'tiefschnee' ? 'deep' : ''}`}>{CONDITIONS.find((x) => x.id === c)?.label ?? c}</span>;
 }
 
-/** Schwarze Hauptaktion „GPX importieren“ (öffnet die Dateiauswahl; Ziehen & Ablegen geht überall). */
+/** Black primary action „GPX importieren“ (opens the file picker; drag & drop works anywhere). */
 export function GpxButton({ label = 'GPX importieren', className = 'btn primary', kind }: { label?: string; className?: string; kind?: 'track' | 'plan' }) {
   const input = useRef<HTMLInputElement>(null);
   const open = useApp((s) => s.openDialog);
@@ -95,7 +95,7 @@ const SORTS: { id: Sort; label: string }[] = [
 const fMonth = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' });
 const monthKey = (d: string | number | Date) => fMonth.format(new Date(d));
 
-/** Liste gespeicherter Touren einer Art (gemacht oder geplant) mit Suche, Sortierung und Aktionen. */
+/** List of saved tours of one kind (done or planned) with search, sorting and actions. */
 export function TourList({ kind }: { kind: 'track' | 'plan' }) {
   const user = useApp((s) => s.user);
   const tracks = useApp((s) => s.tracks);
@@ -183,7 +183,7 @@ export function TourList({ kind }: { kind: 'track' | 'plan' }) {
   );
 }
 
-/** Reiter „Touren“: gemachte (aufgezeichnete) Touren und das daraus gelernte Tempo. Geplante Touren liegen unter „Planen“. */
+/** „Touren“ tab: done (recorded) tours and the pace learned from them. Planned tours live under „Planen“. */
 export function ToursPanel() {
   const user = useApp((s) => s.user);
   const tracks = useApp((s) => s.tracks);

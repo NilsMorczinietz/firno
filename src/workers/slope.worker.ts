@@ -1,9 +1,9 @@
 /// <reference lib="webworker" />
-// Berechnet Kacheln aus Mapterhorn-Höhendaten im Hintergrund-Thread:
-//  - mode 'slope': Hangneigungsklassen 30/35/40/45°
-//  - mode 'risk':  Lawinen-Check (Reduktionsmethode mit Kernzonen aus dem Lawinenbericht)
-//                  + schraffierte Auslaufbereiche kritischer Hänge (src/lib/runout.ts)
-//  - type 'runout-pts': Auslauf-Bewertung einzelner Punkte (Route, angetippte Stelle)
+// Computes tiles from Mapterhorn elevation data in a background thread:
+//  - mode 'slope': slope angle classes 30/35/40/45°
+//  - mode 'risk':  avalanche check (reduction method with core zones from the avalanche bulletin)
+//                  + hatched runout zones of critical slopes (src/lib/runout.ts)
+//  - type 'runout-pts': runout assessment of individual points (route, tapped spot)
 
 import { judge, type RiskParams } from '../lib/risk';
 import { computeRunout } from '../lib/runout';
@@ -12,16 +12,16 @@ import { pointInGeometry } from '../lib/geo';
 const DEM_URL = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';
 const T = 512;
 
-// Farbstufen wie in gängigen Lawinen-Hangneigungskarten
+// Color classes as in common avalanche slope-angle maps
 const CLASSES: [number, [number, number, number, number]][] = [
   [45, [176, 22, 141, 200]],
   [40, [232, 37, 31, 190]],
   [35, [242, 140, 0, 175]],
   [30, [240, 214, 0, 160]],
 ];
-// Lawinen-Check: 2 = meiden, 1 = Grenzbereich
+// Avalanche check: 2 = avoid, 1 = borderline
 const RISK_COL: [number, number, number, number][] = [[0, 0, 0, 0], [245, 166, 35, 150], [214, 32, 60, 185]];
-// Auslaufbereiche: Schraffur (Streifen, Zwischenraum)
+// Runout zones: hatching (stripe, gap)
 const RUN_COL: [number, number, number, number, number][] = [[0, 0, 0, 0, 0], [245, 166, 35, 150, 26], [214, 32, 60, 165, 38]];
 
 interface RiskRegion { bbox: [number, number, number, number]; geom: GeoJSON.Geometry; params: RiskParams }
@@ -45,7 +45,7 @@ const lonOf = (gx: number, n: number) => (gx / n) * 360 - 180;
 const latOf = (gy: number, n: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * gy) / n))) * 180) / Math.PI;
 const mPerPx = (lat: number, z: number) => (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (T * 2 ** z);
 
-// ---------- Höhenmodell-Kacheln (zwischengespeichert) ----------
+// ---------- Elevation model tiles (cached) ----------
 const demCache = new Map<string, Promise<Float32Array | null>>();
 function dem(z: number, x: number, y: number): Promise<Float32Array | null> {
   const n = 2 ** z;
@@ -72,23 +72,23 @@ function dem(z: number, x: number, y: number): Promise<Float32Array | null> {
   return p;
 }
 
-// ---------- Auslaufbereiche je Fenster (Kachel auf Zoom zr + Rand) ----------
+// ---------- Runout zones per window (tile at zoom zr + margin) ----------
 interface RunWin { zr: number; tx: number; ty: number; m: number; W: number; res: number; cls: Uint8Array; src: Int32Array; h: Float32Array; slope: Uint8Array; aspect: Uint8Array }
 let runCache = new Map<string, Promise<RunWin | null>>();
-/** Kann der Lawinen-Check in dieser Region überhaupt Hänge färben? (Stufe ≥ 2 oder Kernzonen, die eine Stufe aufschlagen) */
+/** Can the avalanche check color any slopes in this region at all? (level ≥ 2 or core zones that add a level) */
 const canFlag = (p: RiskParams) => p.maxLevel >= 2 || p.core.length > 0;
-/** Kann bei diesem Bericht überhaupt eine wirksame Stufe ≥ 3 entstehen? */
+/** Can this bulletin produce an effective level ≥ 3 at all? */
 const canBe3 = (p: RiskParams) => p.maxLevel >= 3 || (p.maxLevel === 2 && p.core.length > 0);
 
 function runoutWindow(zr: number, tx: number, ty: number): Promise<RunWin | null> {
   const key = `${zr}/${tx}/${ty}`;
   let p = runCache.get(key);
-  if (p) { runCache.delete(key); runCache.set(key, p); return p; } // zuletzt benutzt nach hinten
+  if (p) { runCache.delete(key); runCache.set(key, p); return p; } // move most recently used to the back
   p = (async (): Promise<RunWin | null> => {
     const n = 2 ** zr;
     const res = mPerPx(latOf(ty + 0.5, n), zr);
-    const m = Math.min(T - 1, Math.ceil(2500 / res)); // Rand: Reichweite großer Lawinen
-    // Nur rechnen, wenn im Fenster eine Region mit möglicher Stufe ≥ 3 liegt
+    const m = Math.min(T - 1, Math.ceil(2500 / res)); // margin: reach of large avalanches
+    // Only compute if the window contains a region with a possible level ≥ 3
     const w0 = lonOf(tx - m / T, n), e0 = lonOf(tx + 1 + m / T, n), n0 = latOf(ty - m / T, n), s0 = latOf(ty + 1 + m / T, n);
     if (!regions.some((r) => canBe3(r.params) && !(r.bbox[0] > e0 || r.bbox[2] < w0 || r.bbox[1] > n0 || r.bbox[3] < s0))) return null;
     const W = T + 2 * m;
@@ -104,7 +104,7 @@ function runoutWindow(zr: number, tx: number, ty: number): Promise<RunWin | null
         h[wy * W + wx] = t ? t[ly * T + lx] : center[Math.min(T - 1, Math.max(0, gy)) * T + Math.min(T - 1, Math.max(0, gx))];
       }
     }
-    // Region je 16×16-Block
+    // Region per 16×16 block
     const B = 16, bw = Math.ceil(W / B);
     const blockRegion: (RiskRegion | null)[] = new Array(bw * bw);
     for (let by = 0; by < bw; by++) {
@@ -117,7 +117,7 @@ function runoutWindow(zr: number, tx: number, ty: number): Promise<RunWin | null
       const v = judge(reg.params, s, ele, asp);
       return v.level >= 3 && v.cls ? (v.cls as 1 | 2) : 0;
     });
-    // kompakt aufheben: Neigung/Exposition nur ganzzahlig
+    // store compactly: slope/aspect as integers only
     const slope = new Uint8Array(W * W), aspect = new Uint8Array(W * W);
     for (let i = 0; i < W * W; i++) { slope[i] = Math.round(r.slope[i]); aspect[i] = Math.round(r.aspect[i] / 2) % 180; }
     return { zr, tx, ty, m, W, res, cls: r.cls, src: r.src, h, slope, aspect };
@@ -127,11 +127,11 @@ function runoutWindow(zr: number, tx: number, ty: number): Promise<RunWin | null
   return p;
 }
 
-/** Zoom, auf dem die Auslaufbereiche gerechnet werden (z12 ≈ 13 m Raster). */
+/** Zoom at which runout zones are computed (z12 ≈ 13 m grid). */
 const runZoom = (z: number) => Math.min(z, 12);
 
 let emptyBlob: Promise<Blob> | null = null;
-/** 1 × 1 px durchsichtig (jedes Mal neu als ArrayBuffer, weil er an den Hauptthread übertragen wird) */
+/** 1 × 1 px transparent (a fresh ArrayBuffer each time, since it is transferred to the main thread) */
 const emptyPng = async () => (await (emptyBlob ??= new OffscreenCanvas(1, 1).convertToBlob({ type: 'image/png' }))).arrayBuffer();
 
 self.onmessage = async (e: MessageEvent<Msg>) => {
@@ -160,12 +160,12 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
   try {
     const n = 2 ** z;
     const out0 = new OffscreenCanvas(T, T);
-    // Lawinen-Check ohne Bericht in der Nähe: leere Kachel, kein Download
+    // Avalanche check without a bulletin nearby: empty tile, no download
     let run: RunWin | null = null;
     if (mode === 'risk') {
       const lon0 = lonOf(x, n), lon1 = lonOf(x + 1, n), lat0 = latOf(y + 1, n), lat1 = latOf(y, n);
-      const pad = 0.04; // ~3 km: Auslaufbereiche reichen über die Regionsgrenze
-      // nur Regionen, in denen der Check überhaupt etwas färben kann (Stufe 1 ohne Kernzonen: Grenze 90° → nie)
+      const pad = 0.04; // ~3 km: runout zones extend across the region boundary
+      // only regions where the check can color anything at all (level 1 without core zones: limit 90° → never)
       if (!regions.some((r) => canFlag(r.params) && !(r.bbox[0] > lon1 + pad || r.bbox[2] < lon0 - pad || r.bbox[1] > lat1 + pad || r.bbox[3] < lat0 - pad))) {
         const buf = await emptyPng();
         (self as unknown as Worker).postMessage({ id, buf }, [buf]);
@@ -175,7 +175,7 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
       run = await runoutWindow(zr, x >> (z - zr), y >> (z - zr));
     }
     const h = await dem(z, x, y);
-    if (!h) throw new Error('Höhendaten fehlen');
+    if (!h) throw new Error('Elevation data missing');
     const W = T, H = T;
     const ctx = out0.getContext('2d')!;
     const lat = latOf(y + 0.5, n);
@@ -184,7 +184,7 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
     const o = out.data;
     const tan = CLASSES.map(([deg]) => Math.tan((deg * Math.PI) / 180));
     const tan20 = Math.tan((20 * Math.PI) / 180);
-    // Region je 8×8-Block (direkte Hangbewertung)
+    // Region per 8×8 block (direct slope assessment)
     const BLOCK = 8, bw = Math.ceil(W / BLOCK);
     let blockRegion: (RiskRegion | null)[] = [];
     if (mode === 'risk') {
@@ -194,7 +194,7 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
         for (let bx = 0; bx < bw; bx++) blockRegion[by * bw + bx] = regionAt(lonOf(x + ((bx + 0.5) * BLOCK) / W, n), blat);
       }
     }
-    // Auslauf-Maske bilinear abtasten (weiche Ränder auch bei starker Vergrößerung)
+    // Sample the runout mask bilinearly (smooth edges even at strong magnification)
     const k = run ? 2 ** (run.zr - z) : 0;
     const runAt = (px: number, py: number, level: 1 | 2): number => {
       const w = run!;
@@ -230,7 +230,7 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
             const lvl = runAt(px, py, 2) >= 0.5 ? 2 : runAt(px, py, 1) >= 0.5 ? 1 : 0;
             if (lvl) {
               const col = RUN_COL[lvl];
-              const stripe = ((x * T + px) + (y * T + py)) % 11 < 4; // Schraffur 45°, kachelübergreifend lückenlos
+              const stripe = ((x * T + px) + (y * T + py)) % 11 < 4; // 45° hatching, seamless across tiles
               o[q] = col[0]; o[q + 1] = col[1]; o[q + 2] = col[2]; o[q + 3] = stripe ? col[3] : col[4];
             }
           }
@@ -245,8 +245,8 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
         }
       }
     }
-    // Ganz durchsichtig (häufig: Talböden, Stufe 1): winzige Kachel statt 512×512-PNG – spart Kodieren hier,
-    // Dekodieren im Hauptthread und Grafikspeicher
+    // Fully transparent (common: valley floors, level 1): tiny tile instead of a 512×512 PNG – saves encoding here,
+    // decoding on the main thread and GPU memory
     let any = false;
     for (let i = 3; i < o.length; i += 4) if (o[i]) { any = true; break; }
     let buf: ArrayBuffer;

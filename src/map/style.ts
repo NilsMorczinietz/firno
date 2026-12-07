@@ -1,4 +1,4 @@
-// Eigener Kartenstil auf Basis von OpenFreeMap (OpenMapTiles-Schema) + Mapterhorn-Gelände.
+// Custom map style based on OpenFreeMap (OpenMapTiles schema) + Mapterhorn terrain.
 import type { StyleSpecification, LayerSpecification, ExpressionSpecification, FilterSpecification } from 'maplibre-gl';
 import type { Basemap } from '../store/app';
 
@@ -31,7 +31,7 @@ const DARK: Palette = {
   myTracks: '#94a3b8', selected: '#60a5fa', plan: '#2dd4bf', casing: '#0b0d10', sky: '#0d1520', horizon: '#1c2633', fog: '#14181c',
 };
 
-/** Standardkarte „Grau“: dunkelgrau wie die MapLibre-Dark-Styles; Relief dezent, Linien zurückhaltend. */
+/** Base map "Grau": dark grey like the MapLibre dark styles; subtle relief, restrained lines. */
 const GREY_DARK: Palette = {
   ...DARK,
   bg: '#1c1f23', wood: '#22272b', grass: '#1f2327', rock: '#272b30', glacier: '#30353b', residential: '#24282d', winter: '#222b35',
@@ -40,7 +40,7 @@ const GREY_DARK: Palette = {
   sky: '#14181d', horizon: '#2a3038', fog: '#1c1f23', casing: '#0e1012',
 };
 
-/** „Hell“: minimalistische hellgraue Karte (Positron-artig, wie die Referenz-Leitstände). */
+/** "Hell": minimalist light grey map (Positron-like, as in the reference control rooms). */
 const GREY_LIGHT: Palette = {
   ...LIGHT_WINTER,
   bg: '#eef0f1', wood: '#e3e7e5', grass: '#eaecec', rock: '#e6e6e4', glacier: '#fafbfc', residential: '#e4e6e8', winter: '#e4ebf2',
@@ -50,8 +50,8 @@ const GREY_LIGHT: Palette = {
 };
 
 export function palette(theme: ThemeName, basemap: Basemap, relief3d = false): Palette {
-  if (basemap === 'grau') return GREY_DARK; // „Dunkel“: dunkelgraue Karte, unabhängig vom App-Design
-  if (basemap === 'hell') return GREY_LIGHT;
+  if (basemap === 'dark') return GREY_DARK; // "Dunkel": dark grey map, independent of the app theme
+  if (basemap === 'light') return GREY_LIGHT;
   void relief3d;
   if (theme === 'dark') return DARK;
   return basemap === 'standard' ? LIGHT_SUMMER : LIGHT_WINTER;
@@ -61,35 +61,35 @@ export const DEM_TILES = ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'];
 const FONT = ['Noto Sans Regular'];
 const FONT_B = ['Noto Sans Bold'];
 const FONT_I = ['Noto Sans Italic'];
-/** Kerngebiet mit eigenen Kacheln (Wanderwege: scripts/fetch-trails.mjs, Höhenlinien: scripts/build-contours.mjs)
- *  – außerhalb werden keine Kacheln angefragt. */
-/** Wildschutz- und Schongebiete in den OpenFreeMap-Kacheln (Ebene „park“) – auch für die Routenprüfung (controller.ts). */
+/** Core area with our own tiles (hiking trails: scripts/fetch-trails.mjs, contour lines: scripts/build-contours.mjs)
+ *  – no tiles are requested outside it. */
+/** Wildlife protection and refuge areas in the OpenFreeMap tiles (layer "park") – also used for the route check (controller.ts). */
 export const WILDLIFE_FILTER: ['match', ['get', string], string[], boolean, boolean] = ['match', ['get', 'class'], ['wildlife_refuge', 'Schongebiet', 'Gebietsverbot', 'Wildschutzgebiet', 'Wild-Schongebiet'], true, false];
 
 export const CORE_BOUNDS: [number, number, number, number] = [9.6, 47.15, 13.2, 47.95];
-/** Bis zu diesem Zoom (exklusiv) kommen die Höhenlinien im Kerngebiet aus vorberechneten Kacheln, darüber vom Gerät. */
+/** Up to this zoom (exclusive), contour lines in the core area come from precomputed tiles, above it from the device. */
 export const CONTOUR_PRE_MAXZOOM = 14;
 const NAME: ExpressionSpecification = ['coalesce', ['get', 'name:de'], ['get', 'name_de'], ['get', 'name']];
 
 type L = LayerSpecification & { metadata?: { g?: string; b?: string } };
 const g = (group: string) => ({ g: group });
 
-/** 1×1 transparentes PNG als Platzhalter für Bildquellen. */
+/** 1×1 transparent PNG as a placeholder for image sources. */
 export const BLANK_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
 export interface StyleOpts { theme: ThemeName; basemap: Basemap; contourUrl: string | null; relief3d?: boolean; riskVersion?: number; sat?: { tiles: string[]; maxzoom: number; opacity: number } }
 
 export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = false, riskVersion = 0, sat }: StyleOpts): StyleSpecification {
   const p = palette(uiTheme, basemap, relief3d);
-  // Die beiden Graustufen-Karten haben eine feste Helligkeit – Relief/Beschriftung entsprechend behandeln.
-  const theme: ThemeName = basemap === 'grau' ? 'dark' : basemap === 'hell' ? 'light' : uiTheme;
-  const raster = basemap === 'satellite' || basemap === 'dop';
+  // The two greyscale maps have a fixed brightness – treat relief/labels accordingly.
+  const theme: ThemeName = basemap === 'dark' ? 'dark' : basemap === 'light' ? 'light' : uiTheme;
+  const raster = basemap === 'satellite' || basemap === 'aerial';
   const vis = (on: boolean) => (on ? 'visible' : 'none') as 'visible' | 'none';
   const roads = (classes: string[]): FilterSpecification => ['all', ['==', ['geometry-type'], 'LineString'], ['in', ['get', 'class'], ['literal', classes]]];
   const halo = { 'text-halo-color': p.halo, 'text-halo-width': 1.4, 'text-halo-blur': 0.3 };
-  // Markierte Wanderwege: Fernwanderwege kräftiger (Himbeere), regionale und örtliche Routen Violett
+  // Waymarked hiking trails: long-distance trails stronger (raspberry), regional and local routes violet
   const trailColor: ExpressionSpecification = ['match', ['get', 'l'], 2, theme === 'dark' ? '#f472b6' : '#be185d', theme === 'dark' ? '#c084fc' : '#8b2fc9'];
-  // Pistenfarben (Pistenplan-Konvention); Schwarz wird auf dunklen Karten hell
+  // Piste colors (piste map convention); black turns light on dark maps
   const pc = theme === 'dark'
     ? { novice: '#51cf66', easy: '#4dabf7', intermediate: '#ff6b6b', advanced: '#f1f3f5', freeride: '#ffa94d', other: '#adb5bd', nordic: '#9775fa', hike: '#f06595', skitour: '#ff922b', sled: '#d8b47e' }
     : { novice: '#2f9e44', easy: '#1c7ed6', intermediate: '#e03131', advanced: '#212529', freeride: '#e8590c', other: '#868e96', nordic: '#6741d9', hike: '#c2255c', skitour: '#e8590c', sled: '#8d6e3f' };
@@ -98,10 +98,10 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
 
   const layers: L[] = [
     { id: 'bg', type: 'background', paint: { 'background-color': p.bg } },
-    // Landbedeckung als eine Ebene (statt vier) – weniger Zeichenaufrufe je Bild beim Verschieben
+    // Land cover as one layer (instead of four) – fewer draw calls per frame while panning
     {
       id: 'landcover', type: 'fill', source: 'ofm', 'source-layer': 'landcover', filter: ['in', ['get', 'class'], ['literal', ['ice', 'wood', 'grass', 'farmland', 'wetland', 'rock', 'sand']]],
-      // Zeichenreihenfolge wie früher die Einzelebenen: Gletscher, Wald, Wiese, Fels
+      // Draw order as with the former separate layers: glacier, forest, meadow, rock
       layout: { 'fill-sort-key': ['match', ['get', 'class'], 'ice', 0, 'wood', 1, ['rock', 'sand'], 3, 2] },
       paint: {
         'fill-color': ['match', ['get', 'class'], 'ice', p.glacier, 'wood', p.wood, ['rock', 'sand'], p.rock, p.grass],
@@ -114,21 +114,21 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
     { id: 'water', type: 'fill', source: 'ofm', 'source-layer': 'water', filter: ['!=', ['get', 'brunnel'], 'tunnel'], paint: { 'fill-color': p.water }, metadata: { b: 'vector' } },
     { id: 'waterway', type: 'line', source: 'ofm', 'source-layer': 'waterway', filter: ['!=', ['get', 'brunnel'], 'tunnel'], paint: { 'line-color': p.waterLine, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.4, 14, ['match', ['get', 'class'], 'river', 2.4, 1]] }, metadata: { b: 'vector' } },
 
-    // Luftbilder
+    // Aerial imagery
     { id: 'sat', type: 'raster', source: 'sat', layout: { visibility: vis(basemap === 'satellite') }, paint: { 'raster-fade-duration': 150 }, metadata: { b: 'satellite' } },
-    { id: 'dop-base', type: 'raster', source: 'sat', layout: { visibility: vis(basemap === 'dop') }, paint: { 'raster-fade-duration': 150 }, metadata: { b: 'dop' } },
-    // Landesluftbilder übereinander: Schweiz (SWISSIMAGE deckt auch die Grenzgebiete ab) < Österreich < Bayern.
-    // Weiße Flächen außerhalb des jeweiligen Landes macht das Protokoll ortho:// durchsichtig (controller.ts).
-    { id: 'dop-ch', type: 'raster', source: 'dop-ch', minzoom: 8, layout: { visibility: vis(basemap === 'dop') }, paint: { 'raster-fade-duration': 150 }, metadata: { b: 'dop' } },
-    { id: 'dop-at', type: 'raster', source: 'dop-at', minzoom: 8, layout: { visibility: vis(basemap === 'dop') }, paint: { 'raster-fade-duration': 150 }, metadata: { b: 'dop' } },
-    { id: 'dop', type: 'raster', source: 'dop', minzoom: 9, layout: { visibility: vis(basemap === 'dop') }, paint: { 'raster-fade-duration': 150 }, metadata: { b: 'dop' } },
+    { id: 'aerial-base', type: 'raster', source: 'sat', layout: { visibility: vis(basemap === 'aerial') }, paint: { 'raster-fade-duration': 150 }, metadata: { b: 'aerial' } },
+    // National aerial imagery stacked: Switzerland (SWISSIMAGE also covers the border areas) < Austria < Bavaria.
+    // The ortho:// protocol makes white areas outside each country transparent (controller.ts).
+    { id: 'aerial-ch', type: 'raster', source: 'aerial-ch', minzoom: 8, layout: { visibility: vis(basemap === 'aerial') }, paint: { 'raster-fade-duration': 150 }, metadata: { b: 'aerial' } },
+    { id: 'aerial-at', type: 'raster', source: 'aerial-at', minzoom: 8, layout: { visibility: vis(basemap === 'aerial') }, paint: { 'raster-fade-duration': 150 }, metadata: { b: 'aerial' } },
+    { id: 'aerial', type: 'raster', source: 'aerial', minzoom: 9, layout: { visibility: vis(basemap === 'aerial') }, paint: { 'raster-fade-duration': 150 }, metadata: { b: 'aerial' } },
 
     // Relief
     {
       id: 'hillshade', type: 'hillshade', source: 'hillshade',
       paint: {
         'hillshade-shadow-color': p.shadow, 'hillshade-highlight-color': p.highlight, 'hillshade-accent-color': p.shadow,
-        'hillshade-exaggeration': raster ? 0.15 : basemap === 'hell' ? 0.2 : theme === 'dark' ? 0.55 : 0.42, 'hillshade-illumination-direction': 315, 'hillshade-illumination-anchor': 'viewport',
+        'hillshade-exaggeration': raster ? 0.15 : basemap === 'light' ? 0.2 : theme === 'dark' ? 0.55 : 0.42, 'hillshade-illumination-direction': 315, 'hillshade-illumination-anchor': 'viewport',
       },
       metadata: g('hillshade'),
     },
@@ -139,17 +139,17 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
     { id: 'snowfc', type: 'raster', source: 'snowfc', paint: { 'raster-opacity': 0.6, 'raster-fade-duration': 0, 'raster-resampling': 'linear' }, metadata: g('snowFc') },
     { id: 'radar', type: 'raster', source: 'radar', paint: { 'raster-opacity': 0.72, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' }, metadata: g('radar') },
 
-    // Schutzgebiete
+    // Protected areas
     { id: 'wildlife-fill', type: 'fill', source: 'ofm', 'source-layer': 'park', minzoom: 10, filter: WILDLIFE_FILTER, paint: { 'fill-color': p.wildlife, 'fill-opacity': 0.07 }, metadata: g('wildlife') },
     { id: 'wildlife-line', type: 'line', source: 'ofm', 'source-layer': 'park', minzoom: 10, filter: WILDLIFE_FILTER, paint: { 'line-color': p.wildlife, 'line-width': 1.4, 'line-dasharray': [3, 2], 'line-opacity': 0.8 }, metadata: g('wildlife') },
     { id: 'nature-line', type: 'line', source: 'ofm', 'source-layer': 'park', minzoom: 9, filter: ['match', ['get', 'class'], ['nature_reserve', 'national_park', 'protected_area'], true, false], paint: { 'line-color': p.nature, 'line-width': 1.2, 'line-dasharray': [4, 2], 'line-opacity': 0.6 }, metadata: g('wildlife') },
 
-    // Lawinenregionen
+    // Avalanche regions
     { id: 'aval-fill', type: 'fill', source: 'avalanche', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 7, 0.45, 12, 0.22] }, metadata: g('avalanche') },
     { id: 'aval-line', type: 'line', source: 'avalanche', paint: { 'line-color': theme === 'dark' ? '#e4e8ec' : '#2d3136', 'line-width': 1, 'line-opacity': 0.55 }, metadata: g('avalanche') },
   ];
 
-  // Höhenlinien: im Kerngebiet bis z13 vorberechnet („-pre“), sonst auf dem Gerät aus dem Höhenmodell berechnet
+  // Contour lines: precomputed up to z13 in the core area ("-pre"), otherwise computed on the device from the elevation model
   const contourLines = (src: string, sfx: string, maxzoom?: number): L[] => [
     { id: `contour${sfx}`, type: 'line', source: src, 'source-layer': 'contours', minzoom: 11, ...(maxzoom ? { maxzoom } : {}), filter: ['!=', ['get', 'level'], 1], paint: { 'line-color': p.contour, 'line-width': 0.6, 'line-opacity': raster ? 0.5 : 0.75 }, metadata: g('contours') },
     { id: `contour-index${sfx}`, type: 'line', source: src, 'source-layer': 'contours', minzoom: 10, ...(maxzoom ? { maxzoom } : {}), filter: ['==', ['get', 'level'], 1], paint: { 'line-color': p.contourIndex, 'line-width': 1.1, 'line-opacity': raster ? 0.6 : 0.9 }, metadata: g('contours') },
@@ -159,9 +159,9 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
   if (contourUrl) layers.push(...contourLines('contours', ''));
 
   layers.push(
-    // Straßen
-    // Wald: Flächen mit dichtem Baumbestand (OpenStreetMap: Wald/Forst) – Grün mit Rand, auch über Luftbildern.
-    // Standardmäßig an → in der Übersicht zurückhaltend, beim Hineinzoomen kräftiger
+    // Roads
+    // Forest: areas with dense tree cover (OpenStreetMap: wood/forest) – green with outline, also over aerial imagery.
+    // On by default → restrained in the overview, stronger when zooming in
     { id: 'forest-fill', type: 'fill', source: 'ofm', 'source-layer': 'landcover', minzoom: 8, filter: ['==', ['get', 'class'], 'wood'],
       paint: { 'fill-color': theme === 'dark' ? '#3f9a62' : '#2f7d4f', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 8, raster ? 0.14 : 0.12, 11, raster ? 0.22 : 0.2, 14, raster ? 0.3 : 0.28] }, metadata: { g: 'forest' } },
     { id: 'forest-edge', type: 'line', source: 'ofm', 'source-layer': 'landcover', minzoom: 11, filter: ['==', ['get', 'class'], 'wood'],
@@ -169,16 +169,16 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
     { id: 'road-case', type: 'line', source: 'ofm', 'source-layer': 'transportation', minzoom: 8, filter: roads(['motorway', 'trunk', 'primary', 'secondary', 'tertiary']), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': p.roadCase, 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 8, 1.2, 12, 4, 16, 14] }, metadata: g('roads') },
     { id: 'road-minor', type: 'line', source: 'ofm', 'source-layer': 'transportation', minzoom: 12, filter: roads(['minor', 'service']), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': raster ? 'rgba(255,255,255,0.75)' : p.roadMinor, 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 12, 1, 16, 7] }, metadata: g('roads') },
     { id: 'road', type: 'line', source: 'ofm', 'source-layer': 'transportation', minzoom: 7, filter: roads(['motorway', 'trunk', 'primary', 'secondary', 'tertiary']), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['match', ['get', 'class'], ['motorway', 'trunk'], theme === 'dark' ? '#6b5a3a' : '#f7d58b', p.roadMajor], 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 7, 0.6, 12, 2.6, 16, 11] }, metadata: g('roads') },
-    // Wege & Pfade
+    // Tracks & paths
     { id: 'trails-band', type: 'line', source: 'trails', 'source-layer': 'trails', minzoom: 12.5, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': trailColor, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 12.5, 0, 14, theme === 'dark' ? 0.32 : 0.26], 'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 12.5, 3, 14, 7, 17, 22] }, metadata: g('trails') },
     { id: 'track', type: 'line', source: 'ofm', 'source-layer': 'transportation', minzoom: 12, filter: roads(['track']), paint: { 'line-color': raster ? '#f1e3c6' : p.track, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.7, 16, 2.2], 'line-dasharray': [4, 1.5] }, metadata: g('paths') },
     { id: 'path', type: 'line', source: 'ofm', 'source-layer': 'transportation', minzoom: 12, filter: roads(['path']), paint: { 'line-color': raster ? '#ffd8a8' : p.path, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.6, 16, 1.8], 'line-dasharray': [2, 1.4] }, metadata: g('paths') },
     { id: 'rail', type: 'line', source: 'ofm', 'source-layer': 'transportation', minzoom: 9, filter: roads(['rail', 'transit']), paint: { 'line-color': p.rail, 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.6, 15, 2], 'line-dasharray': [3, 2] }, metadata: g('transit') },
     { id: 'boundary', type: 'line', source: 'ofm', 'source-layer': 'boundary', filter: ['all', ['<=', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]], paint: { 'line-color': p.boundary, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1, 12, 2.5], 'line-dasharray': [5, 2, 1, 2], 'line-opacity': 0.85 } },
 
-    // Wintersport
-    // Pisten & Loipen als Vektor (OpenStreetMap, gebündelt) – scharf auf jedem Zoom, Farben wie auf Pistenplänen
-    // außerhalb des Kerngebiets: OpenSnowMap-Rasterkacheln (Protokoll ext:// lässt das Kerngebiet aus)
+    // Winter sports
+    // Pistes & cross-country tracks as vectors (OpenStreetMap, bundled) – sharp at every zoom, colors as on piste maps
+    // outside the core area: OpenSnowMap raster tiles (the ext:// protocol skips the core area)
     { id: 'pistes-ext', type: 'raster', source: 'pistes-ext', minzoom: 9, paint: { 'raster-opacity': 0.9, 'raster-fade-duration': 150 }, metadata: { g: 'pistes' } },
     { id: 'pistes-area', type: 'fill', source: 'pistes', minzoom: 11, filter: ['==', ['get', 'a'], 1], paint: { 'fill-color': pisteColor, 'fill-opacity': theme === 'dark' ? 0.16 : 0.12 }, metadata: g('pistes') },
     { id: 'pistes-down-case', type: 'line', source: 'pistes', minzoom: 10, filter: pisteLine('downhill'), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': p.halo, 'line-opacity': 0.9, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.4, 13, 3.8, 16, 6.5] }, metadata: g('pistes') },
@@ -192,25 +192,25 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
     { id: 'aerialway-case', type: 'line', source: 'ofm', 'source-layer': 'transportation', minzoom: 10, filter: roads(['aerialway']), paint: { 'line-color': p.halo, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.5, 16, 5] }, metadata: g('lifts') },
     { id: 'aerialway', type: 'line', source: 'ofm', 'source-layer': 'transportation', minzoom: 10, filter: roads(['aerialway']), paint: { 'line-color': p.aerial, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 16, 2], 'line-dasharray': ['match', ['get', 'subclass'], ['drag_lift', 't-bar', 'j-bar', 'platter', 'rope_tow', 'magic_carpet'], ['literal', [1, 1.5]], ['literal', [6, 1]]] }, metadata: g('lifts') },
 
-    // Markierte Wanderwege (eigene Vektorkacheln aus OSM-Routen): Linie bis z14, danach schmal auf dem farbigen Band
-    // außerhalb des Kerngebiets: Waymarked-Trails-Rasterkacheln (Protokoll ext:// lässt das Kerngebiet aus)
+    // Waymarked hiking trails (own vector tiles from OSM routes): line up to z14, then narrow on top of the colored band
+    // outside the core area: Waymarked Trails raster tiles (the ext:// protocol skips the core area)
     { id: 'trails-ext', type: 'raster', source: 'trails-ext', minzoom: 8, paint: { 'raster-opacity': theme === 'dark' ? 0.75 : 0.85, 'raster-fade-duration': 150 }, metadata: { g: 'trails' } },
     { id: 'trails-case', type: 'line', source: 'trails', 'source-layer': 'trails', minzoom: 8, maxzoom: 15, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': p.halo, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, theme === 'dark' ? 0.55 : 0.8, 14.5, 0], 'line-width': ['interpolate', ['linear'], ['zoom'], 8, ['+', 1.6, ['*', 0.5, ['get', 'l']]], 13, ['+', 3.6, ['*', 0.5, ['get', 'l']]]] }, metadata: g('trails') },
     { id: 'trails-line', type: 'line', source: 'trails', 'source-layer': 'trails', minzoom: 8, layout: { 'line-cap': 'round', 'line-join': 'round', 'line-sort-key': ['get', 'l'] }, paint: { 'line-color': trailColor, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0.85, 11, 0.95, 14, 0.95, 15.5, 0.75], 'line-width': ['interpolate', ['linear'], ['zoom'], 8, ['+', 0.7, ['*', 0.35, ['get', 'l']]], 11, ['+', 1.2, ['*', 0.4, ['get', 'l']]], 13, ['+', 1.8, ['*', 0.4, ['get', 'l']]], 16, ['+', 1.8, ['*', 0.3, ['get', 'l']]]] }, metadata: g('trails') },
 
-    // Klettersteige (schwarz mit Kreuzen), gesicherte Steige (schwarz mit Querstrichen), Alpinwege T4–T6 (blau gestrichelt)
-    { id: 'steige-case', type: 'line', source: 'steige', 'source-layer': 'steige', minzoom: 11, filter: ['!=', ['get', 'k'], 'alpin'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': p.halo, 'line-opacity': 0.85, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.6, 16, 5.5] }, metadata: g('steige') },
-    { id: 'steige-alpin', type: 'line', source: 'steige', 'source-layer': 'steige', minzoom: 11, filter: ['==', ['get', 'k'], 'alpin'], layout: { 'line-join': 'round' }, paint: { 'line-color': theme === 'dark' ? '#74c0fc' : '#1971c2', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.1, 16, 2.6], 'line-dasharray': [2.2, 1.4] }, metadata: g('steige') },
-    { id: 'steige-line', type: 'line', source: 'steige', 'source-layer': 'steige', minzoom: 11, filter: ['!=', ['get', 'k'], 'alpin'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': theme === 'dark' ? '#f1f3f5' : '#16191c', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 16, 2.6] }, metadata: g('steige') },
-    { id: 'steige-sym', type: 'symbol', source: 'steige', 'source-layer': 'steige', minzoom: 12.5, filter: ['!=', ['get', 'k'], 'alpin'], layout: { 'symbol-placement': 'line', 'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 12.5, 14, 16, 22], 'icon-image': ['match', ['get', 'k'], 'vf', 'steig-x', 'steig-bar'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 12.5, 0.6, 16, 0.95], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map' }, metadata: g('steige') },
-    { id: 'steige-label', type: 'symbol', source: 'steige', 'source-layer': 'steige', minzoom: 13.5, filter: ['!=', ['get', 'k'], 'alpin'], layout: { 'symbol-placement': 'line', 'symbol-spacing': 320, 'text-field': ['case', ['==', ['get', 'k'], 'vf'], ['concat', 'Klettersteig', ['case', ['has', 'g'], ['concat', ' ', ['get', 'g']], '']], 'gesichert'], 'text-font': FONT_B, 'text-size': 10.5, 'text-offset': [0, -0.9], 'text-optional': true }, paint: { 'text-color': theme === 'dark' ? '#f1f3f5' : '#16191c', ...halo }, metadata: g('steige') },
-    { id: 'steige-hit', type: 'line', source: 'steige', 'source-layer': 'steige', minzoom: 12, paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 14 }, metadata: g('steige') },
+    // Via ferratas (black with crosses), secured paths (black with cross bars), alpine routes T4–T6 (blue dashed)
+    { id: 'via-ferrata-case', type: 'line', source: 'via-ferrata', 'source-layer': 'via-ferrata', minzoom: 11, filter: ['!=', ['get', 'k'], 'alpine'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': p.halo, 'line-opacity': 0.85, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.6, 16, 5.5] }, metadata: g('viaFerrata') },
+    { id: 'via-ferrata-alpine', type: 'line', source: 'via-ferrata', 'source-layer': 'via-ferrata', minzoom: 11, filter: ['==', ['get', 'k'], 'alpine'], layout: { 'line-join': 'round' }, paint: { 'line-color': theme === 'dark' ? '#74c0fc' : '#1971c2', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.1, 16, 2.6], 'line-dasharray': [2.2, 1.4] }, metadata: g('viaFerrata') },
+    { id: 'via-ferrata-line', type: 'line', source: 'via-ferrata', 'source-layer': 'via-ferrata', minzoom: 11, filter: ['!=', ['get', 'k'], 'alpine'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': theme === 'dark' ? '#f1f3f5' : '#16191c', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 16, 2.6] }, metadata: g('viaFerrata') },
+    { id: 'via-ferrata-sym', type: 'symbol', source: 'via-ferrata', 'source-layer': 'via-ferrata', minzoom: 12.5, filter: ['!=', ['get', 'k'], 'alpine'], layout: { 'symbol-placement': 'line', 'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 12.5, 14, 16, 22], 'icon-image': ['match', ['get', 'k'], 'vf', 'vf-cross', 'vf-rung'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 12.5, 0.6, 16, 0.95], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map' }, metadata: g('viaFerrata') },
+    { id: 'via-ferrata-label', type: 'symbol', source: 'via-ferrata', 'source-layer': 'via-ferrata', minzoom: 13.5, filter: ['!=', ['get', 'k'], 'alpine'], layout: { 'symbol-placement': 'line', 'symbol-spacing': 320, 'text-field': ['case', ['==', ['get', 'k'], 'vf'], ['concat', 'Klettersteig', ['case', ['has', 'g'], ['concat', ' ', ['get', 'g']], '']], 'gesichert'], 'text-font': FONT_B, 'text-size': 10.5, 'text-offset': [0, -0.9], 'text-optional': true }, paint: { 'text-color': theme === 'dark' ? '#f1f3f5' : '#16191c', ...halo }, metadata: g('viaFerrata') },
+    { id: 'via-ferrata-hit', type: 'line', source: 'via-ferrata', 'source-layer': 'via-ferrata', minzoom: 12, paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 14 }, metadata: g('viaFerrata') },
 
-    // Eigene Touren & Planung
+    // Own tours & planning
     { id: 'mytracks', type: 'line', source: 'mytracks', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': p.myTracks, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.5, 14, 3], 'line-opacity': 0.85 }, metadata: g('myTracks') },
     { id: 'mytracks-hit', type: 'line', source: 'mytracks', paint: { 'line-color': '#000', 'line-width': 14, 'line-opacity': 0 }, metadata: g('myTracks') },
     { id: 'plan-case', type: 'line', source: 'plan', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': p.casing, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 5, 15, 9] } },
-    // Auslaufbereiche: gestrichelt (Gefahr kommt von oberhalb), Steilstellen der Route selbst: durchgehend
+    // Runout zones: dashed (danger comes from above), steep sections of the route itself: solid
     { id: 'routerisk-run', type: 'line', source: 'routerisk', filter: ['==', ['get', 'kind'], 'run'], layout: { 'line-join': 'round' }, paint: { 'line-color': ['match', ['get', 'cls'], 2, '#d6203c', '#f5a623'], 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 9, 15, 15], 'line-opacity': 0.8, 'line-dasharray': [0.6, 0.45] } },
     { id: 'routerisk', type: 'line', source: 'routerisk', filter: ['!=', ['get', 'kind'], 'run'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['match', ['get', 'cls'], 2, '#d6203c', '#f5a623'], 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 9, 15, 15], 'line-opacity': 0.85, 'line-blur': 1 } },
     { id: 'plan-line', type: 'line', source: 'plan', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['case', ['==', ['get', 'straight'], true], p.labelSoft, p.plan], 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 3, 15, 5.5] } },
@@ -218,7 +218,7 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
     { id: 'sel-line', type: 'line', source: 'selected', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': p.selected, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 3, 15, 5.5] } },
     { id: 'sel-arrows', type: 'symbol', source: 'selected', minzoom: 12, layout: { 'symbol-placement': 'line', 'symbol-spacing': 120, 'text-field': '›', 'text-font': FONT_B, 'text-size': 18, 'text-keep-upright': false, 'text-allow-overlap': true, 'text-offset': [0, -0.1] }, paint: { 'text-color': '#ffffff' } },
 
-    // Beschriftungen
+    // Labels
     { id: 'water-name', type: 'symbol', source: 'ofm', 'source-layer': 'water_name', minzoom: 11, layout: { 'text-field': NAME, 'text-font': FONT_I, 'text-size': 12, 'text-max-width': 8 }, paint: { 'text-color': theme === 'dark' ? '#8fb8d8' : '#2f6290', ...halo }, metadata: g('lakes') },
   );
 
@@ -242,7 +242,7 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
     { id: 'place-village', type: 'symbol', source: 'ofm', 'source-layer': 'place', minzoom: 10, filter: ['match', ['get', 'class'], ['village', 'hamlet', 'suburb', 'isolated_dwelling'], true, false], layout: { 'text-field': NAME, 'text-font': FONT, 'text-size': ['match', ['get', 'class'], 'village', 12.5, 11], 'text-max-width': 8 }, paint: { 'text-color': p.labelSoft, ...halo }, metadata: g('places') },
     { id: 'place-town', type: 'symbol', source: 'ofm', 'source-layer': 'place', minzoom: 6, filter: ['match', ['get', 'class'], ['town', 'city'], true, false], layout: { 'text-field': NAME, 'text-font': FONT_B, 'text-size': ['interpolate', ['linear'], ['zoom'], 6, 11, 12, 16], 'text-max-width': 8 }, paint: { 'text-color': p.label, ...halo }, metadata: g('places') },
 
-    // Rettung & Notfall
+    // Rescue & emergency
     { id: 'emergency', type: 'symbol', source: 'emergency', minzoom: 8, filter: ['match', ['get', 'k'], ['bergwacht', 'klinik', 'heli', 'feuerwehr', 'polizei'], true, false], layout: { 'icon-image': ['concat', 'em-', ['get', 'k']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 8, 0.55, 14, 0.85], 'icon-allow-overlap': ['step', ['zoom'], false, 12, true], 'symbol-sort-key': ['match', ['get', 'k'], 'bergwacht', 0, 'klinik', 1, 'heli', 2, 3], 'text-field': ['step', ['zoom'], '', 13, ['coalesce', ['get', 'n'], '']], 'text-font': FONT_B, 'text-size': 10.5, 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 10 }, paint: { 'text-color': p.label, ...halo }, metadata: g('emergency') },
     { id: 'aed', type: 'symbol', source: 'emergency', minzoom: 12, filter: ['==', ['get', 'k'], 'aed'], layout: { 'icon-image': 'em-aed', 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.55, 16, 0.8], 'icon-allow-overlap': true }, metadata: g('aed') },
     { id: 'obs-incidents', type: 'symbol', source: 'incidents', minzoom: 7, layout: { 'icon-image': 'obs-aval', 'icon-size': ['interpolate', ['linear'], ['zoom'], 7, ['*', 0.5, ['get', 'sz']], 13, ['*', 0.8, ['get', 'sz']]], 'icon-allow-overlap': true, 'symbol-sort-key': ['get', 'age'], 'text-field': ['step', ['zoom'], '', 11, ['get', 'label']], 'text-font': FONT_B, 'text-size': 10.5, 'text-offset': [0, 1.35], 'text-anchor': 'top', 'text-optional': true }, paint: { 'icon-opacity': ['interpolate', ['linear'], ['get', 'age'], 0, 1, 7, 0.95, 30, 0.55, 120, 0.35], 'text-color': p.label, ...halo }, metadata: g('incidents') },
@@ -252,7 +252,7 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
     { id: 'stations', type: 'circle', source: 'stations', paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, 4, 12, 6], 'circle-color': ['case', ['!', ['has', 'hs']], '#adb5bd', ['==', ['get', 'hs'], null], '#adb5bd', ['interpolate', ['linear'], ['to-number', ['get', 'hs'], 0], 0, '#ced4da', 1, '#a5d8ff', 30, '#4dabf7', 100, '#1c7ed6', 200, '#1864ab']], 'circle-stroke-color': p.halo, 'circle-stroke-width': 2 }, metadata: g('stations') },
     { id: 'stations-label', type: 'symbol', source: 'stations', minzoom: 9.5, filter: ['all', ['has', 'hs'], ['!=', ['get', 'hs'], null]], layout: { 'text-field': ['concat', ['to-string', ['round', ['to-number', ['get', 'hs'], 0]]], ' cm'], 'text-font': FONT_B, 'text-size': 10.5, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true }, paint: { 'text-color': p.label, ...halo }, metadata: g('stations') },
 
-    // Markierungen & Interaktion
+    // Markers & interaction
     { id: 'sel-markers', type: 'circle', source: 'markers', paint: { 'circle-radius': 8, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2.5 } },
     { id: 'sel-markers-label', type: 'symbol', source: 'markers', minzoom: 12, layout: { 'text-field': ['get', 'label'], 'text-font': FONT_B, 'text-size': 11, 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-max-width': 10, 'text-optional': true }, paint: { 'text-color': p.label, ...halo } },
     { id: 'timeticks', type: 'symbol', source: 'timeticks', layout: { 'text-field': ['get', 'label'], 'text-font': FONT_B, 'text-size': 11, 'text-anchor': 'left', 'text-offset': [0.9, 0], 'icon-image': 'tick', 'icon-allow-overlap': true, 'text-allow-overlap': false }, paint: { 'text-color': p.plan, ...halo } },
@@ -279,11 +279,11 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
       risk: { type: 'raster', tiles: [`risk://v${riskVersion}/{z}/{x}/{y}`], tileSize: 512, minzoom: 11, maxzoom: 14 },
       ...(contourUrl ? { contours: { type: 'vector' as const, tiles: [contourUrl], maxzoom: 15 } } : {}),
       sat: { type: 'raster', tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2023_3857/default/g/{z}/{y}/{x}.jpg'], tileSize: 256, maxzoom: 15, attribution: '<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless – s2maps.eu by EOX IT Services GmbH</a> (modified Copernicus Sentinel data 2023)' },
-      dop: { type: 'raster', tiles: ['ortho://geoservices.bayern.de/od/wms/dop/v1/dop40?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&LAYERS=by_dop40c&STYLES=&FORMAT=image/jpeg&SRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=512&HEIGHT=512'], tileSize: 512, minzoom: 9, maxzoom: 19, bounds: [8.9, 47.2, 13.9, 50.6], attribution: 'Luftbild © <a href="https://geodaten.bayern.de" target="_blank" rel="noopener">Bayerische Vermessungsverwaltung</a> (CC BY 4.0)' },
-      'dop-at': { type: 'raster', tiles: ['ortho://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/{z}/{y}/{x}.jpeg'], tileSize: 256, minzoom: 8, maxzoom: 19, bounds: [9.5, 46.35, 17.2, 49.05], attribution: 'Luftbild Österreich © <a href="https://basemap.at" target="_blank" rel="noopener">basemap.at</a> (CC BY 4.0)' },
-      'dop-ch': { type: 'raster', tiles: ['https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg'], tileSize: 256, minzoom: 8, maxzoom: 19, bounds: [5.8, 45.75, 10.6, 47.9], attribution: 'Luftbild Schweiz © <a href="https://www.swisstopo.admin.ch" target="_blank" rel="noopener">swisstopo</a>' },
+      aerial: { type: 'raster', tiles: ['ortho://geoservices.bayern.de/od/wms/dop/v1/dop40?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&LAYERS=by_dop40c&STYLES=&FORMAT=image/jpeg&SRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=512&HEIGHT=512'], tileSize: 512, minzoom: 9, maxzoom: 19, bounds: [8.9, 47.2, 13.9, 50.6], attribution: 'Luftbild © <a href="https://geodaten.bayern.de" target="_blank" rel="noopener">Bayerische Vermessungsverwaltung</a> (CC BY 4.0)' },
+      'aerial-at': { type: 'raster', tiles: ['ortho://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/{z}/{y}/{x}.jpeg'], tileSize: 256, minzoom: 8, maxzoom: 19, bounds: [9.5, 46.35, 17.2, 49.05], attribution: 'Luftbild Österreich © <a href="https://basemap.at" target="_blank" rel="noopener">basemap.at</a> (CC BY 4.0)' },
+      'aerial-ch': { type: 'raster', tiles: ['https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg'], tileSize: 256, minzoom: 8, maxzoom: 19, bounds: [5.8, 45.75, 10.6, 47.9], attribution: 'Luftbild Schweiz © <a href="https://www.swisstopo.admin.ch" target="_blank" rel="noopener">swisstopo</a>' },
       trails: { type: 'vector', tiles: [`${location.origin}/data/trails/{z}/{x}/{y}.pbf`], minzoom: 8, maxzoom: 13, bounds: CORE_BOUNDS, attribution: 'Wanderwege: © OpenStreetMap-Mitwirkende' },
-      steige: { type: 'vector', tiles: [`${location.origin}/data/steige/{z}/{x}/{y}.pbf`], minzoom: 11, maxzoom: 13, bounds: CORE_BOUNDS, attribution: 'Klettersteige: © OpenStreetMap-Mitwirkende' },
+      'via-ferrata': { type: 'vector', tiles: [`${location.origin}/data/via-ferrata/{z}/{x}/{y}.pbf`], minzoom: 11, maxzoom: 13, bounds: CORE_BOUNDS, attribution: 'Klettersteige: © OpenStreetMap-Mitwirkende' },
       'trails-ext': { type: 'raster', tiles: ['ext://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png'], tileSize: 256, minzoom: 8, maxzoom: 17, attribution: 'Wanderwege außerhalb des Allgäus: <a href="https://hiking.waymarkedtrails.org" target="_blank" rel="noopener">Waymarked Trails</a> (CC BY-SA)' },
       'pistes-ext': { type: 'raster', tiles: ['ext://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png'], tileSize: 256, minzoom: 9, maxzoom: 18, attribution: 'Pisten außerhalb des Allgäus: <a href="https://www.opensnowmap.org" target="_blank" rel="noopener">OpenSnowMap</a> (CC BY-SA)' },
       'contours-pre': { type: 'vector', tiles: [`${location.origin}/data/contours/{z}/{x}/{y}.pbf`], minzoom: 10, maxzoom: 13, bounds: CORE_BOUNDS },
