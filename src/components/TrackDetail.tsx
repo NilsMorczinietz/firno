@@ -213,6 +213,7 @@ export function TrackDetail() {
             <KebabMenu label="Weitere Aktionen" items={[
               { label: 'Umbenennen', icon: <Pencil size={16} />, onClick: () => setEditing(true) },
               { label: 'Gebiet offline speichern', icon: <CloudDownload size={16} />, disabled: !s.selectedPoints, onClick: () => s.selectedPoints && s.openDialog({ type: 'offline', bbox: bboxAround(s.selectedPoints), name: t.name }) },
+              ...(t.kind === 'plan' ? [{ label: inPlanner ? 'Weiter bearbeiten' : 'Route bearbeiten', icon: <Route size={16} />, onClick: () => editSavedPlan(t) }] : []),
               ...(t.kind === 'track' ? [{ label: 'Als neuen Plan öffnen', icon: <Route size={16} />, onClick: asPlan, disabled: !s.selectedPoints }] : []),
               sharedIn
                 ? { label: 'Aus meiner Liste entfernen', icon: <LogOut size={16} />, danger: true, onClick: leave }
