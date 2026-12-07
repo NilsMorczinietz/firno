@@ -304,7 +304,7 @@ export function LayerPanel() {
       ]} />
 
       </div>
-      <div className="side-cta">
+      <div className="side-cta side-end">
         <button type="button" className="btn" title="Karte, Gelände und Lawinen-Check des sichtbaren Ausschnitts für Touren ohne Netz speichern" onClick={() => useApp.getState().openDialog({ type: 'offline' })}><CloudDownload size={18} /> Ausschnitt offline speichern</button>
       </div>
     </div>
