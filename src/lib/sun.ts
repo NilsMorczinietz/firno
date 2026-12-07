@@ -22,10 +22,11 @@ export function sunTimes(lat: number, lon: number, date: Date | string = new Dat
   };
 }
 
-/** Sun position: azimuth as compass bearing (0 = north) and altitude in degrees. */
+/** Sun position: azimuth as compass bearing (0 = north) and altitude in degrees.
+ *  suncalc ≥ 2 already returns degrees with a north-based azimuth (1.x: radians, south-based). */
 export function sunPosition(lat: number, lon: number, when: Date) {
   const p = SunCalc.getPosition(when, lat, lon);
-  return { azimuth: ((p.azimuth * 180) / Math.PI + 180 + 360) % 360, altitude: (p.altitude * 180) / Math.PI };
+  return { azimuth: ((p.azimuth % 360) + 360) % 360, altitude: p.altitude };
 }
 
 export function localDateString(d = new Date()): string {
