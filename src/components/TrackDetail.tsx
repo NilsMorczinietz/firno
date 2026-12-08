@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { SLOPE_CSS } from '../lib/slope';
 import { ArrowLeft, Download, Share2, MapPin, Trash2, Pencil, Route, Check, X, Phone, CloudSnow, ShieldAlert, Users, LogOut, CloudDownload } from 'lucide-react';
 import { useApp, toast } from '../store/app';
+import { useShallow } from 'zustand/react/shallow';
 import { useModel, useSelectedAnalysis, useIsMobile, useCountry, useViewTiming, type ViewTiming } from '../hooks';
 import { setTimeTicks } from '../map/controller';
 import { pointAtDistance } from '../lib/geo';
@@ -151,7 +152,7 @@ function DayConditionsCard({ t, bare }: { t: TrackDoc; bare?: boolean }) {
 }
 
 export function TrackDetail() {
-  const s = useApp();
+  const s = useApp(useShallow((st) => ({ hoverD: st.hoverD, markMode: st.markMode, openDialog: st.openDialog, path: st.path, plan: st.plan, resetPlan: st.resetPlan, select: st.select, selectedId: st.selectedId, selectedPoints: st.selectedPoints, setHoverD: st.setHoverD, setInspect: st.setInspect, setMarkMode: st.setMarkMode, setPlan: st.setPlan, setTab: st.setTab, shared: st.shared, tracks: st.tracks, user: st.user })));
   const t = s.tracks.find((x) => x.id === s.selectedId);
   const a = useSelectedAnalysis();
   const model = useModel(t?.activity);

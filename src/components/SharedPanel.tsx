@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Download, Route, Pencil, LogIn } from 'lucide-react';
 import { useApp, toast } from '../store/app';
+import { useShallow } from 'zustand/react/shallow';
 import { dateLong, km, meters } from '../lib/format';
 import { MARKER_TYPES, joinAsEditor } from '../services/db';
 import { friendlyError } from '../lib/net';
@@ -71,7 +72,7 @@ function InviteCard({ ownerUid, ownerName, trackId, name }: { ownerUid: string; 
 }
 
 export function SharedPanel() {
-  const s = useApp();
+  const s = useApp(useShallow((st) => ({ hoverD: st.hoverD, navigate: st.navigate, openDialog: st.openDialog, profile: st.profile, resetPlan: st.resetPlan, select: st.select, setHoverD: st.setHoverD, setShared: st.setShared, setTab: st.setTab, shared: st.shared, tracks: st.tracks, user: st.user })));
   const sh = s.shared;
   const a = useSelectedAnalysis();
   const mobile = useIsMobile();

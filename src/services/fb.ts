@@ -1,6 +1,6 @@
 // Load Firebase (auth, Firestore, Functions) only on demand: the SDK is ~200 KB (gzip) and is not
-// needed for the map itself. Signed-in users load it right after the first paint,
-// everyone else only once the map is ready (or as soon as a feature needs it, e.g. "Anmelden").
+// needed for the map itself. Signed-in users load it right after the first paint, everyone else only
+// when a feature needs it (e.g. "Anmelden", a share link) – see startAuth().
 type FB = typeof import('../firebase');
 let p: Promise<FB> | null = null;
 let loaded: FB | null = null;

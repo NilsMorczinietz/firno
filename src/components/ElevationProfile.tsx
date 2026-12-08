@@ -29,6 +29,13 @@ const SLOPE_COLORS: [number, string][] = [[45, '#b0168d'], [40, '#e8251f'], [35,
 export function ElevationProfile({ points, cum, ele, hoverD, onHover, onPick, ticks = [], markers = [], slopes, timeAt, color = 'var(--accent)', graded = false, freezing }: Props) {
   const ref = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 600, h: 140 });
+  // Pointer moves come faster than frames: pass on at most one position per frame (each one updates map and panels)
+  const pending = useRef<{ d: number | null; raf: number } | null>(null);
+  const hoverSoon = (d: number | null) => {
+    if (pending.current) { pending.current.d = d; return; }
+    pending.current = { d, raf: requestAnimationFrame(() => { const p = pending.current; pending.current = null; if (p) onHover(p.d); }) };
+  };
+  useEffect(() => () => { if (pending.current) cancelAnimationFrame(pending.current.raf); }, []);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -115,9 +122,9 @@ export function ElevationProfile({ points, cum, ele, hoverD, onHover, onPick, ti
       ref={ref}
       role="img"
       aria-label={`Höhenprofil: ${km(total)}, ${meters(minE)} bis ${meters(maxE)}`}
-      onPointerMove={(e) => onHover(evToD(e.clientX))}
+      onPointerMove={(e) => hoverSoon(evToD(e.clientX))}
       onPointerDown={(e) => { (e.target as Element).setPointerCapture?.(e.pointerId); onHover(evToD(e.clientX)); }}
-      onPointerLeave={(e) => { if (e.pointerType === 'mouse') onHover(null); }}
+      onPointerLeave={(e) => { if (e.pointerType === 'mouse') hoverSoon(null); }}
       onClick={(e) => onPick?.(evToD(e.clientX))}
     >
       <defs>

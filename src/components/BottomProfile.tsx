@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { X, ChevronDown, ChevronUp } from 'lucide-react';
 import { useApp } from '../store/app';
+import { useShallow } from 'zustand/react/shallow';
 import { useSelectedAnalysis, useModel, analysisOf, useViewTiming, useSummitForecast } from '../hooks';
 import { freezingAt } from '../services/weather';
 import { planPoints } from '../services/planner';
@@ -13,7 +14,7 @@ import { routeHeading } from '../lib/lookAt';
 
 /** Elevation profile at the bottom of the map (tablet/desktop). */
 export function BottomProfile() {
-  const s = useApp();
+  const s = useApp(useShallow((st) => ({ hoverD: st.hoverD, markMode: st.markMode, navigate: st.navigate, openDialog: st.openDialog, path: st.path, plan: st.plan, profileOpen: st.profileOpen, select: st.select, selectedId: st.selectedId, setHoverD: st.setHoverD, setInspect: st.setInspect, setMarkMode: st.setMarkMode, setProfileOpen: st.setProfileOpen, shared: st.shared, tab: st.tab, tracks: st.tracks })));
   const sel = useSelectedAnalysis();
   const planPts = useMemo(() => (s.tab === 'plan' ? planPoints() : []), [s.tab, s.plan.legs, s.plan.imported]); // eslint-disable-line react-hooks/exhaustive-deps
   const planA = useMemo(() => (planPts.length > 1 ? analysisOf(planPts) : null), [planPts]);

@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Eye, EyeOff, Mail } from 'lucide-react';
 import { Modal, Alert, Spinner } from '../ui';
 import { useApp, toast } from '../../store/app';
 import { signInGoogle, signInEmail, register, resetPassword } from '../../services/auth';
 import { friendlyError } from '../../lib/net';
+import { fb } from '../../services/fb';
 
 function GoogleIcon() {
   return (
@@ -17,6 +18,9 @@ function GoogleIcon() {
 }
 
 export function AuthDialog({ mode: initial = 'login', reason }: { mode?: 'login' | 'register' | 'reset'; reason?: string }) {
+  // Load Firebase as soon as the dialog opens: signed-out visitors don't have it yet, and the Google pop-up must open
+  // right on the click (browsers block pop-ups opened after a long wait).
+  useEffect(() => { void fb().catch(() => {}); }, []);
   const close = useApp((s) => s.closeDialog);
   const navigate = useApp((s) => s.navigate);
   const [mode, setMode] = useState(initial);

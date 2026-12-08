@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PenLine, Upload, Undo2, ArrowUpDown, Repeat, Trash2, Save, Download, X, Copy, Check as CheckIcon, FilePlus2, Snowflake, Route } from 'lucide-react';
 import { useApp, toast } from '../store/app';
+import { useShallow } from 'zustand/react/shallow';
 import { useModel, useIsMobile } from '../hooks';
 import { analyze } from '../lib/analysis';
 import { predict, timeAtDistance, CONDITIONS, ACTIVITIES, type Condition, type Activity } from '../lib/model';
@@ -50,7 +51,7 @@ function MyPlans() {
 }
 
 function PlanEditor() {
-  const s = useApp();
+  const s = useApp(useShallow((st) => ({ hoverD: st.hoverD, openDialog: st.openDialog, plan: st.plan, select: st.select, selectedId: st.selectedId, setHoverD: st.setHoverD, setPlan: st.setPlan, tracks: st.tracks, tracksLoaded: st.tracksLoaded, user: st.user })));
   const p = s.plan;
   const model = useModel(p.activity);
   const mobile = useIsMobile();

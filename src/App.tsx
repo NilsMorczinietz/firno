@@ -16,7 +16,6 @@ import { StatusCards } from './components/StatusCards';
 import { FirstRunNote } from './components/FirstRunNote';
 import { MapStyleSwitcher } from './components/MapStyleSwitcher';
 import { InspectCard } from './components/InspectCard';
-import { BottomProfile } from './components/BottomProfile';
 import { Spinner } from './components/ui';
 import { initialUrl } from './lib/urlState';
 import { startUrlSync } from './services/urlSync';
@@ -27,6 +26,9 @@ const dialogsMod = () => Promise.all([
   import('./components/dialogs/EmergencyDialog'), import('./components/dialogs/AvalancheDialog'), import('./components/dialogs/SmallDialogs'),
 ]);
 const pagesMod = () => import('./components/pages/Pages');
+const BottomProfile = lazy(() => import('./components/BottomProfile').then((m) => ({ default: m.BottomProfile })));
+/** Sidebar panels and the profile (lazy in Sidebar/App) – fetched in the background once the map is idle. */
+const panelsMod = () => Promise.all([import('./components/ToursPanel'), import('./components/PlanPanel'), import('./components/SharedPanel'), import('./components/BottomProfile')]);
 const AuthDialog = lazy(() => import('./components/dialogs/AuthDialog').then((m) => ({ default: m.AuthDialog })));
 const ImportDialog = lazy(() => import('./components/dialogs/ImportDialog').then((m) => ({ default: m.ImportDialog })));
 const ExportDialog = lazy(() => import('./components/dialogs/ExportDialog').then((m) => ({ default: m.ExportDialog })));
@@ -47,7 +49,7 @@ const HelpPage = lazy(() => pagesMod().then((m) => ({ default: m.HelpPage })));
 function usePrefetch() {
   useEffect(() => {
     let done = false;
-    const run = () => { if (done) return; done = true; void dialogsMod().catch(() => {}); void pagesMod().catch(() => {}); };
+    const run = () => { if (done) return; done = true; void panelsMod().catch(() => {}); void dialogsMod().catch(() => {}); void pagesMod().catch(() => {}); };
     const idle = (cb: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(cb, { timeout: 3000 }) : setTimeout(cb, 1000));
     const t = setInterval(() => { if (performance.getEntriesByName('firno:map-idle').length) { clearInterval(t); idle(run); } }, 500);
     const t2 = setTimeout(() => { clearInterval(t); idle(run); }, 8000);
@@ -274,9 +276,11 @@ function Page({ path }: { path: string }) {
 
 let started = false;
 
+/** Own component: useTrackLoading reads the whole store, so it must not re-render App (and with it every child) on each change. */
+function TrackLoader() { useTrackLoading(); return null; }
+
 export function App() {
   useTheme();
-  useTrackLoading();
   useAvalanche();
   usePrefetch();
   const drag = useGlobalEvents();
@@ -287,6 +291,7 @@ export function App() {
 
   return (
     <ErrorBoundary>
+      <TrackLoader />
       <div className={`app${fullscreen ? ' fs' : ''}`}>
         <Topbar />
         <div className="main">
@@ -296,7 +301,7 @@ export function App() {
           <StatusCards />
           <FirstRunNote />
           <InspectCard />
-          <BottomProfile />
+          <Suspense fallback={null}><BottomProfile /></Suspense>
           {!online && <div className="offline" role="status"><WifiOff size={16} /> Offline – Touren, Offline-Karten und zuletzt geladene Berichte bleiben verfügbar.</div>}
           <Page path={path} />
         </div>

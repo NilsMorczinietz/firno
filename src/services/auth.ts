@@ -1,4 +1,4 @@
-import { fb, hasStoredLogin, onFirebase, rememberLogin } from './fb';
+import { fb, hasStoredLogin, onFirebase, rememberLogin, signedInNow } from './fb';
 import { useApp, toast, savedTheme } from '../store/app';
 import { loadProfile, subscribeTracks, subscribeSharedTracks, deleteAccountEverywhere, saveProfile, DEFAULT_SETTINGS, type TrackDoc, type Profile } from './db';
 import { friendlyError, sleep } from '../lib/net';
@@ -30,8 +30,30 @@ export function retryTracks() {
   startFeed(u.uid);
 }
 
-/** Watch the auth state. Firebase is only loaded when needed: immediately with a stored login (or when returning from
- *  Google sign-in), otherwise once the map is ready – after 4 s at the latest. */
+/** Is a login stored only in Firebase's IndexedDB (versions before the localStorage flag)? Opens the database
+ *  read-only and never creates it. */
+function idbLogin(): Promise<boolean> {
+  return new Promise((res) => {
+    try {
+      const r = indexedDB.open('firebaseLocalStorageDb');
+      r.onupgradeneeded = () => { r.transaction?.abort(); res(false); }; // didn't exist – don't create it
+      r.onerror = () => res(false);
+      r.onsuccess = () => {
+        const db = r.result;
+        try {
+          if (!db.objectStoreNames.contains('firebaseLocalStorage')) { db.close(); res(false); return; }
+          const q = db.transaction('firebaseLocalStorage', 'readonly').objectStore('firebaseLocalStorage').count();
+          q.onsuccess = () => { db.close(); res(q.result > 0); };
+          q.onerror = () => { db.close(); res(false); };
+        } catch { db.close(); res(false); }
+      };
+    } catch { res(false); }
+  });
+}
+
+/** Watch the auth state. Firebase (~200 KB gzip) is only loaded when needed: immediately with a stored login, when
+ *  returning from Google sign-in or on pages that need the account – otherwise not at all until a feature asks for it
+ *  (sign-in, share link …). Signed-out visitors never download it. */
 let authStarted = false;
 export function startAuth() {
   if (authStarted) return; // React StrictMode runs effects twice
@@ -43,9 +65,13 @@ export function startAuth() {
   const pendingRedirect = (() => { try { return Object.keys(sessionStorage).some((k) => k.startsWith('firebase:')); } catch { return false; } })();
   if (hasStoredLogin() || pendingRedirect || /^\/(s\/|konto)/.test(location.pathname) || location.search.includes('bearbeiten')) go();
   else {
-    const mapReady = () => performance.getEntriesByName('firno:map-idle').length > 0;
-    const t = setInterval(() => { if (mapReady()) { clearInterval(t); go(); } }, 250);
-    setTimeout(() => { clearInterval(t); go(); }, 4000);
+    void idbLogin().then((has) => {
+      if (has) { go(); return; }
+      if (!signedInNow()) useApp.getState().setUser(null); // known: nobody signed in (unless Firebase got loaded meanwhile)
+      // Signed in in another tab: pick it up here too
+      const onStorage = () => { if (hasStoredLogin()) { window.removeEventListener('storage', onStorage); go(); } };
+      window.addEventListener('storage', onStorage);
+    });
   }
 }
 

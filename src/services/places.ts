@@ -3,6 +3,7 @@
 import { getJSON, getText, NetError } from '../lib/net';
 import type { TrackPoint } from '../lib/geo';
 import { haversine, pointInGeometry } from '../lib/geo';
+import { regionAt } from './avalanche';
 
 // ---------- Search ----------
 export interface Place { id: string; name: string; detail: string; lat: number; lon: number; kind: string; extent?: [number, number, number, number] }
@@ -75,7 +76,6 @@ export async function countryAt(lat: number, lon: number): Promise<Country> {
   // Liechtenstein lies within the SLF regions → check the national border first
   const nearLI = lon > 9.47 && lon < 9.64 && lat > 47.04 && lat < 47.28;
   try {
-    const { regionAt } = await import('./avalanche');
     if (!nearLI) {
       const r = await regionAt(lat, lon);
       const c = countryOfRegion(r?.id);

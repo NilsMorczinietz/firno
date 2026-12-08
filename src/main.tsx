@@ -10,7 +10,14 @@ performance.mark('firno:main'); // all modules loaded and executed
 
 // Offline support (build only; the dev server has no service worker)
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
+  // Register only once the map has settled (or after 15 s): installing downloads the offline copy of the app,
+  // which would otherwise compete with the first map tiles.
+  const afterMapIdle = (fn: () => void) => {
+    const t0 = Date.now();
+    const check = () => (performance.getEntriesByName('firno:map-idle').length || Date.now() - t0 > 15_000 ? fn() : setTimeout(check, 500));
+    check();
+  };
+  window.addEventListener('load', () => afterMapIdle(() => {
     const sw = navigator.serviceWorker;
     const hadController = !!sw.controller; // false on the very first visit
     sw.register('/sw.js').then((reg) => {
@@ -30,7 +37,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       notified = true;
       toast({ kind: 'info', text: 'Eine neue Version von firno ist da.', ttl: 0, action: { label: 'Neu laden', run: () => location.reload() } });
     });
-  });
+  }));
 }
 
 createRoot(document.getElementById('root')!).render(

@@ -26,8 +26,9 @@ const OFM_TILE = /^https:\/\/tiles\.openfreemap\.org\/planet\/[^/]+\/(\d+\/\d+\/
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(SHELL);
-    // load one by one so a missing file doesn't fail the whole installation
-    await Promise.all(PRECACHE.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => {})));
+    // load one by one so a missing file doesn't fail the whole installation. Hashed /assets/ are immutable:
+    // take them from the HTTP cache (the page has just loaded most of them) instead of downloading them again.
+    await Promise.all(PRECACHE.map((u) => c.add(new Request(u, { cache: u.startsWith('/assets/') ? 'default' : 'reload' })).catch(() => {})));
     await self.skipWaiting();
   })());
 });

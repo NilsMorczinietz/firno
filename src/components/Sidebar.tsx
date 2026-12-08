@@ -1,10 +1,15 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef } from 'react';
 import { Layers, Footprints, Route, PanelLeftClose, PanelLeftOpen, Undo2, Check } from 'lucide-react';
 import { useApp, type Tab } from '../store/app';
+import { useShallow } from 'zustand/react/shallow';
 import { LayerPanel } from './LayerPanel';
-import { ToursPanel } from './ToursPanel';
-import { PlanPanel } from './PlanPanel';
-import { SharedPanel, SharedPeek } from './SharedPanel';
+import { Spinner } from './ui';
+// Tours, planning and shared view load on demand (prefetched once the map is idle, see App): the map tab doesn't need them
+const ToursPanel = lazy(() => import('./ToursPanel').then((m) => ({ default: m.ToursPanel })));
+const PlanPanel = lazy(() => import('./PlanPanel').then((m) => ({ default: m.PlanPanel })));
+const SharedPanel = lazy(() => import('./SharedPanel').then((m) => ({ default: m.SharedPanel })));
+const SharedPeek = lazy(() => import('./SharedPanel').then((m) => ({ default: m.SharedPeek })));
+const panelFallback = <div style={{ display: 'grid', placeItems: 'center', padding: 32 }}><Spinner size={22} label="Wird geladen" /></div>;
 import { InspectView } from './InspectCard';
 import { useBottomSheet } from './useSheet';
 import { useScrollMemory } from './useScrollMemory';
@@ -35,7 +40,7 @@ const TABS: { id: Tab; label: string; icon: typeof Layers }[] = [
 ];
 
 export function Sidebar() {
-  const s = useApp();
+  const s = useApp(useShallow((st) => ({ inspect: st.inspect, navigate: st.navigate, path: st.path, plan: st.plan, select: st.select, selectedId: st.selectedId, setPlan: st.setPlan, setSheet: st.setSheet, setSidebarOpen: st.setSidebarOpen, setTab: st.setTab, sheet: st.sheet, sidebarOpen: st.sidebarOpen, tab: st.tab, tracks: st.tracks })));
   const { aside, headProps, mobile } = useBottomSheet();
   const shared = s.path.startsWith('/s/');
   const inspect = mobile ? s.inspect : null;
@@ -92,9 +97,9 @@ export function Sidebar() {
             <div {...headProps}>
               <div className="grabber" aria-hidden="true" />
               {/* Visible when collapsed: as tall as the tabs so the handle doesn't sit in the phone's gesture bar */}
-              <SharedPeek onOpen={() => s.setSheet(s.sheet === 'peek' ? 'half' : s.sheet)} />
+              <Suspense fallback={null}><SharedPeek onOpen={() => s.setSheet(s.sheet === 'peek' ? 'half' : s.sheet)} /></Suspense>
             </div>
-            <div className="side-body"><SharedPanel /></div>
+            <div className="side-body"><Suspense fallback={panelFallback}><SharedPanel /></Suspense></div>
           </>
         ) : (
           <>
@@ -112,8 +117,7 @@ export function Sidebar() {
             </div>
             <div ref={body} className="side-body" id="side-panel" role="tabpanel" aria-labelledby={`tab-${s.tab}`}>
               {s.tab === 'map' && <LayerPanel />}
-              {s.tab === 'tours' && <ToursPanel />}
-              {s.tab === 'plan' && <PlanPanel />}
+              {s.tab !== 'map' && <Suspense fallback={panelFallback}>{s.tab === 'tours' ? <ToursPanel /> : <PlanPanel />}</Suspense>}
             </div>
           </>
         )}

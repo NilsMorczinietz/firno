@@ -44,13 +44,33 @@ let protocolsReady = false;
 let pool: Worker[] = [];
 let seq = 0;
 const pending = new Map<number, { res: (b: unknown) => void; rej: (e: Error) => void }>();
-const workerFor = (z: number, x: number, y: number) => pool[Math.abs((x * 73856093) ^ (y * 19349663) ^ z) % pool.length];
+/** Last avalanche-check configuration – handed to workers that start later. */
+let riskConfig: unknown[] | null = null;
+/** Slope/avalanche-check workers, started on first use (the layers only draw from zoom 11 – no reason to start
+ *  up to 3 workers with the map). */
+function workers(): Worker[] {
+  if (pool.length) return pool;
+  pool = Array.from({ length: Math.min(3, Math.max(1, (navigator.hardwareConcurrency ?? 4) - 2)) }, () => new SlopeWorker());
+  for (const w of pool) {
+    w.onmessage = (e: MessageEvent<{ id: number; buf?: ArrayBuffer; data?: unknown; error?: string }>) => {
+      const p = pending.get(e.data.id);
+      if (!p) return;
+      pending.delete(e.data.id);
+      if (e.data.buf) p.res(e.data.buf);
+      else if (e.data.data !== undefined) p.res(e.data.data);
+      else p.rej(new Error(e.data.error ?? 'Slope computation failed'));
+    };
+    if (riskConfig) w.postMessage({ type: 'config', regions: riskConfig });
+  }
+  return pool;
+}
+const workerFor = (z: number, x: number, y: number) => { const ws = workers(); return ws[Math.abs((x * 73856093) ^ (y * 19349663) ^ z) % ws.length]; };
 
 export interface RunoutHit { cls: 1 | 2; slope: number; aspect: number; ele: number; dist: number; drop: number }
 /** Are the points in the runout zone of a critical slope? (null = no, or no bulletin)
  *  Without `params` today's bulletin of each region counts; with `params` (e.g. the bulletin for a planned day) that one everywhere. */
 export async function runoutAt(pts: { lat: number; lon: number }[], params?: RiskParams): Promise<(RunoutHit | null)[]> {
-  if (!pool.length || !pts.length) return pts.map(() => null);
+  if (!protocolsReady || !pts.length) return pts.map(() => null);
   if (!params) await riskReady;
   const key = params ? JSON.stringify(params) : undefined;
   // group per tile (z12) and send to the responsible worker
@@ -103,23 +123,15 @@ function setupProtocols() {
   protocolsReady = true;
   maplibregl.addProtocol('ortho', orthoProtocol);
   maplibregl.addProtocol('ext', extProtocol);
-  // Slope angle in the worker pool
-  pool = Array.from({ length: Math.min(3, Math.max(1, (navigator.hardwareConcurrency ?? 4) - 2)) }, () => new SlopeWorker());
+  // Slope angle in the worker pool (started on the first tile)
   let rr = 0;
-  for (const w of pool) w.onmessage = (e: MessageEvent<{ id: number; buf?: ArrayBuffer; data?: unknown; error?: string }>) => {
-    const p = pending.get(e.data.id);
-    if (!p) return;
-    pending.delete(e.data.id);
-    if (e.data.buf) p.res(e.data.buf);
-    else if (e.data.data !== undefined) p.res(e.data.data);
-    else p.rej(new Error(e.data.error ?? 'Slope computation failed'));
-  };
   maplibregl.addProtocol('slope', (params) => {
     const [z, x, y] = params.url.replace('slope://', '').split('/').map(Number);
     const id = ++seq;
     return new Promise((res, rej) => {
       pending.set(id, { res: (buf) => res({ data: buf as ArrayBuffer }), rej });
-      pool[rr++ % pool.length].postMessage({ id, z, x, y });
+      const ws = workers();
+      ws[rr++ % ws.length].postMessage({ id, z, x, y });
     });
   });
   // Avalanche check: risk://v{version}/{z}/{x}/{y} – version changes with the avalanche bulletin
@@ -339,7 +351,7 @@ async function syncRisk() {
   const { avalanche: rep, avalancheError } = useApp.getState();
   if (!rep && !avalancheError) return; // bulletin still loading – tiles wait
   const fc = await avalancheRegions().catch(() => null);
-  if (!fc || !pool.length) return;
+  if (!fc || !protocolsReady) return;
   const regions = [];
   for (const f of rep ? fc.features : []) {
     const b = bulletinFor(rep, String(f.properties!.id));
@@ -352,7 +364,8 @@ async function syncRisk() {
     walk((f.geometry as GeoJSON.Polygon | GeoJSON.MultiPolygon).coordinates);
     regions.push({ bbox: [w, so, e, n], geom: f.geometry, params: riskParams(b) });
   }
-  for (const wk of pool) wk.postMessage({ type: 'config', regions });
+  riskConfig = regions;
+  for (const wk of pool) wk.postMessage({ type: 'config', regions }); // not started yet: they get riskConfig on start
   if (!riskConfigured) { riskConfigured = true; resolveRisk(); return; }
   // new bulletin: replace source and layers
   riskVersion++;

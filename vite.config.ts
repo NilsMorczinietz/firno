@@ -28,8 +28,11 @@ function serviceWorker(): Plugin {
     name: 'firno-sw',
     apply: 'build',
     generateBundle(_, bundle) {
+      // jsPDF's optional add-ons (HTML rendering) are never used by firno – don't download them for offline use
+      const unused = (f: string) => { const c = bundle[f]; return c.type === 'chunk' && /node_modules\/(html2canvas|canvg|dompurify)\//.test(c.facadeModuleId ?? ''); };
       const files = Object.keys(bundle)
         .filter((f) => /\.(js|css)$/.test(f) || (/\.woff2$/.test(f) && /latin/.test(f)) || /\.(svg|png|webp)$/.test(f))
+        .filter((f) => !unused(f))
         .map((f) => `/${f}`).sort();
       const list = [...STATIC, ...files];
       const version = createHash('sha1').update(list.join('\n')).digest('hex').slice(0, 10);

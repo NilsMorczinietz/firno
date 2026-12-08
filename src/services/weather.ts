@@ -2,6 +2,8 @@
 
 import { getJSON, NetError } from '../lib/net';
 import { metnoForecast } from './metno';
+import { countryAt } from './places';
+import { fromLV95 } from '../lib/swiss';
 import { driftReview, type DriftReview, type PastHour } from '../lib/drift';
 
 const OM = 'https://api.open-meteo.com/v1/forecast';
@@ -242,7 +244,6 @@ const ALERT_SOURCES: Record<string, AlertSource> = {
 /** Official weather warnings at a point: Germany (DWD via Bright Sky), Austria (GeoSphere Austria).
  *  Switzerland and other countries: no freely usable API with browser access → empty list, supported = false. */
 export async function alertsAt(lat: number, lon: number, signal?: AbortSignal): Promise<{ alerts: Alert[]; place: string | null; source: AlertSource }> {
-  const { countryAt } = await import('./places');
   const c = await countryAt(lat, lon);
   const source = ALERT_SOURCES[c] ?? ALERT_SOURCES.OTHER;
   if (c === 'AT') return { ...(await geosphereAlerts(lat, lon, signal)), source };
@@ -358,7 +359,6 @@ async function meteoswissStations(): Promise<SnowStation[]> {
   type P = { station_name: string; value: number | null; reference_ts: string; altitude: string };
   const r = await getJSON<GeoJSON.FeatureCollection<GeoJSON.Point, P>>('https://data.geo.admin.ch/ch.meteoschweiz.messwerte-schneehoehe-automatisch-10min/ch.meteoschweiz.messwerte-schneehoehe-automatisch-10min_de.json',
     { ttl: 10 * 60_000, source: 'MeteoSchweiz (Messwerte)' });
-  const { fromLV95 } = await import('../lib/swiss');
   return r.features.flatMap((f): SnowStation[] => {
     const [e, n] = f.geometry.coordinates;
     const { lat, lon } = fromLV95(e, n);
