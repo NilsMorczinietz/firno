@@ -21,6 +21,8 @@ export interface FetchOpts {
 
 // ---------- Rate limits (HTTP 429) ----------
 /** Host → time until which no further requests are sent (after a 429). */
+/** Host of an absolute or relative URL (relative ones, e.g. /data/…, belong to our own origin). */
+const hostOf = (url: string) => new URL(url, globalThis.location?.href ?? 'http://localhost/').host;
 const cooldown = new Map<string, { until: number; message: string }>();
 /** Open-Meteo answers 429 with a reason ("Minutely/Hourly/Daily API request limit exceeded"): pause accordingly. */
 function limitPause(source: string | undefined, reason: string): { until: number; message: string } {
@@ -79,7 +81,7 @@ async function doFetch(url: string, o: FetchOpts): Promise<Response> {
       let reason = '';
       try { reason = String(((await res.json()) as { reason?: string }).reason ?? ''); } catch { /* no JSON body */ }
       const pause = limitPause(o.source, reason);
-      cooldown.set(new URL(url).host, pause);
+      cooldown.set(hostOf(url), pause);
       throw new NetError(pause.message, 'http', 429, o.source);
     }
     if (!res.ok) throw new NetError(`${o.source ?? 'Der Dienst'} antwortet nicht (Fehler ${res.status}).`, 'http', res.status, o.source);
@@ -121,7 +123,7 @@ async function load<T>(url: string, o: FetchOpts): Promise<T> {
   if (stored && o.ttl && Date.now() - stored.t < o.ttl) return remember(stored.v, stored.t);
   const usable = stored && Date.now() - stored.t < (o.staleOk ?? 0) ? stored : null;
   // Paused after a 429: don't ask again before the limit is reset
-  const pause = cooldown.get(new URL(url).host);
+  const pause = cooldown.get(hostOf(url));
   if (pause && Date.now() < pause.until) {
     if (usable) return usable.v;
     throw new NetError(pause.message, 'http', 429, o.source);

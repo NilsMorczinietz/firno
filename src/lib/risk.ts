@@ -111,7 +111,7 @@ export function riskSpans(samples: { d: number; slope: number; aspect: number; l
 }
 
 /** Runout hit of a route point (from the worker): class and the relevant release slope. */
-export interface RunoutInfo { cls: 1 | 2; slope: number; aspect: number; ele: number; dist: number; drop: number }
+export interface RunoutInfo { cls: 1 | 2; slope: number; aspect: number; ele: number; dist: number; drop: number; /** release cell */ lat?: number; lon?: number }
 export interface RunoutSpan { from: number; to: number; cls: 1 | 2; worst: RunoutInfo; path: { lat: number; lon: number }[] }
 
 /** Route sections in the runout zone of critical slopes. `skip` hides points that already count as too steep themselves. */

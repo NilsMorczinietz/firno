@@ -33,3 +33,10 @@ describe('request sharing', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('relative URLs', () => {
+  it('loads files of our own origin (/data/…)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ type: 'FeatureCollection', features: [] }))));
+    await expect(getJSON('/data/regions.geojson')).resolves.toEqual({ type: 'FeatureCollection', features: [] });
+  });
+});

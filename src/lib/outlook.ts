@@ -13,7 +13,7 @@ export function dangerOutlook(c: DangerClimate): DangerOutlook {
     const share = (c.counts[l] ?? 0) / n;
     if (l === typical || share < 0.1 || share <= best) continue;
     best = share;
-    alt = { level: l, word: share >= 0.35 ? 'oft' : share >= 0.2 ? 'an etwa jedem vierten Tag' : 'manchmal' };
+    alt = { level: l, word: share >= 0.35 ? 'oft' : share >= 0.2 ? 'manchmal' : 'selten' };
   }
   return { typical, alt };
 }

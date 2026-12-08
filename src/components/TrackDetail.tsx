@@ -17,7 +17,7 @@ import { importRoute, editSavedPlan, confirmReplacePlan } from '../services/plan
 import { friendlyError } from '../lib/net';
 import { DANGER, PROBLEMS } from '../services/avalanche';
 import { weatherLabel } from '../services/weather';
-import { PlanDayCard } from './PlanDay';
+import { PlanDayCard, PlanFacts } from './PlanDay';
 import { localDateString } from '../lib/sun';
 
 export function StatsGrid({ t }: { t: Pick<TrackDoc, 'stats'> }) {
@@ -235,6 +235,7 @@ export function TrackDetail() {
           </div>
         )}
         <KeyStats t={t} />
+        {t.kind === 'plan' && <PlanFacts t={t} timing={timing} />}
         <SlopeLegend />
       </div>
 
@@ -270,7 +271,7 @@ export function TrackDetail() {
       )}
 
       {t.kind === 'track' && <Section title="Bedingungen am Tourtag" defaultOpen={false}><div className="sec-pad"><DayConditionsCard t={t} bare /></div></Section>}
-      {t.kind === 'plan' && <Section title="Tourtag & Sicherheits-Check" defaultOpen={t.date >= localDateString()}><div className="sec-pad"><PlanDayCard t={t} /></div></Section>}
+      {t.kind === 'plan' && <Section title="Tourtag & Sicherheits-Check" defaultOpen={t.date >= localDateString()}><div className="sec-pad"><PlanDayCard t={t} track={t} /></div></Section>}
 
       <Section title={`Markierungen (${t.markers.length})`} defaultOpen={t.markers.length > 0 || s.markMode}
         aside={<button type="button" className="mini" aria-pressed={s.markMode} onClick={() => s.setMarkMode(!s.markMode)}><MapPin size={15} /> {s.markMode ? 'Fertig' : 'Markieren'}</button>}>

@@ -150,7 +150,10 @@ export function useSafetyCheck(i: SafetyInput) {
   // Snow at the start only matters if it is clearly lower than the highest point
   const climateLow = useWeatherClimate(farAhead && low && top?.ele != null && top.ele - low.ele! >= 300 ? low : null, i.date);
   const snowTop = climateWx ? snowOutlook(climateWx) : null, snowLow = climateLow ? snowOutlook(climateLow) : null;
-  const params = useMemo(() => (bulletin && bulletin.maxLevel > 0 ? riskParams(bulletin) : null), [bulletin]);
+  // Without a bulletin (days ahead): judge the slopes at the level usual around this date, so critical spots still show
+  const usual = !bulletin && climate ? dangerOutlook(climate).typical : null;
+  const params = useMemo(() => (bulletin && bulletin.maxLevel > 0 ? riskParams(bulletin)
+    : usual ? { bands: [{ level: usual, lo: -1e4, hi: 1e4 }], core: [], maxLevel: usual } : null), [bulletin, usual]);
   const spans = useMemo(() => (params && slopes ? riskSpans(slopes.samples, params) : []), [params, slopes]);
   // Runout zones: does the route lie below a slope that is critical today? (computed in the worker, ~1 s)
   const [runHits, setRunHits] = useState<(RunoutInfo | null)[] | null>(null);
@@ -168,7 +171,28 @@ export function useSafetyCheck(i: SafetyInput) {
     // Don't report spots twice that are already too steep themselves
     return runoutSpans(smp, runHits, (i) => smp[i].ele != null && judge(params, smp[i].slope, smp[i].ele!, smp[i].aspect).cls > 0);
   }, [params, slopes, runHits]);
-  useEffect(() => { setRouteRisk(spans, runSpans); return () => setRouteRisk([], []); }, [spans, runSpans]);
+  // Critical spots with an explanation (map popups, list in the plan view): what is it, and why?
+  const riskSpots = useMemo(() => {
+    const asp = (deg: number) => ASPECT_DE[ASPECTS[aspectIndex(deg)]];
+    const mid = (path: { lat: number; lon: number }[]) => path[Math.floor(path.length / 2)] ?? path[0];
+    const slope = spans.map((x) => ({
+      kind: 'slope' as const, cls: x.cls, path: x.path, d: x.from, at: mid(x.path),
+      title: `${Math.round(x.maxSlope)}° ${asp(x.aspect)}-Hang · km ${num(x.from / 1000, 1)}`,
+      why: x.cls === 2
+        ? `Auf ${meters(x.ele)} steiler als ${x.limit}° – die Grenze bei Stufe ${x.level}${usual ? ' (üblich um dieses Datum)' : ''}.${x.core ? ' Kernzone: Exposition und Höhe des Lawinenproblems, daher eine Stufe mehr.' : ''}`
+        : `Auf ${meters(x.ele)} knapp unter der Grenze von ${x.limit}° bei Stufe ${x.level}${usual ? ' (üblich um dieses Datum)' : ''}${x.core ? ', Kernzone' : ''} – Steilstufen vor Ort prüfen.`,
+    }));
+    const run = runSpans.map((x) => ({
+      kind: 'run' as const, cls: x.cls, path: x.path, d: x.from, at: mid(x.path), src: x.worst.lat != null && x.worst.lon != null ? { lat: x.worst.lat, lon: x.worst.lon } : null,
+      title: `Lawinen-Auslauf · km ${num(x.from / 1000, 1)}`,
+      why: `Unter einem ${x.worst.slope}° steilen ${asp(x.worst.aspect)}-Hang (${meters(x.worst.ele)}, ${meters(x.worst.dist)} entfernt, ${meters(x.worst.drop)} höher). Lawinen von dort können den Weg erreichen${x.cls === 2 ? '' : ' (nur große)'}. Roter Punkt = Anrissgebiet.`,
+    }));
+    return [...slope, ...run].sort((p, q) => q.cls - p.cls || p.d - q.d);
+  }, [spans, runSpans, usual]);
+  useEffect(() => {
+    setRouteRisk(riskSpots.filter((x) => x.kind === 'slope'), riskSpots.filter((x) => x.kind === 'run'));
+    return () => setRouteRisk([], []);
+  }, [riskSpots]);
 
   // Terrain horizon along the route (ridges shading the slopes) – for sun and firn timing
   const [horizons, setHorizons] = useState<Horizon[]>([]);
@@ -264,7 +288,7 @@ export function useSafetyCheck(i: SafetyInput) {
       const fits = o.typical <= fit.level, altFits = o.alt == null || o.alt.level <= fit.level;
       checks.push({
         kind: !fits ? 'danger' : !altFits ? 'warn' : 'ok', pin: true, icon: <ShieldAlert size={16} />,
-        text: `Erwartet: meist Stufe ${o.typical}${o.alt ? `, ${o.alt.word} ${o.alt.level}` : ''}${!fits ? ' – zu steil' : !altFits ? ` – bei ${o.alt!.level} zu steil` : ''}`,
+        text: `Erwartet: meist Stufe ${o.typical}${o.alt ? `, ${o.alt.word} Stufe ${o.alt.level}` : ''}${!fits ? ' – zu steil' : !altFits ? ` – bei ${o.alt!.level} zu steil` : ''}`,
         more: `So lauteten die Berichte um dieses Datum in den Wintern ${years} (${climate.days} Tage). ${fits && altFits ? 'Dazu passt die Route.' : 'Ausweichziel einplanen.'} Den gültigen Bericht gibt es am Vorabend.`,
       });
     } else if (climate === undefined) checks.push({ kind: 'ok', pin: true, icon: <Spinner size={16} />, text: 'Lawinenlage früherer Winter wird geladen …' });
@@ -273,8 +297,8 @@ export function useSafetyCheck(i: SafetyInput) {
     const bad = spans.filter((x) => x.cls === 2), edge = spans.filter((x) => x.cls === 1);
     const where = (list: typeof spans) => list.slice(0, 4).map((x) => `km ${num(x.from / 1000, 1)}: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}, ${meters(x.ele)}${x.core ? ', Kernzone' : ''}`).join(' · ') + (list.length > 4 ? ` · +${list.length - 4}` : '');
     const n = (l: unknown[]) => (l.length === 1 ? '1 Stelle' : `${l.length} Stellen`);
-    if (bad.length) checks.push({ kind: 'danger', icon: <TriangleAlert size={16} />, text: `${n(bad)} zu steil für die Lawinenlage`, more: `${where(bad)}. Nach der Reduktionsmethode ${lage} meiden. Rot auf der Karte.`, action: avoidAction(bad), action2: mark(bad.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang – zu steil bei Stufe ${x.level}` }))) });
-    else if (edge.length) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: `${n(edge)} im Grenzbereich`, more: `${where(edge)}. Steilstufen vor Ort genau prüfen.`, action: mark(edge.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang – Grenzbereich` }))) });
+    if (bad.length) checks.push({ kind: 'danger', icon: <TriangleAlert size={16} />, text: usual ? `${n(bad)} zu steil bei Stufe ${usual}` : `${n(bad)} zu steil für die Lawinenlage`, more: `${where(bad)}.${usual ? ` Stufe ${usual} ist um dieses Datum üblich – der Bericht am Vorabend entscheidet.` : ''} Nach der Reduktionsmethode ${lage} meiden. Rot auf der Karte.`, action: avoidAction(bad), action2: mark(bad.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang – zu steil bei Stufe ${x.level}` }))) });
+    else if (edge.length) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: `${n(edge)} im Grenzbereich${usual ? ` (Stufe ${usual})` : ''}`, more: `${where(edge)}. Steilstufen vor Ort genau prüfen.`, action: mark(edge.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang – Grenzbereich` }))) });
     else if (bulletin && bulletin.maxLevel === 1 && slopes && slopes.max >= 40) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: `Extrem steile Stellen (bis ${Math.round(slopes.max)}°)`, more: 'Bei Stufe 1 gibt es keine Neigungsgrenze, aber schon kleine Rutsche können mitreißen. Einzeln gehen, Absturzgefahr.' });
     else checks.push({ kind: 'ok', icon: <CircleCheck size={16} />, text: 'Route unter der Grenzneigung', more: runSpans.length || !runHits ? 'Nach der Reduktionsmethode für die Lawinenlage.' : 'Auch keine Auslaufbereiche kritischer Hänge (ohne Wald gerechnet).' });
   }
@@ -380,7 +404,7 @@ export function useSafetyCheck(i: SafetyInput) {
     if (day.snow > 10) checks.push({ kind: 'warn', icon: <CloudSnow size={16} />, text: `${num(day.snow)} cm Neuschnee erwartet`, more: 'Langsameres Vorankommen, Lawinengefahr steigt.' });
   }
 
-  return { checks, start, sun, arrival, arrivalLate, top, slopes, fc, day, wx, climateWx, bulletin, tb, region, extraErr, eleRange, snowTop, snowLow, climate, fit: slopes ? suitableLevel(slopes.samples) : null };
+  return { riskSpots, checks, start, sun, arrival, arrivalLate, top, slopes, fc, day, wx, climateWx, bulletin, tb, region, extraErr, eleRange, snowTop, snowLow, climate, fit: slopes ? suitableLevel(slopes.samples) : null };
 }
 export type SafetyResult = ReturnType<typeof useSafetyCheck>;
 

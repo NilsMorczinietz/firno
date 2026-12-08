@@ -27,12 +27,16 @@ export function dur(s: number | null | undefined): string {
 const fClock = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
 const fLong = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
 const fShort = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const fDay = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
 const fWeekday = new Intl.DateTimeFormat('de-DE', { weekday: 'short' });
 const asDate = (d: Date | number | string) => new Date(typeof d === 'string' && d.length === 10 ? `${d}T12:00:00` : d);
 
 export const clock = (d: Date | number | null | undefined) => (d == null ? '–' : fClock.format(new Date(d)));
 
 export const dateLong = (d: Date | number | string) => fLong.format(asDate(d));
+
+/** "Di., 8.12." – compact, for narrow tables */
+export const dateDay = (d: Date | number | string) => fDay.format(asDate(d));
 
 export const dateShort = (d: Date | number | string) => fShort.format(asDate(d));
 

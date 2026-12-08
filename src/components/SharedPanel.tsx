@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Download, Route, Pencil, LogIn } from 'lucide-react';
 import { useApp, toast } from '../store/app';
-import { dateLong, dur, km, meters } from '../lib/format';
+import { dateLong, km, meters } from '../lib/format';
 import { MARKER_TYPES, joinAsEditor } from '../services/db';
 import { friendlyError } from '../lib/net';
 import { importRoute } from '../services/planner';
 import { useSelectedAnalysis, useIsMobile, useViewTiming } from '../hooks';
+import { PlanDayCard, PlanFacts } from './PlanDay';
+import { localDateString } from '../lib/sun';
 import { StatsGrid, EmergencyBox, timeAtTrack, SlopeLegend, timingText, useMapTimeTicks } from './TrackDetail';
 import { condChip } from './ToursPanel';
-import { Alert, Spinner, ActionBar } from './ui';
+import { Alert, Spinner, ActionBar, Section } from './ui';
 import { ElevationProfile } from './ElevationProfile';
 
 /** Switch to the tour in your own list („Touren“ or „Planen“) as soon as it shows up there (the subscription can take a moment). */
@@ -98,7 +100,7 @@ export function SharedPanel() {
       <InviteCard ownerUid={t.ownerUid} ownerName={t.ownerName} trackId={t.trackId} name={t.name} />
       <div className="toolbar">
         {t.kind === 'plan' ? <span className="chip plan">Plan</span> : condChip(t.condition)}
-        {t.plan?.predicted && <span className="chip">Prognose {dur(t.plan.predicted.total)}</span>}
+
       </div>
       <ActionBar label="Aktionen" items={[
         { icon: <Download />, label: 'Export', onClick: () => s.openDialog({ type: 'export', source: 'share' }) },
@@ -106,7 +108,9 @@ export function SharedPanel() {
       ]} />
       {mobile && a && <div className="card panel-profile" style={{ padding: 6 }}><ElevationProfile graded points={a.points} cum={a.cum} ele={a.ele} hoverD={s.hoverD} onHover={s.setHoverD} ticks={timing?.ticks} timeAt={timing ? timing.timeAt : (d) => timeAtTrack(a, d)} markers={t.markers.map((m) => ({ d: m.d, color: MARKER_TYPES[m.type].color, label: m.note }))} /></div>}
       <StatsGrid t={t} />
+      {t.kind === 'plan' && <PlanFacts t={t} timing={timing} />}
       <SlopeLegend />
+      {t.kind === 'plan' && <Section title="Tourtag & Sicherheits-Check" defaultOpen={t.date >= localDateString()}><div className="sec-pad"><PlanDayCard t={t} /></div></Section>}
       {t.notes && <div className="card"><div className="small muted">Notizen</div><p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{t.notes}</p></div>}
       {t.markers.length > 0 && (
         <div style={{ display: 'grid', gap: 6 }}>

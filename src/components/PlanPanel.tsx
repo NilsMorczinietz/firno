@@ -178,8 +178,8 @@ function PlanEditor() {
 
       {!p.imported && !idle && (
         <div>
-          <div className="label" style={{ marginBottom: 6 }}>Wegführung <InfoTip><p><b>Wanderwege</b> nutzt Wanderwege und Bergpfade (BRouter, OpenStreetMap). <b>Winter</b> bevorzugt Skitouren- und Winterwanderwege, Forststraßen und geräumte Wege, meidet Pisten, Loipen und schwierige Sommersteige. <b>Kürzester</b> erlaubt alle Wege. <b>Gerade</b> Linie für weglose Skitouren und Schneeschuhrouten.</p><p>Zeigt der Lawinen-Check kritische Stellen, kann firno eine Umgehung suchen – auf Wegen ist das nicht immer möglich.</p></InfoTip></div>
-          <Seg label="Wegführung" value={p.routing} onChange={setRouting} options={[{ id: 'hiking-mountain', label: 'Wanderwege' }, { id: 'winter', label: 'Winter' }, { id: 'shortest', label: 'Kürzester' }, { id: 'straight', label: 'Gerade' }]} />
+          <div className="label" style={{ marginBottom: 6 }}>Wegführung <InfoTip><p><b>Wege</b> nutzt Wanderwege und Bergpfade (BRouter, OpenStreetMap). <b>Winter</b> bevorzugt Skitouren- und Winterwanderwege, Forststraßen und geräumte Wege, meidet Pisten, Loipen und schwierige Sommersteige. <b>Kurz</b> wählt den kürzesten Weg auf allen Wegen. <b>Gerade</b> zieht eine gerade Linie – für weglose Skitouren und Schneeschuhrouten.</p><p>Zeigt der Lawinen-Check kritische Stellen, kann firno eine Umgehung suchen – auf Wegen ist das nicht immer möglich.</p></InfoTip></div>
+          <Seg label="Wegführung" value={p.routing} onChange={setRouting} options={[{ id: 'hiking-mountain', label: 'Wege' }, { id: 'winter', label: 'Winter' }, { id: 'shortest', label: 'Kurz' }, { id: 'straight', label: 'Gerade' }]} />
           {p.routing !== 'straight' && (p.drawing || p.free.some(Boolean)) && (
             <label className="switch-row" style={{ marginTop: 8 }}>
               <input type="checkbox" className="switch" checked={p.snap} onChange={(e) => s.setPlan({ snap: e.target.checked })} />
@@ -238,10 +238,10 @@ function PlanEditor() {
           <div className="card" style={{ display: 'grid', gap: 4 }}>
             <dl className="dl">
               <dt>Start</dt><dd>{clock(start)} Uhr</dd>
-              {top && top.ele != null && <><dt>Höchster Punkt ({meters(top.ele)})</dt><dd>ca. {clock(start + timeAtDistance(pred, top.d) * 1000)} Uhr</dd></>}
-              <dt>Ankunft</dt><dd>{clock(arrival)} Uhr <span className="muted">(spätestens {clock(arrivalLate)})</span></dd>
-              {sun && <><dt>Sonnenaufgang / -untergang</dt><dd>{clock(sun.sunrise)} / {clock(sun.sunset)}</dd><dt>Dunkel ab</dt><dd>{clock(sun.dusk)} Uhr</dd></>}
-              <dt>Gehzeit / DAV-Formel</dt><dd>{dur(pred.moving)} / {dur(pred.din)}</dd>
+              {top && top.ele != null && <><dt>Höchster Punkt</dt><dd>{meters(top.ele)} · ca. {clock(start + timeAtDistance(pred, top.d) * 1000)}</dd></>}
+              <dt>Ankunft</dt><dd>{clock(arrival)} <span className="muted">(bis {clock(arrivalLate)})</span></dd>
+              {sun && <><dt>Sonne</dt><dd>{clock(sun.sunrise)}–{clock(sun.sunset)}</dd><dt>Dunkel ab</dt><dd>{clock(sun.dusk)}</dd></>}
+              <dt>Gehzeit / DAV</dt><dd>{dur(pred.moving)} / {dur(pred.din)}</dd>
             </dl>
             <p className="small muted" style={{ margin: '4px 0 0' }}>{model.nTracks ? `Persönliche Prognose aus ${model.nTracks} Touren${model.activityFallback ? ' (alle Aktivitäten, da < 3 Touren dieser Art)' : ''}.` : 'Noch keine eigenen Touren – Prognose nach DAV-Formel. Lade Touren hoch, um sie zu personalisieren.'}</p>
           </div>
@@ -256,12 +256,12 @@ function PlanEditor() {
           <SafetyDetails sc={sc} date={p.date} />
 
           <label className="field"><span>Name</span><input className="input" value={p.name} maxLength={120} onChange={(e) => edit({ name: e.target.value })} /></label>
-          <div className="toolbar">
+          <div className="toolbar save-bar">
             <button type="button" className="btn plan" onClick={() => void save()} disabled={saving || (isSaved && !p.dirty)} aria-busy={saving}>
               {saving ? <Spinner size={18} label="Wird gespeichert" /> : isSaved && !p.dirty ? <CheckIcon size={18} /> : <Save size={18} />}{' '}
               {saving ? 'Wird gespeichert …' : !isSaved ? 'Plan speichern' : p.dirty ? 'Änderungen speichern' : 'Gespeichert'}
             </button>
-            <button type="button" className="btn" onClick={() => s.openDialog({ type: 'export', source: 'plan' })}><Download size={18} /> Export</button>
+            <button type="button" className="btn icon" aria-label="Export" title="Export (GPX, KML, PDF …)" onClick={() => s.openDialog({ type: 'export', source: 'plan' })}><Download size={18} /></button>
           </div>
           {isSaved && <button type="button" className="btn ghost sm" style={{ justifySelf: 'start' }} onClick={() => void save(true)} disabled={saving}><Copy size={16} /> Als neuen Plan speichern</button>}
           <EmergencyBox lat={a.points[0].lat} lon={a.points[0].lon} regionId={region?.id} />
@@ -297,7 +297,7 @@ function DayPicker({ days, value, onPick }: { days: WeatherDay[]; value: string;
               title={`${label}: ${weatherLabel(d.code)}${r.why.length ? ` – ${r.why.join(', ')}` : ''}`}>
               <span className="dp-day">{weekday(d.date)} {d.date.slice(8, 10)}.</span>
               <WxIcon code={d.code} size={20} />
-              <b>{Math.round(d.tmax)}° / {Math.round(d.tmin)}°</b>
+              <b>{Math.round(d.tmax)}°<span className="dp-min"><span className="dp-sep"> / </span>{Math.round(d.tmin)}°</span></b>
               <span className="dp-sub">{d.snow >= 0.5 ? `❄ ${Math.round(d.snow)} cm` : d.gustMax >= 40 ? `${Math.round(d.gustMax)} km/h` : `${Math.round(d.sunshine)} h ☀`}</span>
             </button>
           );

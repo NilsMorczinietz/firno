@@ -151,7 +151,10 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
       const c = w.cls[i];
       if (!c) return null;
       const si = w.src[i], sx = si % w.W, sy = (si / w.W) | 0;
-      return { cls: c, slope: w.slope[si], aspect: w.aspect[si] * 2, ele: Math.round(w.h[si]), dist: Math.round(Math.hypot(sx - px, sy - py) * w.res), drop: Math.round(w.h[si] - w.h[i]) };
+      // Release cell in geographic coordinates (inverse of the pixel lookup above)
+      const X = w.tx + (sx - w.m + 0.5) / T, Y = w.ty + (sy - w.m + 0.5) / T;
+      const srcLat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * Y) / n))) * 180) / Math.PI, srcLon = (X / n) * 360 - 180;
+      return { cls: c, slope: w.slope[si], aspect: w.aspect[si] * 2, ele: Math.round(w.h[si]), dist: Math.round(Math.hypot(sx - px, sy - py) * w.res), drop: Math.round(w.h[si] - w.h[i]), lat: srcLat, lon: srcLon };
     }));
     (self as unknown as Worker).postMessage({ id: m.id, data: out });
     return;

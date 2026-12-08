@@ -533,9 +533,35 @@ function syncPlan() {
 }
 
 /** Highlight critical sections of the planned route (avalanche check). */
-export function setRouteRisk(spans: { cls: number; path: { lat: number; lon: number }[] }[], runout: { cls: number; path: { lat: number; lon: number }[] }[] = []) {
-  const line = (sp: { cls: number; path: { lat: number; lon: number }[] }, kind: string) => ({ type: 'Feature' as const, properties: { cls: sp.cls, kind }, geometry: { type: 'LineString' as const, coordinates: sp.path.map((q) => [q.lon, q.lat]) } });
-  setData('routerisk', { type: 'FeatureCollection', features: [...runout.filter((sp) => sp.path.length > 1).map((sp) => line(sp, 'run')), ...spans.filter((sp) => sp.path.length > 1).map((sp) => line(sp, 'slope'))] });
+/** A critical section of the route for the map: `title`/`why` explain it in a popup; `src` = release area above (runout). */
+export interface RiskFeature { cls: number; path: { lat: number; lon: number }[]; title?: string; why?: string; src?: { lat: number; lon: number } | null }
+
+export function setRouteRisk(spans: RiskFeature[], runout: RiskFeature[] = []) {
+  const props = (sp: RiskFeature, kind: string) => ({ cls: sp.cls, kind, title: sp.title ?? '', why: sp.why ?? '' });
+  const line = (sp: RiskFeature, kind: string) => ({ type: 'Feature' as const, properties: props(sp, kind), geometry: { type: 'LineString' as const, coordinates: sp.path.map((q) => [q.lon, q.lat]) } });
+  const feats: GeoJSON.Feature[] = [...runout.filter((sp) => sp.path.length > 1).map((sp) => line(sp, 'run')), ...spans.filter((sp) => sp.path.length > 1).map((sp) => line(sp, 'slope'))];
+  for (const sp of runout) {
+    if (!sp.src || !sp.path.length) continue;
+    const mid = sp.path[Math.floor(sp.path.length / 2)];
+    feats.push({ type: 'Feature', properties: props(sp, 'link'), geometry: { type: 'LineString', coordinates: [[mid.lon, mid.lat], [sp.src.lon, sp.src.lat]] } });
+    feats.push({ type: 'Feature', properties: { ...props(sp, 'src'), title: 'Anrissgebiet', why: sp.why ?? '' }, geometry: { type: 'Point', coordinates: [sp.src.lon, sp.src.lat] } });
+  }
+  setData('routerisk', { type: 'FeatureCollection', features: feats });
+}
+
+function riskPopup(pr: Record<string, string | number>): HTMLElement {
+  const box = el('div', 'pop');
+  box.append(el('div', 'pop-kicker', Number(pr.cls) === 2 ? 'Lawinen-Check · meiden' : 'Lawinen-Check · Grenzbereich'), el('div', 'pop-title', String(pr.title || 'Kritische Stelle')));
+  if (pr.why) box.append(el('div', 'pop-text', String(pr.why)));
+  box.append(el('div', 'pop-note', 'Aus Höhenmodell und Lawinenbericht berechnet – vor Ort prüfen.'));
+  return box;
+}
+
+/** Fly to a critical spot and explain it (from the lists in the panel). */
+export function focusRisk(lat: number, lon: number, title: string, why: string, cls = 2) {
+  if (!map) return;
+  map.flyTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), 14.5), duration: 800 });
+  showPopup([lon, lat], riskPopup({ title, why, cls }));
 }
 
 /** Wildlife protection and refuge areas along a route (from the loaded map tiles). Returns contiguous
@@ -659,7 +685,7 @@ function syncInspect() {
 }
 
 // ---------- Interaction ----------
-const INTERACTIVE = ['emergency', 'aed', 'mytracks-hit', 'stations', 'obs-incidents', 'obs-profiles', 'webcams', 'sel-markers', 'via-ferrata-hit', 'plan-hit'];
+const INTERACTIVE = ['routerisk-src', 'routerisk', 'routerisk-run', 'emergency', 'aed', 'mytracks-hit', 'stations', 'obs-incidents', 'obs-profiles', 'webcams', 'sel-markers', 'via-ferrata-hit', 'plan-hit'];
 
 function el(tag: string, cls?: string, text?: string) {
   const e = document.createElement(tag);
@@ -718,10 +744,13 @@ function onClick(e: MapMouseEvent) {
     }
   }
   const layers = INTERACTIVE.filter((l) => map!.getLayer(l) && map!.getLayoutProperty(l, 'visibility') !== 'none');
-  const f = map!.queryRenderedFeatures(e.point, { layers })[0];
+  const hits = map!.queryRenderedFeatures(e.point, { layers });
+  // Critical spots of the safety check win over the route underneath (that's what one taps on)
+  const f = hits.find((x) => x.layer.id.startsWith('routerisk')) ?? hits[0];
   if (f) {
     const lp = f.layer.id;
     const pr = f.properties as Record<string, string | number>;
+    if (lp.startsWith('routerisk')) { showPopup([e.lngLat.lng, e.lngLat.lat], riskPopup(pr)); return; }
     if (lp === 'mytracks-hit') { s.select(String(pr.id)); return; }
     if (lp === 'plan-hit') { if (s.tab === 'plan' && !s.plan.imported && pr.i != null) showPopup([e.lngLat.lng, e.lngLat.lat], legPopup(Number(pr.i), ll)); return; }
     if (lp === 'via-ferrata-hit') { showPopup([e.lngLat.lng, e.lngLat.lat], viaFerrataPopup(pr)); return; }

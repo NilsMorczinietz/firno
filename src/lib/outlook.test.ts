@@ -6,7 +6,7 @@ const clim = (counts: number[]) => ({ days: counts.reduce((x, y) => x + y, 0), c
 describe('danger outlook', () => {
   it('median level and the next most frequent one in words', () => {
     expect(dangerOutlook(clim([0, 2, 14, 9, 0, 0]))).toEqual({ typical: 2, alt: { level: 3, word: 'oft' } });
-    expect(dangerOutlook(clim([0, 0, 20, 5, 0, 0]))).toEqual({ typical: 2, alt: { level: 3, word: 'an etwa jedem vierten Tag' } });
+    expect(dangerOutlook(clim([0, 0, 20, 5, 0, 0]))).toEqual({ typical: 2, alt: { level: 3, word: 'manchmal' } });
     expect(dangerOutlook(clim([0, 1, 24, 0, 0, 0])).alt).toBeNull(); // 4 % is not worth mentioning
     expect(dangerOutlook(clim([0, 3, 4, 13, 5, 0])).typical).toBe(3);
   });
