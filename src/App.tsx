@@ -17,6 +17,8 @@ import { MapStyleSwitcher } from './components/MapStyleSwitcher';
 import { InspectCard } from './components/InspectCard';
 import { BottomProfile } from './components/BottomProfile';
 import { Spinner } from './components/ui';
+import { initialUrl } from './lib/urlState';
+import { startUrlSync } from './services/urlSync';
 
 // Load dialogs and info pages on demand (smaller startup code); prefetch them in the background once the map is up.
 const dialogsMod = () => Promise.all([
@@ -103,20 +105,24 @@ function useTheme() {
   }, [theme, setResolved]);
 }
 
+let keepUrlView = !!initialUrl.view && !!initialUrl.selectedId;
+
 /** Loads the geometry of the selected tour or of a shared tour (/s/:id). */
 function useTrackLoading() {
   const s = useApp();
+  const hasTrack = !!s.selectedId && s.tracks.some((x) => x.id === s.selectedId);
   useEffect(() => {
     if (!s.selectedId || !s.user) return;
     const t = s.tracks.find((x) => x.id === s.selectedId);
     if (!t) return;
     let alive = true;
-    flyToBounds(t.bbox);
+    // After a reload the map keeps the view from the URL instead of jumping to the tour
+    if (keepUrlView && t.id === initialUrl.selectedId) keepUrlView = false; else flyToBounds(t.bbox);
     loadGeometry(t.ownerUid ?? s.user.uid, t.id)
       .then((pts) => { if (alive && useApp.getState().selectedId === t.id) s.setSelectedPoints(pts); })
       .catch((e) => toast({ kind: 'error', text: friendlyError(e, 'Die Tour konnte nicht geladen werden.') }));
     return () => { alive = false; };
-  }, [s.selectedId, s.user?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [s.selectedId, s.user?.uid, hasTrack]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shareId = s.path.startsWith('/s/') ? s.path.slice(3).split(/[/?#]/)[0] : null;
   useEffect(() => {
@@ -276,7 +282,7 @@ export function App() {
   const path = useApp((s) => s.path);
   const online = useApp((s) => s.online);
   const fullscreen = useApp((s) => s.fullscreen);
-  useEffect(() => { if (!started) { started = true; startAuth(); } }, []);
+  useEffect(() => { if (!started) { started = true; startAuth(); startUrlSync(); } }, []);
 
   return (
     <ErrorBoundary>

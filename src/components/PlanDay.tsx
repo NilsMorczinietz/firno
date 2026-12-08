@@ -1,7 +1,7 @@
 // Read-only view of a plan (own, shared with me, or opened via a share link): all key figures of the planner and the
 // tour-day conditions with the complete safety check – everything the planner sees, without editing.
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { ShieldCheck, ChevronDown, TriangleAlert } from 'lucide-react';
 import { useModel, useSelectedAnalysis, type ViewTiming } from '../hooks';
 import { predict, CONDITIONS, ACTIVITIES, type Condition, type Activity } from '../lib/model';
@@ -10,7 +10,7 @@ import { levelForRange, DANGER, PROBLEMS } from '../services/avalanche';
 import type { Marker, PlanInfo, TrackDoc } from '../services/db';
 import { focusRisk } from '../map/controller';
 import { useSafetyCheck, SafetyDetails, dangerOutlook } from './SafetyCheck';
-import { DangerBadge, WxIcon, Spinner, InfoTip } from './ui';
+import { DangerBadge, WxIcon, Spinner, InfoTip, useSessionState } from './ui';
 import { clock, dateDay, dur, meters, num, temp } from '../lib/format';
 
 /** What the read-only views need of a plan – a TrackDoc or a ShareDoc. */
@@ -56,7 +56,8 @@ export function PlanDayCard({ t, track = null }: { t: PlanLike; track?: TrackDoc
   const model = useModel(t.activity);
   const pred = useMemo(() => (a && a.segments.length ? predict(model, a.segments, t.condition, t.plan?.buffer ?? 1) : null), [a, model, t.condition, t.plan?.buffer]);
   const sc = useSafetyCheck({ a, pred, date: t.date, startTime: t.plan?.startTime ?? '08:30', condition: t.condition, track });
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useSessionState('planday:check', false);
+  const [allSpots, setAllSpots] = useSessionState('planday:spots', false);
 
   if (!a) return null;
   const { bulletin, tb, eleRange, day, fc, wx, climateWx, snowTop, snowLow, climate, fit, top, riskSpots } = sc;
@@ -96,12 +97,16 @@ export function PlanDayCard({ t, track = null }: { t: PlanLike; track?: TrackDoc
         <div className="risk-spots" aria-label="Kritische Stellen">
           <div className="small" style={{ display: 'flex', gap: 6, alignItems: 'center' }}><TriangleAlert size={15} aria-hidden="true" /><b>Kritische Stellen ({riskSpots.length})</b>
             <InfoTip><p>Antippen zeigt die Stelle auf der Karte, mit Begründung.</p><p>Rot: nach der Reduktionsmethode für die Lawinenlage zu steil bzw. im Auslauf eines zu steilen Hangs. Orange: Grenzbereich. Gestrichelt = Auslaufbereich, roter Punkt = Anrissgebiet darüber.</p></InfoTip></div>
-          {riskSpots.slice(0, 6).sort((p, q) => p.d - q.d).map((x) => (
+          {(allSpots ? riskSpots : riskSpots.slice(0, 4)).slice().sort((p, q) => p.d - q.d).map((x) => (
             <button key={`${x.kind}${x.d}`} type="button" className={`risk-spot c${x.cls}`} onClick={() => focusRisk(x.at.lat, x.at.lon, x.title, x.why, x.cls, x.look)}>
               <span className="dot" aria-hidden="true" />{x.title}
             </button>
           ))}
-          {riskSpots.length > 6 && <span className="small muted">+{riskSpots.length - 6} weitere im Sicherheits-Check</span>}
+          {riskSpots.length > 4 && (
+            <button type="button" className="btn ghost sm" style={{ justifySelf: 'start' }} aria-expanded={allSpots} onClick={() => setAllSpots(!allSpots)}>
+              <ChevronDown size={16} aria-hidden="true" style={{ transform: allSpots ? 'rotate(180deg)' : undefined }} /> {allSpots ? 'Weniger anzeigen' : `${riskSpots.length - 4} weitere anzeigen`}
+            </button>
+          )}
         </div>
       )}
       <button type="button" className={`check-toggle${counts.danger ? ' danger' : counts.warn ? ' warn' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>

@@ -67,8 +67,8 @@ function PlanEditor() {
     if (!p.nameAuto || p.busy || !a) return;
     const run = () => { const cur = useApp.getState().plan; if (!cur.nameAuto) return; const name = autoTourName(a.points, placeNameNear) ?? 'Neue Tour'; if (name !== cur.name) s.setPlan({ name }); };
     run();
-    const t = setTimeout(run, 2000);
-    return () => clearTimeout(t);
+    const ts = [2000, 6000].map((ms) => setTimeout(run, ms));
+    return () => ts.forEach(clearTimeout);
   }, [a, p.nameAuto, p.busy]); // eslint-disable-line react-hooks/exhaustive-deps
   const savedTrack = p.savedId ? s.tracks.find((t) => t.id === p.savedId) ?? null : null;
   const savedGone = !!p.savedId && s.tracksLoaded && !savedTrack;
@@ -138,10 +138,13 @@ function PlanEditor() {
 
   /** Close or discard the planning session – a saved plan is kept. */
   const close = () => {
-    if (!p.dirty) { clearPlan(); return; }
-    s.openDialog(p.savedId && !savedGone
-      ? { type: 'confirm', title: 'Bearbeitung beenden?', text: `Die Änderungen an „${p.name}“ sind noch nicht gespeichert und gehen verloren. Der gespeicherte Plan bleibt, wie er war.`, confirmLabel: 'Ohne Speichern beenden', danger: true, onConfirm: () => clearPlan() }
-      : { type: 'confirm', title: 'Planung verwerfen?', text: 'Die Route ist noch nicht gespeichert und wird entfernt.', confirmLabel: 'Verwerfen', danger: true, onConfirm: () => clearPlan() });
+    // A saved plan stays open in the read-only view; an unsaved one is gone
+    const id = p.savedId && !savedGone ? p.savedId : null;
+    const end = () => { clearPlan(); if (id) s.select(id); };
+    if (!p.dirty) { end(); return; }
+    s.openDialog(id
+      ? { type: 'confirm', title: 'Bearbeitung beenden?', text: `Die Änderungen an „${p.name}“ sind noch nicht gespeichert und gehen verloren. Der gespeicherte Plan bleibt, wie er war.`, confirmLabel: 'Ohne Speichern beenden', danger: true, onConfirm: end }
+      : { type: 'confirm', title: 'Planung verwerfen?', text: 'Die Route ist noch nicht gespeichert und wird entfernt.', confirmLabel: 'Verwerfen', danger: true, onConfirm: end });
   };
 
   const loadGpx = (f: File | undefined) => { if (f) confirmReplacePlan(() => void readGpx(f)); };

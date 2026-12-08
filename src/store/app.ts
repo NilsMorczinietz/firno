@@ -7,10 +7,12 @@ import type { SatMode, SatDate } from '../services/satellite';
 import type { WxLayer, WxCaps } from '../services/dwdmaps';
 import type { AvoidSpot, RoutingMode } from '../services/places';
 import { localDateString } from '../lib/sun';
+import { initialUrl } from '../lib/urlState';
 
 export type Theme = 'system' | 'light' | 'dark';
 export type Tab = 'map' | 'tours' | 'plan';
 export type Basemap = 'light' | 'dark' | 'winter' | 'standard' | 'satellite' | 'aerial';
+const BASEMAP_IDS: Basemap[] = ['light', 'dark', 'winter', 'standard', 'satellite', 'aerial'];
 export type LayerId =
   | 'terrain3d' | 'hillshade' | 'contours' | 'slope' | 'sunshade' | 'forest'
   | 'trails' | 'viaFerrata' | 'paths' | 'roads' | 'transit'
@@ -157,6 +159,27 @@ interface AppState {
   online: boolean; setOnline: (v: boolean) => void;
 }
 
+// ---------- Survive a reload: plan in progress (localStorage) and the phone sheet stop (sessionStorage) ----------
+const DRAFT_KEY = 'firno:planDraft';
+const DRAFT_FIELDS = ['name', 'nameAuto', 'waypoints', 'legs', 'free', 'snap', 'routing', 'avoid', 'imported', 'date', 'startTime', 'condition', 'activity', 'buffer', 'savedId', 'savedOwner', 'dirty'] as const;
+function loadDraft(): PlanState | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as Partial<PlanState> | null;
+    if (!d || !Array.isArray(d.waypoints) || !Array.isArray(d.legs) || (!d.waypoints.length && !d.imported)) return null;
+    if (d.legs.length !== Math.max(0, d.waypoints.length - 1)) return null;
+    return { ...emptyPlan(), ...Object.fromEntries(DRAFT_FIELDS.filter((k) => k in d).map((k) => [k, d[k]])), drawing: false, busy: false, error: null };
+  } catch { return null; }
+}
+function saveDraft(p: PlanState) {
+  try {
+    if (!p.waypoints.length && !p.imported) localStorage.removeItem(DRAFT_KEY);
+    else localStorage.setItem(DRAFT_KEY, JSON.stringify(Object.fromEntries(DRAFT_FIELDS.map((k) => [k, p[k]]))));
+  } catch { /* quota or private mode: the plan just isn't kept */ }
+}
+function sessionSheet(): AppState['sheet'] | null {
+  try { const v = sessionStorage.getItem('firno:sheet'); return v === 'peek' || v === 'half' || v === 'full' ? v : null; } catch { return null; }
+}
+
 let toastId = 1;
 
 export const useApp = create<AppState>((set, get) => ({
@@ -177,8 +200,11 @@ export const useApp = create<AppState>((set, get) => ({
   setResolved: (resolved) => set({ resolved }),
 
   // Turn new default layers on once for returning visitors too (after that their own choice applies)
-  layers: { ...DEFAULT_LAYERS, ...(persisted.layers ?? {}), ...((persisted.defaultsV ?? 1) < 2 ? { risk: true } : {}), ...((persisted.defaultsV ?? 1) < 3 ? { forest: true } : {}), terrain3d: false }, // always start in 2D, even if the last session ended in 3D
-  basemap: migrateBasemap(persisted.basemap) ?? defaultBasemap(persisted.theme),
+  // Layers and base map from the URL (reload, copied link), otherwise the saved selection
+  layers: initialUrl.layers
+    ? { ...DEFAULT_LAYERS, ...Object.fromEntries(Object.entries(initialUrl.layers).filter(([k]) => k in DEFAULT_LAYERS)), terrain3d: false }
+    : { ...DEFAULT_LAYERS, ...(persisted.layers ?? {}), ...((persisted.defaultsV ?? 1) < 2 ? { risk: true } : {}), ...((persisted.defaultsV ?? 1) < 3 ? { forest: true } : {}), terrain3d: false }, // always start in 2D, even if the last session ended in 3D
+  basemap: (initialUrl.basemap && BASEMAP_IDS.includes(initialUrl.basemap as Basemap) ? initialUrl.basemap as Basemap : null) ?? migrateBasemap(persisted.basemap) ?? defaultBasemap(persisted.theme),
   exaggeration: persisted.exaggeration ?? 1.3,
   sunHour: new Date().getHours() + new Date().getMinutes() / 60,
   layerLoading: {},
@@ -194,11 +220,11 @@ export const useApp = create<AppState>((set, get) => ({
   setWx: (id, p) => set((s) => ({ wx: { ...s.wx, [id]: { ...s.wx[id], ...p } } })),
   setRadarPlaying: (radarPlaying) => set({ radarPlaying }),
 
-  tab: 'map',
+  tab: initialUrl.tab ?? 'map',
   setTab: (tab) => set({ tab }),
-  sheet: 'peek',
+  sheet: sessionSheet() ?? 'peek',
   setSheet: (sheet) => set({ sheet }),
-  sidebarOpen: true,
+  sidebarOpen: (() => { try { return sessionStorage.getItem('firno:sidebar') !== 'closed'; } catch { return true; } })(),
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
   profileOpen: persisted.profileOpen ?? true,
   setProfileOpen: (profileOpen) => set({ profileOpen }),
@@ -212,7 +238,7 @@ export const useApp = create<AppState>((set, get) => ({
   tracks: [], tracksLoaded: false, tracksError: null,
   setTracks: (tracks) => set({ tracks, tracksLoaded: true, tracksError: null }),
   setTracksError: (tracksError) => set({ tracksError, tracksLoaded: true }),
-  selectedId: null,
+  selectedId: initialUrl.tab && initialUrl.tab !== 'map' ? initialUrl.selectedId : null,
   // Planned tours belong to „Planen“, done ones to „Touren“ – the matching tab opens along with it.
   select: (selectedId) => set((s) => { const t = selectedId ? s.tracks.find((x) => x.id === selectedId) : null; return { selectedId, selectedPoints: null, hoverD: null, markMode: false, ...(t ? { tab: t.kind === 'plan' ? 'plan' as const : 'tours' as const } : {}) }; }),
   selectedPoints: null,
@@ -224,7 +250,7 @@ export const useApp = create<AppState>((set, get) => ({
   markMode: false,
   setMarkMode: (markMode) => set({ markMode }),
 
-  plan: emptyPlan(),
+  plan: loadDraft() ?? emptyPlan(),
   setPlan: (p) => set((s) => ({ plan: { ...s.plan, ...p } })),
   resetPlan: () => set((s) => {
     const condition = s.profile?.settings.defaultCondition ?? 'winterweg';
@@ -236,9 +262,9 @@ export const useApp = create<AppState>((set, get) => ({
   setAvalanche: (avalanche, avalancheError = null) => set({ avalanche, avalancheError }),
 
   // Map center: saved viewport (otherwise avalanche/warning maps would sit on the Allgäu after a reload until the first move)
-  focus: persisted.view ? { lat: persisted.view.center[1], lon: persisted.view.center[0], zoom: persisted.view.zoom } : { lat: 47.45, lon: 10.3, zoom: 10 },
+  focus: initialUrl.view ? { lat: initialUrl.view.center[1], lon: initialUrl.view.center[0], zoom: initialUrl.view.zoom } : persisted.view ? { lat: persisted.view.center[1], lon: persisted.view.center[0], zoom: persisted.view.zoom } : { lat: 47.45, lon: 10.3, zoom: 10 },
   setFocus: (focus) => set({ focus }),
-  inspect: null,
+  inspect: initialUrl.inspect,
   setInspect: (inspect) => set({ inspect }),
 
   dialog: null,
@@ -272,7 +298,17 @@ useApp.subscribe((s, prev) => {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(persistUi, 300);
 });
+// Plan draft: saved when routing has finished (placeholder legs are never stored)
+let draftTimer: ReturnType<typeof setTimeout> | undefined;
+useApp.subscribe((s, prev) => {
+  if (s.sheet !== prev.sheet) { try { sessionStorage.setItem('firno:sheet', s.sheet); } catch { /* ignore */ } }
+  if (s.sidebarOpen !== prev.sidebarOpen) { try { sessionStorage.setItem('firno:sidebar', s.sidebarOpen ? 'open' : 'closed'); } catch { /* ignore */ } }
+  if (s.plan === prev.plan || s.plan.busy) return;
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => { const p = useApp.getState().plan; if (!p.busy) saveDraft(p); }, 400);
+});
 if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => { const p = useApp.getState().plan; if (!p.busy) saveDraft(p); });
   window.addEventListener('pagehide', persistUi);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persistUi(); });
 }
@@ -284,6 +320,5 @@ export function savedView() { return loadPersisted().view; }
 /** Theme chosen by the user on this device (undefined = never chosen). */
 export function savedTheme() { return loadPersisted().theme; }
 
-window.addEventListener('popstate', () => useApp.setState({ path: location.pathname }));
 
 export const toast = (t: Omit<Toast, 'id'>) => useApp.getState().toast(t);

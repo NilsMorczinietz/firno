@@ -7,6 +7,7 @@ import { PlanPanel } from './PlanPanel';
 import { SharedPanel, SharedPeek } from './SharedPanel';
 import { InspectView } from './InspectCard';
 import { useBottomSheet } from './useSheet';
+import { useScrollMemory } from './useScrollMemory';
 import { revealPoint } from '../map/controller';
 import type { SheetState } from '../lib/sheet';
 import { undo, canUndo } from '../services/planner';
@@ -39,6 +40,13 @@ export function Sidebar() {
   const shared = s.path.startsWith('/s/');
   const inspect = mobile ? s.inspect : null;
   const nPlans = s.tracks.filter((t) => t.kind === 'plan').length, nDone = s.tracks.length - nPlans;
+  // Scroll position per view: tab, open tour, planner with a route
+  const body = useRef<HTMLDivElement>(null);
+  const editing = s.tab === 'plan' && !s.selectedId && (s.plan.waypoints.length > 0 || !!s.plan.imported);
+  useScrollMemory(body, `${s.tab}:${s.tab !== 'map' ? s.selectedId ?? '' : ''}${editing ? ':edit' : ''}`);
+  // Restored after a reload: don't re-arrange the sheet or the map on the first run
+  const restored = useRef(true);
+  useEffect(() => { const t = setTimeout(() => { restored.current = false; }, 1500); return () => clearTimeout(t); }, []);
 
   const onTab = (t: Tab) => {
     if (mobile && t === s.tab && s.sheet !== 'peek') return;
@@ -57,6 +65,7 @@ export function Sidebar() {
     const st = useApp.getState();
     if (s.inspect) {
       before.current ??= st.sheet;
+      if (restored.current) return; // place info from the URL: sheet and map as they were
       if (st.sheet !== 'half') st.setSheet('half');
       revealPoint(s.inspect.lat, s.inspect.lon);
     } else if (before.current) {
@@ -72,7 +81,7 @@ export function Sidebar() {
 
   // Phone: tour open → keep the map with the tour visible
   useEffect(() => {
-    if (mobile && s.selectedId && useApp.getState().sheet !== 'half') useApp.getState().setSheet('half');
+    if (mobile && s.selectedId && !restored.current && useApp.getState().sheet !== 'half') useApp.getState().setSheet('half');
   }, [s.selectedId, mobile]);
 
   return (
@@ -101,7 +110,7 @@ export function Sidebar() {
                 ))}
               </div>
             </div>
-            <div className="side-body" id="side-panel" role="tabpanel" aria-labelledby={`tab-${s.tab}`}>
+            <div ref={body} className="side-body" id="side-panel" role="tabpanel" aria-labelledby={`tab-${s.tab}`}>
               {s.tab === 'map' && <LayerPanel />}
               {s.tab === 'tours' && <ToursPanel />}
               {s.tab === 'plan' && <PlanPanel />}

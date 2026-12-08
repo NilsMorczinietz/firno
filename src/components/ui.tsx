@@ -213,8 +213,17 @@ export function KebabMenu({ items, label }: { items: MenuItem[]; label: string }
 }
 
 /** Expandable section with a grey header – same look as the layer categories. */
+/** useState that survives a reload of this browser tab (sessionStorage) – for open/closed sections and the like. */
+export function useSessionState<T>(key: string | null, initial: T): [T, (v: T) => void] {
+  const [v, setV] = useState<T>(() => {
+    if (!key) return initial;
+    try { const raw = sessionStorage.getItem(`firno:ui:${key}`); return raw == null ? initial : (JSON.parse(raw) as T); } catch { return initial; }
+  });
+  return [v, (next: T) => { setV(next); if (key) { try { sessionStorage.setItem(`firno:ui:${key}`, JSON.stringify(next)); } catch { /* ignore */ } } }];
+}
+
 export function Section({ title, children, defaultOpen = true, aside }: { title: ReactNode; children: ReactNode; defaultOpen?: boolean; aside?: ReactNode }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useSessionState(typeof title === 'string' ? `sec:${title}` : null, defaultOpen);
   return (
     <section className="cat" data-open={open}>
       <div className="cat-head-wrap">

@@ -22,6 +22,7 @@ import { friendlyError, getJSON } from '../lib/net';
 import { slopeStops, slopeColor } from '../lib/slope';
 import { toast } from '../store/app';
 import { LOOK_LINKS, type LookTarget } from '../lib/lookAt';
+import { initialUrl } from '../lib/urlState';
 import SlopeWorker from '../workers/slope.worker.ts?worker';
 import OrthoWorker from '../workers/ortho.worker.ts?worker';
 
@@ -918,10 +919,18 @@ class FullscreenToggle implements maplibregl.IControl {
   onRemove() { this.unsub?.(); this.el?.remove(); }
 }
 
+/** Current map view for the URL (null before the map exists). */
+export function mapView(): { center: [number, number]; zoom: number; bearing: number } | null {
+  if (!map) return null;
+  const c = map.getCenter();
+  return { center: [c.lng, c.lat], zoom: map.getZoom(), bearing: map.getBearing() };
+}
+
 export function initMap(container: HTMLElement): MLMap {
   performance.mark('firno:map-init');
   setupProtocols();
-  const sv = savedView();
+  // View from the URL (reload, copied link) – always 2D – otherwise the last one on this device
+  const sv = initialUrl.view ? { ...initialUrl.view, pitch: 0 } : savedView();
   const s = useApp.getState();
   map = new maplibregl.Map({
     container,
