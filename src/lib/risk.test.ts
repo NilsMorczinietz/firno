@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { riskParams, judge, levelAt, riskSpans, runoutSpans } from './risk';
+import { riskParams, judge, levelAt, riskSpans, runoutSpans, hasPeriods, periodAt, problemHits } from './risk';
 import type { RegionBulletin } from '../services/avalanche';
 
 const bulletin = (over: Partial<RegionBulletin>): RegionBulletin => ({
@@ -71,5 +71,53 @@ describe('suitable danger level without a bulletin', () => {
     expect(suitableLevel(s(42)).level).toBe(1);
     expect(suitableLevel(s(42)).steepest).toBe(42);
     expect(levelAt(levelParams(3), 1500)).toBe(3);
+  });
+});
+
+describe('morning/afternoon, forest and avalanche problems', () => {
+  const spring = bulletin({
+    maxLevel: 3,
+    ratings: [{ level: 2, period: 'earlier' }, { level: 3, period: 'later' }],
+    problems: [{ type: 'wet_snow', aspects: ['E', 'SE', 'S'], period: 'later' }, { type: 'wind_slab', aspects: ['N'], elevation: { lower: '2400' }, period: 'all_day' }],
+  });
+
+  it('splits the bulletin by part of the day', () => {
+    expect(hasPeriods(spring)).toBe(true);
+    expect(hasPeriods(bulletin({ ratings: [{ level: 2, period: 'all_day' }] }))).toBe(false);
+    const am = riskParams(spring, 'earlier'), pm = riskParams(spring, 'later'), all = riskParams(spring);
+    expect(am.maxLevel).toBe(2);
+    expect(pm.maxLevel).toBe(3);
+    expect(am.core.map((c) => c.type)).toEqual(['wind_slab']); // wet snow only in the afternoon
+    expect(pm.core.map((c) => c.type)).toEqual(['wet_snow', 'wind_slab']);
+    expect(judge(am, 36, 1800, 180).cls).toBe(1); // level 2 → 40°
+    expect(judge(pm, 31, 1800, 180)).toMatchObject({ level: 4, cls: 2 }); // level 3 + wet-snow core zone → 30°
+    expect(all.maxLevel).toBe(3); // merged = conservative
+    expect(periodAt(new Date(2026, 2, 10, 9, 30).getTime())).toBe('earlier');
+    expect(periodAt(new Date(2026, 2, 10, 13, 0).getTime())).toBe('later');
+  });
+
+  it('judges each sample with its own parameters and treats forest as borderline', () => {
+    const am = riskParams(spring, 'earlier'), pm = riskParams(spring, 'later');
+    const samples = [36, 36, 10, 10, 10, 36, 36].map((slope, i) => ({ d: i * 40, slope, aspect: 180, lat: 47 + i * 1e-3, lon: 11, ele: 1800 }));
+    // first two in the morning (level 2: 36° borderline), last two in the afternoon (core zone: avoid)
+    const spans = riskSpans(samples, (i) => (i < 3 ? am : pm));
+    expect(spans.map((s) => s.cls)).toEqual([1, 2]);
+    // afternoon section inside forest: reported as borderline, flagged as forest
+    const wood = riskSpans(samples, (i) => (i < 3 ? am : pm), 60, (i) => i >= 5);
+    expect(wood[1]).toMatchObject({ cls: 1, forest: true });
+    // mixed open/forest section: open terrain decides
+    const mixed = riskSpans(samples, pm, 60, (i) => i === 6);
+    expect(mixed[mixed.length - 1]).toMatchObject({ cls: 2, forest: false });
+  });
+
+  it('finds route samples inside the problem aspects and elevations', () => {
+    const samples = [
+      { d: 0, slope: 35, aspect: 0, lat: 0, lon: 0, ele: 2500 }, // N, high → hit
+      { d: 100, slope: 25, aspect: 0, lat: 0, lon: 0, ele: 2500 }, // too flat
+      { d: 200, slope: 38, aspect: 0, lat: 0, lon: 0, ele: 2000 }, // too low
+      { d: 300, slope: 33, aspect: 90, lat: 0, lon: 0, ele: 2600 }, // wrong aspect
+    ];
+    expect(problemHits(samples, spring.problems[1], 'AT-07')).toEqual({ n: 1, first: 0, maxSlope: 35 });
+    expect(problemHits(samples, { aspects: [] }, 'AT-07').n).toBe(3); // no aspects given = all
   });
 });

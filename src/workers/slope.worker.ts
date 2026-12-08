@@ -4,9 +4,15 @@
 //  - mode 'risk':  avalanche check (reduction method with core zones from the avalanche bulletin)
 //                  + hatched runout zones of critical slopes (src/lib/runout.ts)
 //  - type 'runout-pts': runout assessment of individual points (route, tapped spot)
+//  - type 'forest-pts': are points inside forest (OpenStreetMap landcover via OpenFreeMap)?
+// Forest (src/lib/forest.ts): too-steep slopes in forest are drawn paler, release areas in forest only feed the
+// runout of large avalanches. Slopes ≥ 60° hardly hold a snowpack (constant sluffing) and are drawn as rock.
 
+import { VectorTile } from '@mapbox/vector-tile';
+import { PbfReader } from 'pbf';
 import { judge, type RiskParams } from '../lib/risk';
 import { computeRunout } from '../lib/runout';
+import { forestMask, type LandcoverLayer } from '../lib/forest';
 import { pointInGeometry } from '../lib/geo';
 
 const DEM_URL = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';
@@ -21,6 +27,11 @@ const CLASSES: [number, [number, number, number, number]][] = [
 ];
 // Avalanche check: 2 = avoid, 1 = borderline
 const RISK_COL: [number, number, number, number][] = [[0, 0, 0, 0], [245, 166, 35, 150], [214, 32, 60, 185]];
+/** Too steep, but in forest (paler red) */
+const FOREST_COL: [number, number, number, number] = [214, 32, 60, 80];
+/** Rock (≥ 60°): hardly any snowpack, sluffs and falling ice; grey instead of a „meiden“ red */
+const ROCK_COL: [number, number, number, number] = [96, 96, 108, 120];
+const ROCK = 60;
 // Runout zones: hatching (stripe, gap)
 const RUN_COL: [number, number, number, number, number][] = [[0, 0, 0, 0, 0], [245, 166, 35, 150, 26], [214, 32, 60, 165, 38]];
 
@@ -30,6 +41,7 @@ let regions: RiskRegion[] = [];
 type Msg =
   | { type: 'config'; regions: RiskRegion[] }
   | { type: 'runout-pts'; id: number; pts: [number, number][]; params?: RiskParams; key?: string }
+  | { type: 'forest-pts'; id: number; pts: [number, number][] }
   | { type?: 'tile'; id: number; mode?: 'slope' | 'risk'; z: number; x: number; y: number };
 
 function regionAt(lon: number, lat: number): RiskRegion | null {
@@ -72,6 +84,38 @@ function dem(z: number, x: number, y: number): Promise<Float32Array | null> {
   return p;
 }
 
+// ---------- Forest from the OpenFreeMap vector tiles (cached) ----------
+const OFM_TILEJSON = 'https://tiles.openfreemap.org/planet';
+let ofmTemplate: Promise<string | null> | null = null;
+const vtCache = new Map<string, Promise<LandcoverLayer | undefined>>();
+/** Landcover layer of the vector tile z/x/y (z ≤ 14); undefined if unavailable – forest is then simply ignored. */
+function landcover(z: number, x: number, y: number): Promise<LandcoverLayer | undefined> {
+  const n = 2 ** z;
+  if (y < 0 || y >= n) return Promise.resolve(undefined);
+  x = ((x % n) + n) % n;
+  const key = `${z}/${x}/${y}`;
+  let p = vtCache.get(key);
+  if (!p) {
+    p = (async () => {
+      ofmTemplate ??= fetch(OFM_TILEJSON).then((r) => (r.ok ? r.json() : null)).then((j) => (j?.tiles?.[0] as string) ?? null).catch(() => null);
+      const tpl = await ofmTemplate;
+      if (!tpl) { ofmTemplate = null; return undefined; }
+      const res = await fetch(tpl.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)));
+      if (!res.ok) return undefined;
+      return new VectorTile(new PbfReader(new Uint8Array(await res.arrayBuffer()))).layers.landcover as LandcoverLayer | undefined;
+    })().catch(() => undefined);
+    vtCache.set(key, p);
+    if (vtCache.size > 48) vtCache.delete(vtCache.keys().next().value!);
+  }
+  return p;
+}
+/** Forest mask (size × size) of the raster tile z/x/y; vector data from zoom ≤ 14 (overzoomed below). */
+async function forest(z: number, x: number, y: number, size = T): Promise<Uint8Array> {
+  const zv = Math.min(z, 14), k = 2 ** (z - zv), vx = Math.floor(x / k), vy = Math.floor(y / k);
+  return forestMask(await landcover(zv, vx, vy), size, z, x, y, zv, vx, vy);
+}
+const forestPts = new Map<string, Promise<Uint8Array>>();
+
 // ---------- Runout zones per window (tile at zoom zr + margin) ----------
 interface RunWin { zr: number; tx: number; ty: number; m: number; W: number; res: number; cls: Uint8Array; src: Int32Array; h: Float32Array; slope: Uint8Array; aspect: Uint8Array }
 let runCache = new Map<string, Promise<RunWin | null>>();
@@ -94,15 +138,18 @@ function runoutWindow(zr: number, tx: number, ty: number, ov?: { key: string; pa
     if (ov ? !canBe3(ov.params) : !regions.some((r) => canBe3(r.params) && !(r.bbox[0] > e0 || r.bbox[2] < w0 || r.bbox[1] > n0 || r.bbox[3] < s0))) return null;
     const W = T + 2 * m;
     const h = new Float32Array(W * W);
-    const tiles = await Promise.all([-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => dem(zr, tx + dx, ty + dy))));
+    const near = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => [tx + dx, ty + dy]));
+    const [tiles, woods] = await Promise.all([Promise.all(near.map(([x, y]) => dem(zr, x, y))), Promise.all(near.map(([x, y]) => forest(zr, x, y)))]);
     const center = tiles[4];
     if (!center) return null;
+    const wood = new Uint8Array(W * W);
     for (let wy = 0; wy < W; wy++) {
       const gy = wy - m, ky = gy < 0 ? 0 : gy >= T ? 2 : 1, ly = gy - (ky - 1) * T;
       for (let wx = 0; wx < W; wx++) {
         const gx = wx - m, kx = gx < 0 ? 0 : gx >= T ? 2 : 1, lx = gx - (kx - 1) * T;
         const t = tiles[ky * 3 + kx];
         h[wy * W + wx] = t ? t[ly * T + lx] : center[Math.min(T - 1, Math.max(0, gy)) * T + Math.min(T - 1, Math.max(0, gx))];
+        wood[wy * W + wx] = woods[ky * 3 + kx][ly * T + lx];
       }
     }
     // Region per 16×16 block
@@ -116,7 +163,8 @@ function runoutWindow(zr: number, tx: number, ty: number, ov?: { key: string; pa
       const params = ov ? ov.params : blockRegion[(((i / W) | 0) / B | 0) * bw + ((i % W) / B | 0)]?.params;
       if (!params) return 0;
       const v = judge(params, s, ele, asp);
-      return v.level >= 3 && v.cls ? (v.cls as 1 | 2) : 0;
+      // released in forest: only large avalanches are expected (no regular slab release)
+      return v.level >= 3 && v.cls ? (wood[i] ? 1 : (v.cls as 1 | 2)) : 0;
     });
     // store compactly: slope/aspect as integers only
     const slope = new Uint8Array(W * W), aspect = new Uint8Array(W * W);
@@ -159,6 +207,21 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
     (self as unknown as Worker).postMessage({ id: m.id, data: out });
     return;
   }
+  if (m.type === 'forest-pts') {
+    const out = await Promise.all(m.pts.map(async ([lat, lon]) => {
+      const z = 14, n = 2 ** z, S = 256;
+      const gx = ((lon + 180) / 360) * n;
+      const s = Math.sin((lat * Math.PI) / 180);
+      const gy = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n;
+      const tx = Math.floor(gx), ty = Math.floor(gy), key = `${tx}/${ty}`;
+      let p = forestPts.get(key);
+      if (!p) { p = forest(z, tx, ty, S); forestPts.set(key, p); if (forestPts.size > 64) forestPts.delete(forestPts.keys().next().value!); }
+      const mask = await p;
+      return mask[Math.min(S - 1, Math.floor((gy - ty) * S)) * S + Math.min(S - 1, Math.floor((gx - tx) * S))] === 1;
+    }));
+    (self as unknown as Worker).postMessage({ id: m.id, data: out });
+    return;
+  }
   const { id, z, x, y } = m;
   const mode = m.mode ?? 'slope';
   try {
@@ -178,7 +241,7 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
       const zr = runZoom(z);
       run = await runoutWindow(zr, x >> (z - zr), y >> (z - zr));
     }
-    const h = await dem(z, x, y);
+    const [h, wood] = await Promise.all([dem(z, x, y), mode === 'risk' ? forest(z, x, y) : null]);
     if (!h) throw new Error('Elevation data missing');
     const W = T, H = T;
     const ctx = out0.getContext('2d')!;
@@ -227,7 +290,10 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
               const deg = (Math.atan(s) * 180) / Math.PI;
               const asp = (Math.atan2(-dzdx, dzdy) * 180) / Math.PI;
               const v = judge(r.params, deg, h[py * W + px], asp);
-              if (v.cls) { const col = RISK_COL[v.cls]; o[q] = col[0]; o[q + 1] = col[1]; o[q + 2] = col[2]; o[q + 3] = col[3]; continue; }
+              if (v.cls) {
+                const col = deg >= ROCK ? ROCK_COL : v.cls === 2 && wood?.[py * W + px] ? FOREST_COL : RISK_COL[v.cls];
+                o[q] = col[0]; o[q + 1] = col[1]; o[q + 2] = col[2]; o[q + 3] = col[3]; continue;
+              }
             }
           }
           if (run) {

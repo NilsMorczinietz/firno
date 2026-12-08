@@ -8,8 +8,9 @@
 //     Downhill it follows the terrain in every direction; on flat/uphill ground it only continues straight on (±45°).
 //  3. α = 28° ≈ reach of typical slab avalanches → "meiden"; α = 22° ≈ large avalanches → "Grenzbereich".
 //
-// Limitations: forest (slows avalanches and prevents releases), snowpack and avalanche size are not taken into account.
-// The result is a guide, not a hazard map.
+// Forest: the classifier (slope worker) rates release cells inside OpenStreetMap forest at most as 1 – dense forest
+// prevents regular slab releases, but large avalanches from above run through it. Braking of the flow by forest,
+// snowpack and avalanche size are not modelled. The result is a guide, not a hazard map.
 
 export const ALPHA_LIKELY = 28;
 export const ALPHA_MAX = 22;

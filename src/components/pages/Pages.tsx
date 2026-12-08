@@ -10,6 +10,7 @@ import { toGpx, safeFileName } from '../../lib/gpx';
 import { downloadBlob } from '../../lib/download';
 import { friendlyError } from '../../lib/net';
 import { dateLong, plural } from '../../lib/format';
+import { AVALANCHE_SECTIONS } from './AvalancheGuide';
 
 function Page({ title, lead, children }: { title: string; lead?: ReactNode; children: ReactNode }) {
   const navigate = useApp((s) => s.navigate);
@@ -289,7 +290,7 @@ export function SourcesPage() {
           <tbody>{SOURCES.map(([w, q, l, u]) => <tr key={w}><td>{w}</td><td><a href={u} target="_blank" rel="noopener noreferrer">{q}</a></td><td>{l}</td></tr>)}</tbody>
         </table>
       </div>
-      <p className="small muted">Gehzeit-Grundformel nach DIN 33466 / DAV. Hangneigungs- und Höhenberechnung aus dem Mapterhorn-Höhenmodell; Genauigkeit ca. 10–30 m. Lawinen-Check nach der Reduktionsmethode (W. Munter, 3×3 Lawinen), Stop or Go (ÖAV) und den Empfehlungen des SLF („Achtung Lawinen!“), verschärft in den Kernzonen des Lawinenberichts; Auslaufbereiche mit einem Pauschalgefälle-Modell wie AutoATES/Flow-Py. Kritische Neuschneemenge nach Munter/SLF. Firn- und Nassschneezeiten aus einer vereinfachten Energiebilanz (Sonnenstand, direkte und diffuse Strahlung, Bewölkung, Temperatur) in Anlehnung an Mitterer &amp; Schweizer (SLF). Lawinenstufen früherer Winter aus dem Archiv von avalanche.report, Wetter-Rückblick aus dem Open-Meteo-Archiv.</p>
+      <p className="small muted">Gehzeit-Grundformel nach DIN 33466 / DAV. Hangneigungs- und Höhenberechnung aus dem Mapterhorn-Höhenmodell; Genauigkeit ca. 10–30 m. Lawinen-Check nach der Reduktionsmethode (W. Munter, 3×3 Lawinen), Stop or Go (ÖAV) und den Empfehlungen des SLF („Achtung Lawinen!“), verschärft in den Kernzonen des Lawinenberichts; Auslaufbereiche mit einem Pauschalgefälle-Modell wie AutoATES/Flow-Py; Wald aus OpenStreetMap (OpenFreeMap-Vektorkacheln). Kritische Neuschneemenge nach Munter/SLF. Firn- und Nassschneezeiten aus einer vereinfachten Energiebilanz (Sonnenstand, direkte und diffuse Strahlung, Bewölkung, Temperatur) in Anlehnung an Mitterer &amp; Schweizer (SLF). Lawinenstufen früherer Winter aus dem Archiv von avalanche.report, Wetter-Rückblick aus dem Open-Meteo-Archiv.</p>
     </Page>
   );
 }
@@ -315,7 +316,9 @@ const FAQ: [string, ReactNode][] = [
 
 export function HelpPage() {
   const [q, setQ] = useState('');
-  const list = FAQ.filter(([t]) => t.toLowerCase().includes(q.toLowerCase()));
+  const needle = q.trim().toLowerCase();
+  const list = FAQ.filter(([t]) => t.toLowerCase().includes(needle));
+  const aval = AVALANCHE_SECTIONS.filter(([t, k]) => `${t} ${k}`.toLowerCase().includes(needle));
   return (
     <Page title="Hilfe" lead="Antworten auf häufige Fragen. Kleine Fragezeichen in der App erklären einzelne Funktionen direkt.">
       <label className="tsearch" style={{ position: 'relative', display: 'block', maxWidth: 420, marginBottom: 12 }}>
@@ -329,7 +332,19 @@ export function HelpPage() {
           <p style={{ marginBottom: 0 }}>{a}</p>
         </details>
       ))}
-      {list.length === 0 && <p className="muted">Keine passende Frage gefunden.</p>}
+      {list.length === 0 && aval.length === 0 && <p className="muted">Keine passende Frage gefunden.</p>}
+      {aval.length > 0 && (
+        <section id="lawinen" style={{ marginTop: 24 }}>
+          <h2>Lawinen verstehen</h2>
+          <p className="muted">Wie Lawinen entstehen, was die Gefahr beeinflusst und wie firno das im Lawinen-Check berücksichtigt – mit Schaubildern und Quellen.</p>
+          {aval.map(([t, , body]) => (
+            <details key={t} className="card aval-sec" style={{ marginBottom: 8 }} open={!!needle && aval.length <= 2}>
+              <summary style={{ cursor: 'pointer', fontWeight: 650 }}>{t}</summary>
+              <div className="aval-body">{body}</div>
+            </details>
+          ))}
+        </section>
+      )}
       <section style={{ marginTop: 24 }}>
         <h2>Sicherheit</h2>
         <p>firno ist ein Planungswerkzeug. Lawinenkunde, Notfallausrüstung (LVS, Sonde, Schaufel) und die eigene Beurteilung vor Ort kann es nicht ersetzen. Im Notfall: <a href="tel:112"><b>112</b></a> (Österreich: <a href="tel:140"><b>140</b></a> Bergrettung, Schweiz: <a href="tel:1414"><b>1414</b></a> Rega). Die Notfallansicht in der App zeigt die Nummern passend zum Standort.</p>

@@ -6,7 +6,7 @@ import { facing } from '../lib/lookAt';
 import { forecastAt, weatherLabel, windDirName, type Forecast } from '../services/weather';
 import { regionAt, bulletinFor, DANGER, PROBLEMS } from '../services/avalanche';
 import { riskParams, judge, coreText, ASPECTS, ASPECT_DE, aspectIndex, type RunoutInfo } from '../lib/risk';
-import { runoutAt } from '../map/controller';
+import { runoutAt, forestAt } from '../map/controller';
 import { sunTimes } from '../lib/sun';
 import { formatCoord, toUTM } from '../lib/geo';
 import { clock, temp, num, meters, weekday } from '../lib/format';
@@ -72,6 +72,16 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
     runoutAt([p]).then(([h]) => alive && setRun(h)).catch(() => {});
     return () => { alive = false; };
   }, [p, hasBulletin]);
+  // Forest at the spot (OpenStreetMap) – only asked when the slope would be too steep
+  const [wood, setWood] = useState<boolean | null>(null);
+  const tooSteep = verdict?.cls === 2;
+  useEffect(() => {
+    setWood(null);
+    if (!tooSteep) return;
+    let alive = true;
+    forestAt([p]).then(([f]) => alive && setWood(f)).catch(() => {});
+    return () => { alive = false; };
+  }, [p, tooSteep]);
   const runText = run && `${run.cls === 2 ? 'Lawinen' : 'Große Lawinen'} aus einem ${run.slope}° steilen ${ASPECT_DE[ASPECTS[aspectIndex(run.aspect)]]}-Hang (${meters(run.ele)}, ${meters(run.dist)} entfernt, ${meters(run.drop)} höher) können diese Stelle erreichen.`;
   // A plan is being drawn: add this place as its next point; otherwise start a new route here
   const appendable = useApp((s) => s.plan.waypoints.length > 0 && !s.plan.imported);
@@ -118,15 +128,17 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
         <LookLinks t={{ lat: p.lat, lon: p.lon, ele, heading: p.heading ?? (slope && slope.slope > 5 ? facing(slope.aspect) : null) }} />
         {slope && verdict && slope.slope >= 20 ? (
           // Below the limit is a neutral fact (info), not a green all-clear
-          <Alert kind={verdict.cls === 2 ? 'danger' : verdict.cls === 1 ? 'warn' : 'info'}>
-            <b>Lawinen-Check: {verdict.cls === 2 ? 'meiden' : verdict.cls === 1 ? 'Grenzbereich' : 'unter der Neigungsgrenze'}</b> – Hang {Math.round(slope.slope)}°, {verdict.limit >= 90 ? `bei Stufe ${verdict.level} keine Neigungsgrenze` : `Grenze ${verdict.limit}° bei Stufe ${verdict.level}`}{verdict.core ? ` (Bericht: Stufe ${verdict.level - 1}, in der Kernzone eine Stufe strenger)` : ''}.
+          <Alert kind={verdict.cls === 2 && !wood && slope.slope < 60 ? 'danger' : verdict.cls ? 'warn' : 'info'}>
+            <b>Lawinen-Check: {slope.slope >= 60 ? 'Fels, zu steil für eine Schneedecke' : verdict.cls === 2 ? (wood ? 'zu steil, aber im Wald' : 'meiden') : verdict.cls === 1 ? 'Grenzbereich' : 'unter der Neigungsgrenze'}</b> – Hang {Math.round(slope.slope)}°, {verdict.limit >= 90 ? `bei Stufe ${verdict.level} keine Neigungsgrenze` : `Grenze ${verdict.limit}° bei Stufe ${verdict.level}`}{verdict.core ? ` (Bericht: Stufe ${verdict.level - 1}, in der Kernzone eine Stufe strenger)` : ''}.
             {verdict.core && <><br /><span className="small">Kernzone: {coreText(verdict.core, (t) => PROBLEMS[t]?.label ?? t)}</span></>}
+            {verdict.cls === 2 && wood && slope.slope < 60 && <><br /><span className="small">Laut OpenStreetMap Wald: Dichter Wald verankert die Schneedecke, lichter Wald, Schneisen und Lichtungen nicht – vor Ort prüfen.</span></>}
+            {slope.slope >= 60 && <><br /><span className="small">Über 60° hält sich kaum Schnee – er rutscht laufend ab. Darunter Rutsche, Eis- und Steinschlag einplanen.</span></>}
           </Alert>
         ) : slope && slope.slope >= 30 && <Alert kind="warn">Steiles Gelände ({Math.round(slope.slope)}°): lawinenrelevant bei entsprechender Schneelage.</Alert>}
         {run && (!verdict || verdict.cls < run.cls) && (
           <Alert kind={run.cls === 2 ? 'danger' : 'warn'}>
             <b>Auslaufbereich{run.cls === 2 ? ' – meiden' : ''}</b>: {runText}
-            <InfoTip label="Wie wird der Auslaufbereich berechnet?"><p>firno sucht Hänge mit 30–60°, die laut Lawinenbericht heute kritisch sind (ab wirksamer Stufe 3), und verfolgt die Lawinenbahn hangabwärts mit dem Pauschalgefälle: rot = Reichweite typischer Schneebretter (α 28°), orange = große Lawinen (α 22°). Wald, Schneemenge und Lawinengröße sind nicht berücksichtigt – eine Orientierung, keine Gefahrenkarte.</p></InfoTip>
+            <InfoTip label="Wie wird der Auslaufbereich berechnet?"><p>firno sucht Hänge mit 30–60°, die laut Lawinenbericht heute kritisch sind (ab wirksamer Stufe 3), und verfolgt die Lawinenbahn hangabwärts mit dem Pauschalgefälle: rot = Reichweite typischer Schneebretter (α 28°), orange = große Lawinen (α 22°). Anrissgebiete im Wald zählen nur für große Lawinen; Bremswirkung des Waldes, Schneemenge und Lawinengröße sind nicht modelliert – eine Orientierung, keine Gefahrenkarte.</p></InfoTip>
           </Alert>
         )}
 

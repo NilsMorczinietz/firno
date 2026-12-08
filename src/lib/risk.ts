@@ -32,18 +32,29 @@ export function aspectIndex(deg: number): number {
   return Math.round((((deg % 360) + 360) % 360) / 45) % 8;
 }
 
-/** Bulletin → parameters. Morning/afternoon are merged conservatively (the higher value in each case). */
-export function riskParams(b: RegionBulletin): RiskParams {
-  const bands: RiskBand[] = b.ratings.filter((r) => r.level > 0).map((r) => ({
+export type Period = 'earlier' | 'later';
+/** Does the bulletin rate morning and afternoon differently (typical for spring: wet snow in the afternoon)? */
+export const hasPeriods = (b: Pick<RegionBulletin, 'ratings' | 'problems'>): boolean =>
+  b.ratings.some((r) => r.period === 'earlier' || r.period === 'later') || b.problems.some((p) => p.period === 'earlier' || p.period === 'later');
+/** Morning ("earlier") or afternoon ("later") of the bulletin for a point in time – the warning services split at noon. */
+export const periodAt = (t: number): Period => (new Date(t).getHours() < 12 ? 'earlier' : 'later');
+
+/** Bulletin → parameters. Without `period` morning and afternoon are merged conservatively (the higher value in each
+ *  case); with `period` only the ratings and problems valid all day or in that part of the day count. */
+export function riskParams(b: RegionBulletin, period?: Period): RiskParams {
+  const inPeriod = (x: { period?: string }) => !period || !x.period || x.period === 'all_day' || x.period === period;
+  const ratings = b.ratings.filter((r) => r.level > 0 && inPeriod(r));
+  const bands: RiskBand[] = (ratings.length ? ratings : b.ratings.filter((r) => r.level > 0)).map((r) => ({
     level: r.level, lo: bound(r.elevation?.lower, b.provider, -1e4), hi: bound(r.elevation?.upper, b.provider, 1e4),
   }));
-  const core: RiskCore[] = b.problems.filter((p) => CORE_PROBLEMS.has(p.type)).map((p) => {
+  const maxLevel = period && ratings.length ? Math.max(...ratings.map((r) => r.level)) : b.maxLevel;
+  const core: RiskCore[] = b.problems.filter((p) => CORE_PROBLEMS.has(p.type) && inPeriod(p)).map((p) => {
     let mask = 0;
     for (const a of p.aspects) { const i = ASPECTS.indexOf(a as (typeof ASPECTS)[number]); if (i >= 0) mask |= 1 << i; }
     if (!p.aspects.length) mask = 255;
     return { mask, lo: bound(p.elevation?.lower, b.provider, -1e4), hi: bound(p.elevation?.upper, b.provider, 1e4), type: p.type };
   });
-  return { bands, core, maxLevel: b.maxLevel };
+  return { bands, core, maxLevel };
 }
 
 /** Danger level at an elevation (without core zone). */
@@ -79,35 +90,63 @@ export function coreText(c: RiskCore, label: (t: string) => string): string {
   return `${label(c.type)} · ${asp} · ${ele}`;
 }
 
-export interface RiskSpan { from: number; to: number; cls: 1 | 2; maxSlope: number; aspect: number; ele: number; limit: number; level: number; core: boolean; path: { lat: number; lon: number }[] }
+export interface RiskSpan {
+  from: number; to: number; cls: 1 | 2; maxSlope: number; aspect: number; ele: number; limit: number; level: number; core: boolean;
+  /** Too steep only inside forest (OpenStreetMap): shown as borderline (cls 1), reported separately. */
+  forest: boolean;
+  path: { lat: number; lon: number }[];
+}
 
-/** Sections of a route that should be avoided according to the method (cls 2) or are borderline (cls 1). Gaps ≤ gap m are merged. */
-export function riskSpans(samples: { d: number; slope: number; aspect: number; lat: number; lon: number; ele: number | null }[], p: RiskParams, gap = 60): RiskSpan[] {
+type RouteSample = { d: number; slope: number; aspect: number; lat: number; lon: number; ele: number | null };
+
+/** Sections of a route that should be avoided according to the method (cls 2) or are borderline (cls 1). Gaps ≤ gap m
+ *  are merged. `p` may differ per sample (morning/afternoon bulletin by passage time). Samples in forest (`forest(i)`)
+ *  that would be too steep count as borderline: dense forest anchors the snowpack, but it is no guarantee. */
+export function riskSpans(samples: RouteSample[], p: RiskParams | ((i: number) => RiskParams), gap = 60, forest: (i: number) => boolean = () => false): RiskSpan[] {
+  const pAt = typeof p === 'function' ? p : () => p;
   const out: RiskSpan[] = [];
   let cur: RiskSpan | null = null;
-  let prev: (typeof samples)[number] | null = null;
+  let prev: RouteSample | null = null;
   let tail: { lat: number; lon: number } | null = null; // first point after the section (so that single-point sections also show up as a line)
   const close = () => { if (cur) { if (tail) cur.path.push(tail); out.push(cur); } cur = null; tail = null; };
-  for (const s of samples) {
-    const v = s.ele == null ? null : judge(p, s.slope, s.ele, s.aspect);
+  samples.forEach((s, i) => {
+    const v = s.ele == null ? null : judge(pAt(i), s.slope, s.ele, s.aspect);
     if (!v || !v.cls) {
       if (cur && !tail) tail = { lat: s.lat, lon: s.lon };
       if (cur && s.d - cur.to > gap) close();
       prev = s;
-      continue;
+      return;
     }
-    if (cur && s.d - cur.to <= gap && (cur.cls === v.cls || v.cls === 2 || cur.cls === 2)) {
+    const wood = v.cls === 2 && forest(i);
+    const cls = (wood ? 1 : v.cls) as 1 | 2;
+    if (cur && s.d - cur.to <= gap && (cur.cls === cls || cls === 2 || cur.cls === 2)) {
       cur.to = s.d; tail = null; cur.path.push({ lat: s.lat, lon: s.lon });
-      if (v.cls === 2) cur.cls = 2;
+      if (cls === 2) cur.cls = 2;
+      if (wood) cur.forest = true;
       if (s.slope > cur.maxSlope) Object.assign(cur, { maxSlope: s.slope, aspect: s.aspect, ele: s.ele!, limit: v.limit, level: v.level, core: !!v.core });
     } else {
       close();
-      cur = { from: s.d, to: s.d, cls: v.cls as 1 | 2, maxSlope: s.slope, aspect: s.aspect, ele: s.ele!, limit: v.limit, level: v.level, core: !!v.core, path: prev ? [{ lat: prev.lat, lon: prev.lon }, { lat: s.lat, lon: s.lon }] : [{ lat: s.lat, lon: s.lon }] };
+      cur = { from: s.d, to: s.d, cls, maxSlope: s.slope, aspect: s.aspect, ele: s.ele!, limit: v.limit, level: v.level, core: !!v.core, forest: wood, path: prev ? [{ lat: prev.lat, lon: prev.lon }, { lat: s.lat, lon: s.lon }] : [{ lat: s.lat, lon: s.lon }] };
     }
     prev = s;
-  }
+  });
   close();
+  for (const sp of out) if (sp.cls === 2) sp.forest = false; // open terrain decides
   return out;
+}
+
+/** Route samples (slope ≥ `minSlope`) inside the aspects and elevations the bulletin names for an avalanche problem. */
+export function problemHits(samples: RouteSample[], prob: { aspects: string[]; elevation?: { lower?: string; upper?: string } }, provider: string, minSlope = 30): { n: number; first: number | null; maxSlope: number } {
+  let mask = 0;
+  for (const a of prob.aspects) { const k = ASPECTS.indexOf(a as (typeof ASPECTS)[number]); if (k >= 0) mask |= 1 << k; }
+  if (!prob.aspects.length) mask = 255;
+  const lo = bound(prob.elevation?.lower, provider, -1e4), hi = bound(prob.elevation?.upper, provider, 1e4);
+  let n = 0, first: number | null = null, maxSlope = 0;
+  for (const s of samples) {
+    if (s.slope < minSlope || s.ele == null || s.ele < lo || s.ele >= hi || !(mask & (1 << aspectIndex(s.aspect)))) continue;
+    n++; first ??= s.d; maxSlope = Math.max(maxSlope, s.slope);
+  }
+  return { n, first, maxSlope };
 }
 
 /** Runout hit of a route point (from the worker): class and the relevant release slope. */

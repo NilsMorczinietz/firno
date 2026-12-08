@@ -90,6 +90,27 @@ export async function runoutAt(pts: { lat: number; lon: number }[], params?: Ris
   })));
   return out;
 }
+/** Are the points inside forest (OpenStreetMap landcover)? null entries: unknown (no map yet / data missing). */
+export async function forestAt(pts: { lat: number; lon: number }[]): Promise<(boolean | null)[]> {
+  if (!protocolsReady || !pts.length) return pts.map(() => null);
+  const groups = new Map<string, number[]>();
+  pts.forEach((p, i) => {
+    const n = 16384, gx = Math.floor(((p.lon + 180) / 360) * n);
+    const s = Math.sin((p.lat * Math.PI) / 180), gy = Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n);
+    const k = `${gx}/${gy}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k)!.push(i);
+  });
+  const out: (boolean | null)[] = pts.map(() => null);
+  const ws = workers();
+  let rr = 0;
+  await Promise.all([...groups.values()].map((idx) => new Promise<void>((res) => {
+    const id = ++seq;
+    pending.set(id, { res: (d) => { (d as boolean[]).forEach((f, k) => { out[idx[k]] = f; }); res(); }, rej: () => res() });
+    ws[rr++ % ws.length].postMessage({ type: 'forest-pts', id, pts: idx.map((i) => [pts[i].lat, pts[i].lon]) });
+  })));
+  return out;
+}
 let riskVersion = 0;
 let riskConfigured = false;
 let resolveRisk: () => void = () => {};
