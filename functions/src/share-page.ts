@@ -20,7 +20,7 @@ interface Share {
 }
 
 // ---------- Helpers ----------
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const nf = (v: number, d = 0) => new Intl.NumberFormat('de-DE', { maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
 const km = (m: number) => (m < 1000 ? `${nf(m)} m` : `${nf(m / 1000, m < 100_000 ? 1 : 0)} km`);
 const dur = (s: number) => { const m = Math.round(s / 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} h`; };
@@ -51,7 +51,8 @@ async function template(): Promise<string> {
 /** Replace the content of a <meta> tag (property= or name=). */
 function setMeta(html: string, key: string, value: string) {
   const re = new RegExp(`(<meta\\s+(?:property|name)="${key.replace(/[:.]/g, '\\$&')}"\\s+content=")[^"]*(")`);
-  return re.test(html) ? html.replace(re, `$1${esc(value)}$2`) : html.replace('</head>', `<meta property="${key}" content="${esc(value)}" />\n</head>`);
+  // Replacer functions, never replacement strings: "$'", "$1" … in user text would otherwise be expanded (HTML injection)
+  return re.test(html) ? html.replace(re, (_, a: string, b: string) => a + esc(value) + b) : html.replace('</head>', () => `<meta property="${key}" content="${esc(value)}" />\n</head>`);
 }
 
 // ---------- Preview image ----------
@@ -84,7 +85,8 @@ function routeSvg(pts: TrackPoint[], box: { x: number; y: number; w: number; h: 
   const lat0 = pts.reduce((s, p) => s + p.lat, 0) / pts.length;
   const kx = Math.cos((lat0 * Math.PI) / 180) * 111_320, ky = 110_540; // meters per degree
   const xs = pts.map((p) => p.lon * kx), ys = pts.map((p) => -p.lat * ky);
-  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < xs.length; i++) { minX = Math.min(minX, xs[i]); maxX = Math.max(maxX, xs[i]); minY = Math.min(minY, ys[i]); maxY = Math.max(maxY, ys[i]); }
   const span = Math.max(maxX - minX, maxY - minY, 300);
   const sc = Math.min(box.w / Math.max(maxX - minX, 1), box.h / Math.max(maxY - minY, 1), box.w / 300);
   const ox = box.x + (box.w - (maxX - minX) * sc) / 2, oy = box.y + (box.h - (maxY - minY) * sc) / 2;
@@ -95,7 +97,7 @@ function routeSvg(pts: TrackPoint[], box: { x: number; y: number; w: number; h: 
   for (let i = 0; i < pts.length; i += step) { const [x, y] = P(i); d.push(`${d.length ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`); }
   const [ex, ey] = P(pts.length - 1); d.push(`L${ex.toFixed(1)} ${ey.toFixed(1)}`);
   // kilometer grid at true scale (1, 2, 5, 10 km …), subtle
-  const stepM = [500, 1000, 2000, 5000, 10_000, 20_000, 50_000].find((s) => span / s <= 7) ?? 100_000;
+  const stepM = [500, 1000, 2000, 5000, 10_000, 20_000, 50_000].find((s) => span / s <= 7) ?? Math.ceil(span / 7 / 100_000) * 100_000; // ≤ ~8 lines per axis
   const grid: string[] = [];
   const gx0 = Math.ceil(minX / stepM) * stepM, gy0 = Math.ceil(minY / stepM) * stepM;
   const gxStart = gx0 - Math.ceil((ox - box.x + 40) / (stepM * sc)) * stepM, gyStart = gy0 - Math.ceil((oy - box.y + 40) / (stepM * sc)) * stepM;
@@ -136,7 +138,9 @@ function profileSvg(pts: TrackPoint[]) {
 }
 
 export function previewPng(s: Share): Buffer {
-  const pts = s.points ? decodeTrack(s.points) : [];
+  // Only plausible points, at most 50 000 (crafted coordinates would otherwise make the grid loop explode)
+  const pts = (s.points && s.points.length < 4_000_000 ? decodeTrack(s.points) : [])
+    .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) <= 85 && Math.abs(p.lon) <= 180).slice(0, 50_000);
   const f = facts(s);
   const [vx, vy, , vh] = WORDMARK.viewBox.split(' ').map(Number);
   const k = 22 / WORDMARK.xHeight; // x-height 22 px
@@ -169,6 +173,7 @@ export function previewPng(s: Share): Buffer {
 
 // ---------- Request ----------
 export const sharePage = onRequest({ region: 'europe-west1', memory: '512MiB', maxInstances: 5 }, async (req, res) => {
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Content-Security-Policy': "frame-ancestors 'self'; object-src 'none'; base-uri 'self'" });
   const m = /^\/s\/([A-Za-z0-9_-]{4,64})(\/vorschau\.png)?\/?$/.exec(req.path);
   const id = m?.[1];
   const snap = id ? await getFirestore().doc(`shares/${id}`).get().catch(() => null) : null;
@@ -178,7 +183,7 @@ export const sharePage = onRequest({ region: 'europe-west1', memory: '512MiB', m
     if (!share) { res.status(404).send('Nicht gefunden'); return; }
     try {
       const png = previewPng(share);
-      res.set('Cache-Control', 'public, max-age=3600, s-maxage=86400').type('png').send(png);
+      res.set('Cache-Control', 'public, max-age=600, s-maxage=3600').type('png').send(png);
     } catch (e) {
       logger.error('Preview image', id, e);
       res.redirect(302, '/og-image.jpg');
@@ -195,10 +200,10 @@ export const sharePage = onRequest({ region: 'europe-west1', memory: '512MiB', m
     const desc = [f.kind, ...f.parts, f.when].filter(Boolean).join(' · ');
     const v = share.updatedAt ?? share.createdAt ?? 0;
     const img = `${origin}/s/${id}/vorschau.png?v=${v}`;
-    html = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`);
+    html = html.replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`);
     // keep shared tours out of search engines
     html = html.replace('</head>', '<meta name="robots" content="noindex" />\n</head>');
-    html = html.replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${origin}/s/${id}$2`);
+    html = html.replace(/(<link rel="canonical" href=")[^"]*(")/, (_, a: string, b: string) => `${a}${origin}/s/${id}${b}`);
     for (const [k, val] of [
       ['description', desc], ['og:title', title], ['og:description', desc], ['og:url', `${origin}/s/${id}`],
       ['og:image', img], ['og:image:type', 'image/png'], ['og:image:alt', `Route „${share.name}“: Verlauf, Eckdaten und Höhenprofil`],

@@ -33,15 +33,32 @@ ok(c?.avalanche === null || (c?.avalanche?.regionId?.startsWith('DE-BY') && c.av
 // 1b) syncShare / syncShareGeometry: share link stays up to date, timestamps only with permission
 const { encodeTrack, decodeTrack } = await import('../../functions/lib/codec.gen.js');
 const timed = [{ lat: 47.5, lon: 10.3, ele: 1000, t: 1765000000000 }, { lat: 47.51, lon: 10.31, ele: 1100, t: 1765000600000 }];
-await db.doc(`users/${uid}/tracks/t2`).set({ kind: 'plan', name: 'Old', date, shareId: 's2', shareTimes: false, markers: [], notes: '' });
+await db.doc(`users/${uid}/tracks/t2`).set({ kind: 'plan', name: 'Old', date, shareId: 'share00002', shareTimes: false, markers: [], notes: '' });
 await db.doc(`users/${uid}/tracks/t2/data/geo`).set({ points: encodeTrack(timed.map((p) => ({ ...p, t: null }))) });
-await db.doc('shares/s2').set({ ownerUid: uid, trackId: 't2', name: 'Old', points: 'x', notes: '' });
+await db.doc('shares/share00002').set({ ownerUid: uid, trackId: 't2', name: 'Old', points: 'x', notes: '' });
 await db.doc(`users/${uid}/tracks/t2`).update({ name: 'New (by editor)', notes: 'Meet at 8 am' });
-const synced = await waitFor(async () => { const d = (await db.doc('shares/s2').get()).data(); return d?.name === 'New (by editor)' ? d : null; });
+const synced = await waitFor(async () => { const d = (await db.doc('shares/share00002').get()).data(); return d?.name === 'New (by editor)' ? d : null; });
 ok(synced?.notes === 'Meet at 8 am', `syncShare: name/notes updated in link (${synced?.name})`);
 await db.doc(`users/${uid}/tracks/t2/data/geo`).set({ points: encodeTrack(timed) });
-const geoSynced = await waitFor(async () => { const d = (await db.doc('shares/s2').get()).data(); return d?.points && d.points !== 'x' ? d : null; });
+const geoSynced = await waitFor(async () => { const d = (await db.doc('shares/share00002').get()).data(); return d?.points && d.points !== 'x' ? d : null; });
 ok(geoSynced && decodeTrack(geoSynced.points).length === 2 && decodeTrack(geoSynced.points).every((p) => p.t == null), 'syncShareGeometry: new geometry in link, without timestamps');
+// A tour pointing its shareId at someone else's share must not overwrite it
+await db.doc('shares/foreign001').set({ ownerUid: 'victim', trackId: 'v1', name: 'Victim tour', points: 'x', notes: '' });
+await db.doc(`users/${uid}/tracks/t3`).set({ kind: 'plan', name: 'Attacker', date, shareId: 'foreign001', markers: [], notes: '' });
+await db.doc(`users/${uid}/tracks/t3`).update({ name: 'Hijacked', notes: 'evil' });
+await new Promise((r) => setTimeout(r, 4000));
+ok((await db.doc('shares/foreign001').get()).data()?.name === 'Victim tour', 'syncShare: foreign share not overwritten');
+
+// 1d) Share page: "$'"/"$1" patterns in a tour name must not break out of the meta tags (HTML injection)
+const payload = "$'$1$2 style=display:block oncontentvisibilityautostatechange=alert(1) x=";
+await db.doc('shares/xsstest01').set({ ownerUid: uid, trackId: 'x', name: payload, points: encodeTrack(timed), notes: '' });
+const page = await (await fetch('http://127.0.0.1:5001/demo-firno/europe-west1/sharePage/s/xsstest01')).text();
+const metas = page.match(/<meta[^>]*>/g) ?? [];
+ok(!/oncontentvisibilityautostatechange=alert/.test(page.replace(/content="[^"]*"/g, '').replace(/<title>[^<]*<\/title>/, '')) && page.includes('&#39;$1$2'), 'sharePage: tour name stays inside attribute values / title text');
+ok(metas.every((m) => !/\son\w+=/.test(m.replace(/content="[^"]*"/g, ''))), 'sharePage: no injected event handlers in meta tags');
+const png = await fetch('http://127.0.0.1:5001/demo-firno/europe-west1/sharePage/s/xsstest01/vorschau.png');
+ok(png.status === 200 && png.headers.get('content-type')?.includes('png'), `sharePage: preview image renders (${png.status})`);
+ok(png.headers.get('x-frame-options') === 'SAMEORIGIN', 'sharePage: security headers set');
 
 // 1c) Another person's tour that the user co-edits: remove the user on account deletion
 await db.doc('users/owner2/tracks/x1').set({ kind: 'track', name: 'Other', editors: [uid, 'someone'], editorNames: { [uid]: 'Test', someone: 'S' } });

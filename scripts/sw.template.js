@@ -73,7 +73,8 @@ self.addEventListener('fetch', (e) => {
 async function navigate(req) {
   try {
     const res = await withTimeout(fetch(req), 6000);
-    if (res.ok) caches.open(SHELL).then((c) => c.put('/', res.clone())).catch(() => {});
+    // Only the app's own routes are the offline shell – not share pages (/s/…), which carry the share's meta tags
+    if (res.ok && !new URL(req.url).pathname.startsWith('/s/')) caches.open(SHELL).then((c) => c.put('/', res.clone())).catch(() => {});
     return res;
   } catch {
     return (await caches.match('/', { ignoreSearch: true })) ?? Response.error();

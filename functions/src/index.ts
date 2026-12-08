@@ -175,6 +175,14 @@ export const deleteAccount = onCall({ region: 'europe-west3', enforceAppCheck: f
 const SHARE_FIELDS = ['name', 'date', 'kind', 'condition', 'activity', 'stats', 'markers', 'notes', 'plan'] as const;
 type TrackData = Record<string, unknown> & { shareId?: string | null; shareTimes?: boolean };
 
+/** The share only follows the tour it was created from: otherwise anyone could point their tour's shareId at a foreign share. */
+async function ownShare(shareId: unknown, uid: string, tid: string) {
+  if (typeof shareId !== 'string' || !/^[A-Za-z0-9_-]{4,64}$/.test(shareId)) return null;
+  const ref = db.doc(`shares/${shareId}`);
+  const s = (await ref.get()).data();
+  return s && s.ownerUid === uid && s.trackId === tid ? ref : null;
+}
+
 export const syncShare = onDocumentWritten({ document: 'users/{uid}/tracks/{tid}', region: 'europe-west1' }, async (event) => {
   const after = event.data?.after.data() as TrackData | undefined;
   const before = event.data?.before.data() as TrackData | undefined;
@@ -184,7 +192,9 @@ export const syncShare = onDocumentWritten({ document: 'users/{uid}/tracks/{tid}
   const patch: Record<string, unknown> = {};
   for (const k of changed) patch[k] = after[k] ?? (k === 'notes' ? '' : FieldValue.delete());
   patch.updatedAt = Date.now();
-  await db.doc(`shares/${after.shareId}`).update(patch).catch((e) => logger.warn('syncShare', after.shareId, e));
+  const ref = await ownShare(after.shareId, event.params.uid, event.params.tid);
+  if (!ref) { logger.warn('syncShare: share not owned by this tour', after.shareId); return; }
+  await ref.update(patch).catch((e) => logger.warn('syncShare', after.shareId, e));
 });
 
 export const syncShareGeometry = onDocumentWritten({ document: 'users/{uid}/tracks/{tid}/data/{docId}', region: 'europe-west1' }, async (event) => {
@@ -192,9 +202,12 @@ export const syncShareGeometry = onDocumentWritten({ document: 'users/{uid}/trac
   if (!geo?.points || !event.data?.before.exists) return; // newly created: no share exists yet
   const track = (await db.doc(`users/${event.params.uid}/tracks/${event.params.tid}`).get()).data() as TrackData | undefined;
   if (!track?.shareId) return;
+  if (event.params.docId !== 'geo') return;
+  const ref = await ownShare(track.shareId, event.params.uid, event.params.tid);
+  if (!ref) { logger.warn('syncShareGeometry: share not owned by this tour', track.shareId); return; }
   let points = geo.points;
   if (!track.shareTimes) points = encodeTrack(decodeTrack(points).map((p) => ({ ...p, t: null })));
-  await db.doc(`shares/${track.shareId}`).update({ points, updatedAt: Date.now() }).catch((e) => logger.warn('syncShareGeometry', track.shareId, e));
+  await ref.update({ points, updatedAt: Date.now() }).catch((e) => logger.warn('syncShareGeometry', track.shareId, e));
 });
 
 // ---------- 5) Preview of shared routes (hosting rewrite /s/**) ----------

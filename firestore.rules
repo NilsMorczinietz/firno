@@ -78,7 +78,10 @@ service cloud.firestore {
         && request.resource.data.points.size() < 900000;
       allow update: if signedIn()
         && resource.data.ownerUid == request.auth.uid
-        && request.resource.data.ownerUid == request.auth.uid;
+        && request.resource.data.ownerUid == request.auth.uid
+        && validName(request.resource.data.name)
+        && request.resource.data.points is string
+        && request.resource.data.points.size() < 900000;
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
     }
 
