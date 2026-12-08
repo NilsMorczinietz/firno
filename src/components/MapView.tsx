@@ -35,7 +35,6 @@ function WeatherSpots({ map }: { map: MLMap }) {
   const loadedAt = useRef(new Map<string, number>());
   useEffect(() => {
     if (!on) return;
-    let alive = true;
     const load = () => {
       if (modeOf(map.getZoom()) === 'off') return;
       const b = map.getBounds();
@@ -45,13 +44,15 @@ function WeatherSpots({ map }: { map: MLMap }) {
         && now - (loadedAt.current.get(s.id) ?? 0) > 20 * 60_000);
       if (!need.length) return;
       for (const s of need) loadedAt.current.set(s.id, now);
-      forecastSpots(need).then((d) => { if (alive) setData((old) => new Map([...(old ?? []), ...d])); })
+      // Always keep the result: the spots are marked as loaded, so discarding it (effect re-run while the request
+      // was in flight, e.g. layer toggled or StrictMode) would leave them blank for 20 min.
+      forecastSpots(need).then((d) => setData((old) => new Map([...(old ?? []), ...d])))
         .catch(() => { for (const s of need) loadedAt.current.delete(s.id); });
     };
     load();
     map.on('moveend', load);
     const t = setInterval(load, 20 * 60_000);
-    return () => { alive = false; map.off('moveend', load); clearInterval(t); };
+    return () => { map.off('moveend', load); clearInterval(t); };
   }, [on, map]);
 
   useEffect(() => {
@@ -80,7 +81,7 @@ function WeatherSpots({ map }: { map: MLMap }) {
       const r = createRoot(card);
       r.render(<SpotCard name={s.name} ele={s.ele} f={f} compact={compact} />);
       roots.current.push(r);
-      card.addEventListener('click', (e) => { e.stopPropagation(); useApp.getState().setInspect({ lat: s.lat, lon: s.lon }); });
+      card.addEventListener('click', (e) => { e.stopPropagation(); useApp.getState().setInspect({ lat: s.lat, lon: s.lon, name: s.name, ele: s.ele }); });
       root.append(card, Object.assign(document.createElement('div'), { className: 'spot-line' }), Object.assign(document.createElement('div'), { className: 'spot-dot' }));
       markers.current.push(new maplibregl.Marker({ element: root, anchor: 'bottom', subpixelPositioning: true }).setLngLat([s.lon, s.lat]).addTo(map));
     }

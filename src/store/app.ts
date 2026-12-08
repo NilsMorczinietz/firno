@@ -42,7 +42,8 @@ export type Dialog =
 export interface ImportItem { id: string; fileName: string; name: string; date: string; points: TrackPoint[]; isRoute: boolean; /** done or planned – selectable in the import dialog */ kind: 'track' | 'plan'; hasTime: boolean; condition: Condition; activity: Activity; error?: string; warn?: string; waypoints: { lat: number; lon: number; ele: number | null; name: string; desc?: string }[] }
 
 /** Place info: `name` from the search, `heading` = view direction for the "Ansehen" links */
-export interface Inspect { lat: number; lon: number; heading?: number; name?: string }
+/** Place info. `ele`: known height of the named place (summit, valley town) – used for title and forecast instead of the terrain model. */
+export interface Inspect { lat: number; lon: number; heading?: number; name?: string; ele?: number }
 
 export interface PlanState {
   name: string;

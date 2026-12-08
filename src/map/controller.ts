@@ -227,11 +227,12 @@ function applyVisibility() {
   // Note: map.isStyleLoaded() is false while tiles are loading – hence our own flag.
   if (!map || !styleReady) return;
   const s = useApp.getState();
-  for (const l of map.getStyle().layers) {
-    const md = (l as { metadata?: { g?: LayerId; b?: string } }).metadata;
+  // getLayersOrder + getLayer instead of getStyle(): no serialisation of the whole style on every toggle/slider input
+  for (const id of map.getLayersOrder()) {
+    const md = (map.getLayer(id) as { metadata?: { g?: LayerId; b?: string } } | undefined)?.metadata;
     if (!md) continue;
     const v = layerOn(md, s) ? 'visible' : 'none';
-    if (map.getLayoutProperty(l.id, 'visibility') !== v) map.setLayoutProperty(l.id, 'visibility', v);
+    if (map.getLayoutProperty(id, 'visibility') !== v) map.setLayoutProperty(id, 'visibility', v);
   }
   if (s.layers.sunshade && map.getLayer('hillshade')) {
     const c = map.getCenter();

@@ -111,6 +111,17 @@ function parse(raw: { bulletins: RawBulletin[]; customData?: { ALBINA?: { genera
   return out;
 }
 
+// Bulletins known to be missing (service out of season, next day not yet published) – remembered for 30 min in this
+// browser tab, so every start doesn't repeat the same 404s
+const MISSING_KEY = 'firno:aval-missing', MISSING_TTL = 30 * 60_000;
+const missingMap = (): Record<string, number> => { try { return JSON.parse(sessionStorage.getItem(MISSING_KEY) ?? '{}'); } catch { return {}; } };
+const isMissing = (k: string) => Date.now() - (missingMap()[k] ?? 0) < MISSING_TTL;
+const markMissing = (k: string) => {
+  const now = Date.now();
+  const m = Object.fromEntries(Object.entries(missingMap()).filter(([, t]) => now - t < MISSING_TTL));
+  try { sessionStorage.setItem(MISSING_KEY, JSON.stringify({ ...m, [k]: now })); } catch { /* ignore */ }
+};
+
 let regionsPromise: Promise<GeoJSON.FeatureCollection> | null = null;
 export function avalancheRegions(): Promise<GeoJSON.FeatureCollection> {
   regionsPromise ??= getJSON<GeoJSON.FeatureCollection>('/data/avalanche-regions.geojson', { source: 'Lawinenregionen' }).catch((e) => { regionsPromise = null; throw e; });
@@ -119,8 +130,10 @@ export function avalancheRegions(): Promise<GeoJSON.FeatureCollection> {
 
 /** `providers`: load only these services (e.g. the ones a route touches) – default all. */
 export async function loadAvalancheReport(date?: string, providers: string[] = Object.keys(PROVIDERS)): Promise<AvalancheReport> {
-  const fc = await avalancheRegions();
-  const names = new Map(fc.features.map((f) => [String(f.properties!.id), String(f.properties!.name)]));
+  // Regions (only needed for the names) load in parallel with the bulletins – not before them
+  const regions = avalancheRegions();
+  regions.catch(() => {}); // awaited below
+  type Raw = { bulletins: RawBulletin[] };
   const dates = date ? [date] : candidateDates();
   const byRegion = new Map<string, RegionBulletin>();
   const missing: string[] = [];
@@ -129,27 +142,37 @@ export async function loadAvalancheReport(date?: string, providers: string[] = O
   const results = await Promise.all(providers.filter((x) => x in PROVIDERS).map(async (prov) => {
     if (prov === 'CH' && !date) { // SLF directly: always the currently valid bulletin (published at 5 pm for the next day, updated at 8 am)
       try {
-        const raw = await getJSON<{ bulletins: RawBulletin[] }>('https://aws.slf.ch/api/bulletin/caaml/de/json', { ttl: 15 * 60_000, source: PROVIDERS.CH.name });
-        return { prov, rows: parse(raw, prov, names), d: null as string | null };
+        const raw = await getJSON<Raw>('https://aws.slf.ch/api/bulletin/caaml/de/json', { ttl: 15 * 60_000, source: PROVIDERS.CH.name });
+        return { prov, raw: raw as Raw | null, d: null as string | null };
       } catch { /* fall back to avalanche.report */ }
     }
     for (const d of dates) {
+      if (isMissing(`${d}-${prov}`)) continue;
       try {
-        const raw = await getJSON<{ bulletins: RawBulletin[] }>(`https://static.avalanche.report/eaws_bulletins/${d}/${d}-${prov}.json`, { ttl: 15 * 60_000, source: PROVIDERS[prov].name });
-        return { prov, rows: parse(raw, prov, names), d };
+        // German text first (most services publish it), the English original as fallback
+        const url = (lang: string) => `https://static.avalanche.report/eaws_bulletins/${d}/${d}-${prov}${lang}.json`;
+        const opts = { ttl: 15 * 60_000, source: PROVIDERS[prov].name };
+        const raw = await getJSON<Raw>(url('.de'), opts).catch((e) => {
+          if (e instanceof NetError && e.kind === 'notfound') return getJSON<Raw>(url(''), opts);
+          throw e;
+        });
+        return { prov, raw, d };
       } catch (e) {
+        if (e instanceof NetError && e.kind === 'notfound') markMissing(`${d}-${prov}`);
         if (!(e instanceof NetError) || e.kind !== 'notfound') {
           if (providers.length > 2 && (prov === 'DE-BY' || prov === 'AT-07')) throw e; // Core area: show the error; otherwise just "missing"
-          return { prov, rows: null, d: null };
+          return { prov, raw: null, d: null };
         }
       }
     }
-    return { prov, rows: null, d: null };
+    return { prov, raw: null, d: null };
   }));
+  const fc = await regions;
+  const names = new Map(fc.features.map((f) => [String(f.properties!.id), String(f.properties!.name)]));
   for (const r of results) {
-    if (!r.rows) { missing.push(r.prov); continue; }
+    if (!r.raw) { missing.push(r.prov); continue; }
     // the region's own service takes precedence over the copy in a neighbouring file
-    for (const rb of r.rows) if (!byRegion.has(rb.regionId) || rb.provider === r.prov) byRegion.set(rb.regionId, rb);
+    for (const rb of parse(r.raw, r.prov, names)) if (!byRegion.has(rb.regionId) || rb.provider === r.prov) byRegion.set(rb.regionId, rb);
     if (r.d && (r.prov === 'DE-BY' || providers.length <= 2)) usedDate = r.d;
   }
   return { date: usedDate, byRegion, missing };

@@ -3,11 +3,14 @@ import type { Map as MLMap } from 'maplibre-gl';
 
 const PR = 2;
 
+// One shared CPU-backed canvas: a GPU canvas per icon would force a GPU readback (getImageData) for every icon,
+// which measured ~1.5 s of main-thread time at startup on weak devices.
+let cv: HTMLCanvasElement | null = null;
 function make(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
-  const cv = document.createElement('canvas');
-  cv.width = w * PR; cv.height = h * PR;
-  const c = cv.getContext('2d')!;
-  c.scale(PR, PR);
+  cv ??= document.createElement('canvas');
+  cv.width = w * PR; cv.height = h * PR; // also resets the context state
+  const c = cv.getContext('2d', { willReadFrequently: true })!;
+  c.setTransform(PR, 0, 0, PR, 0, 0);
   draw(c);
   return c.getImageData(0, 0, w * PR, h * PR);
 }

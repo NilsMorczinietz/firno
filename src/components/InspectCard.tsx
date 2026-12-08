@@ -48,7 +48,7 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
       setEle(e);
       slopeAt(p.lat, p.lon).then((s) => alive && setSlope(s)).catch(() => {});
       regionAt(p.lat, p.lon).then((r) => alive && setRegion(r)).catch(() => {});
-      forecastAt(p.lat, p.lon, e, ctrl.signal).then((f) => alive && setFc(f)).catch((er) => alive && setErr(friendlyError(er)));
+      forecastAt(p.lat, p.lon, p.ele ?? e, ctrl.signal).then((f) => alive && setFc(f)).catch((er) => alive && setErr(friendlyError(er)));
     })();
     return () => { alive = false; ctrl.abort(); };
   }, [p, retry]);
@@ -89,8 +89,9 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
     catch { toast({ kind: 'warn', text: 'Kopieren nicht möglich – bitte Koordinaten markieren.' }); }
   };
 
+  const placeEle = p.ele ?? ele;
   const title = p.name
-    ? <h3>{p.name}{ele != null && <span className="muted" style={{ fontWeight: 500 }}> · {meters(ele)}</span>}</h3>
+    ? <h3>{p.name}{placeEle != null && <span className="muted" style={{ fontWeight: 500 }}> · {meters(placeEle)}</span>}</h3>
     : <h3>{ele != null ? `${meters(ele)} ü. NN` : 'Ort'}</h3>;
   const buttons = (
     <>
