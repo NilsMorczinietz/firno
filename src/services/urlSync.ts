@@ -27,7 +27,9 @@ export function startUrlSync() {
   useApp.subscribe((s, p) => {
     // A tour from the URL that isn't (or no longer) in the list – deleted, or someone else's: back to the list
     if (s.selectedId && s.tracksLoaded && !s.path.startsWith('/s/') && !s.tracks.some((t) => t.id === s.selectedId)) { s.select(null); return; }
-    if (s.tab !== p.tab || s.selectedId !== p.selectedId || s.inspect !== p.inspect || s.layers !== p.layers || s.basemap !== p.basemap || s.focus !== p.focus || s.path !== p.path) schedule();
+    // State changes go into the URL at once (a quick reload must not lose them); map moves are debounced
+    if (s.tab !== p.tab || s.selectedId !== p.selectedId || s.inspect !== p.inspect || s.layers !== p.layers || s.basemap !== p.basemap || s.path !== p.path) { clearTimeout(timer); write(); }
+    else if (s.focus !== p.focus) schedule();
   });
   window.addEventListener('popstate', () => {
     const u = parseUrl(location);
@@ -36,4 +38,5 @@ export function startUrlSync() {
     useApp.setState({ path: location.pathname, tab: u.tab, selectedId: u.tab !== 'map' ? u.selectedId : null, selectedPoints: null, inspect: u.inspect });
   });
   schedule();
+  window.addEventListener('pagehide', write);
 }

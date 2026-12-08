@@ -37,6 +37,23 @@ test('tabs switch between map layers, tours and planning', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('each tab has its own URL; tab, map view and base map survive a reload; back goes to the previous tab', async ({ page }) => {
+  const errors = trackErrors(page);
+  await openApp(page, '/?grundkarte=winter#12.50/47.50000/11.00000');
+  const tabs = page.getByRole('tablist', { name: 'Bereiche' });
+  await tabs.getByRole('tab', { name: /Planen/ }).click();
+  await expect(page).toHaveURL(/\/planen\?.*grundkarte=winter.*#12\.50\/47\.50000\/11\.00000/);
+  await page.reload();
+  await page.waitForFunction(() => performance.getEntriesByName('firno:map-idle').length > 0, null, { timeout: 90_000 });
+  await expect(page.getByRole('heading', { name: 'Tour planen' })).toBeVisible();
+  await expect(page).toHaveURL(/#12\.50\/47\.50000\/11\.00000/);
+  await tabs.getByRole('tab', { name: /Touren/ }).click();
+  await expect(page).toHaveURL(/\/touren\?/);
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Tour planen' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('legal and info pages load', async ({ page }) => {
   for (const [path, title] of [['/impressum', /Impressum/], ['/quellen', /Quellen/], ['/hilfe', /Hilfe/]] as const) {
     await page.goto(path);
