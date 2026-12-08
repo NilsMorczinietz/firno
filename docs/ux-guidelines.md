@@ -405,8 +405,8 @@ Source: [web.dev – Core Web Vitals Thresholds](https://web.dev/articles/defini
   centrally in one configuration file.
 
 ### 9.2 Emergency numbers
-- „Notruf“ (emergency call) always reachable: account menu („Notruf & Standort“), place info, plan panel, key N.
-  No emergency button in the top bar (owner decision 2026-12-08).
+- „Notruf“ (emergency call) reachable from place info, track detail, plan panel and key N.
+  No emergency button in the top bar and no entry in the account menu (owner decision 2026-12-08).
 - Content: **112** (European emergency number, DE and AT; in Bavaria directly to the integrated control center including
   mountain rescue), **140** (alpine emergency/mountain rescue Austria), 144 (ambulance AT).
   Numbers as `tel:` links, at least 48 px tall.

@@ -76,7 +76,7 @@ export interface PlanState {
 }
 
 const LS_KEY = 'firno.ui.v2';
-type Persisted = { /** Version of the default layers (2 = avalanche check; 3 = 2026-12-07, no longer forces a layer) */ defaultsV?: number; layers: Record<LayerId, boolean>; basemap: Basemap; theme: Theme; exaggeration: number; /** Elevation profile at the bottom expanded */ profileOpen?: boolean; view?: { center: [number, number]; zoom: number; pitch: number; bearing: number } };
+type Persisted = { /** Version of the default layers (2 = avalanche check on; 4 = 2026-12-08 forest and wildlife areas off once, after forest had been forced on with 3) */ defaultsV?: number; layers: Record<LayerId, boolean>; basemap: Basemap; theme: Theme; exaggeration: number; /** Elevation profile at the bottom expanded */ profileOpen?: boolean; view?: { center: [number, number]; zoom: number; pitch: number; bearing: number } };
 
 /** On first visit: light theme (regardless of the system setting). */
 export const DEFAULT_THEME: Theme = 'light';
@@ -204,7 +204,7 @@ export const useApp = create<AppState>((set, get) => ({
   // Layers and base map from the URL (reload, copied link), otherwise the saved selection
   layers: initialUrl.layers
     ? { ...DEFAULT_LAYERS, ...Object.fromEntries(Object.entries(initialUrl.layers).filter(([k]) => k in DEFAULT_LAYERS)), terrain3d: false }
-    : { ...DEFAULT_LAYERS, ...(persisted.layers ?? {}), ...((persisted.defaultsV ?? 1) < 2 ? { risk: true } : {}), terrain3d: false }, // always start in 2D, even if the last session ended in 3D
+    : { ...DEFAULT_LAYERS, ...(persisted.layers ?? {}), ...((persisted.defaultsV ?? 1) < 2 ? { risk: true } : {}), ...((persisted.defaultsV ?? 1) < 4 ? { forest: false, wildlife: false } : {}), terrain3d: false }, // always start in 2D, even if the last session ended in 3D
   basemap: (initialUrl.basemap && BASEMAP_IDS.includes(initialUrl.basemap as Basemap) ? initialUrl.basemap as Basemap : null) ?? migrateBasemap(persisted.basemap) ?? defaultBasemap(persisted.theme),
   exaggeration: persisted.exaggeration ?? 1.3,
   sunHour: new Date().getHours() + new Date().getMinutes() / 60,
@@ -291,7 +291,7 @@ function persistUi() {
   clearTimeout(saveTimer);
   const s = useApp.getState();
   try {
-    localStorage.setItem(LS_KEY, JSON.stringify({ ...loadPersisted(), defaultsV: 3, layers: s.layers, basemap: s.basemap, theme: s.theme, exaggeration: s.exaggeration, profileOpen: s.profileOpen } satisfies Partial<Persisted>));
+    localStorage.setItem(LS_KEY, JSON.stringify({ ...loadPersisted(), defaultsV: 4, layers: s.layers, basemap: s.basemap, theme: s.theme, exaggeration: s.exaggeration, profileOpen: s.profileOpen } satisfies Partial<Persisted>));
   } catch { /* private mode */ }
 }
 useApp.subscribe((s, prev) => {
