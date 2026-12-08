@@ -104,6 +104,7 @@ function listen(f: Awaited<ReturnType<typeof fb>>) {
       providers: u.providerData.map((p) => p.providerId),
     });
     startFeed(u.uid);
+    if (!u.emailVerified) watchVerified();
     void applyProfile(u.uid, pendingName || u.displayName || u.email?.split('@')[0] || 'Bergfreund:in', () => current === u.uid);
   });
 }
@@ -165,6 +166,37 @@ export async function signInGoogle() {
   }
 }
 
+/** Where the "Weiter" button of Firebase's confirmation page leads (continue URL; the domain must be authorized). */
+function continueTo(path: string) {
+  const o = location.origin;
+  const base = /^(https:\/\/(firno\.de|firno-de\.web\.app)|http:\/\/localhost(:\d+)?)$/.test(o) ? o : 'https://firno.de';
+  return { url: base + path };
+}
+/** Retry without the continue URL only if Firebase rejects that URL (other errors are passed on). */
+const orPlain = <T,>(plain: () => Promise<T>) => (e: unknown): Promise<T> =>
+  (/continue-uri|unauthorized-domain/.test((e as { code?: string })?.code ?? '') ? plain() : Promise.reject(e));
+
+/** Email confirmed via the link (usually in another tab): Firebase only notices on a reload of the user – do that at
+ *  start and whenever firno becomes visible again, and update the account page. */
+let verifyListener = false;
+async function refreshVerified() {
+  const f = await fb();
+  const u = f.auth.currentUser;
+  if (!u || u.emailVerified || !u.providerData.some((p) => p.providerId === 'password')) return;
+  try { await f.reload(u); } catch { return; }
+  const cur = useApp.getState().user;
+  if (u.emailVerified && cur?.uid === u.uid && !cur.emailVerified) {
+    useApp.getState().setUser({ ...cur, emailVerified: true });
+    toast({ kind: 'success', text: 'E-Mail-Adresse bestätigt.' });
+  }
+}
+function watchVerified() {
+  void refreshVerified();
+  if (verifyListener) return;
+  verifyListener = true;
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refreshVerified(); });
+}
+
 export const signInEmail = async (email: string, pw: string) => { const f = await fb(); return f.signInWithEmailAndPassword(f.auth, email.trim(), pw); };
 
 export async function register(name: string, email: string, pw: string) {
@@ -172,15 +204,16 @@ export async function register(name: string, email: string, pw: string) {
   pendingName = name.trim() || null;
   const cred = await f.createUserWithEmailAndPassword(f.auth, email.trim(), pw);
   if (name.trim()) await f.updateProfile(cred.user, { displayName: name.trim() });
-  await f.sendEmailVerification(cred.user).catch(() => {});
+  await f.sendEmailVerification(cred.user, continueTo('/konto')).catch(orPlain(() => f.sendEmailVerification(cred.user))).catch(() => {});
   return cred.user;
 }
 
-export const resetPassword = async (email: string) => { const f = await fb(); return f.sendPasswordResetEmail(f.auth, email.trim()); };
+export const resetPassword = async (email: string) => { const f = await fb(); return f.sendPasswordResetEmail(f.auth, email.trim(), continueTo('/')).catch(orPlain(() => f.sendPasswordResetEmail(f.auth, email.trim()))); };
 
 export async function resendVerification() {
   const f = await fb();
-  if (f.auth.currentUser) await f.sendEmailVerification(f.auth.currentUser);
+  const u = f.auth.currentUser;
+  if (u) await f.sendEmailVerification(u, continueTo('/konto')).catch(orPlain(() => f.sendEmailVerification(u)));
 }
 
 export async function signOut() {
