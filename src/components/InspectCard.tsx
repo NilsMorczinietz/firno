@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { X, Copy, Route, Phone, Wind, Snowflake, Thermometer, Mountain } from 'lucide-react';
-import { useApp, toast } from '../store/app';
+import { X, Copy, Route, Phone, Wind, Snowflake, Thermometer, Mountain, MapPinPlus } from 'lucide-react';
+import { useApp, toast, type Inspect } from '../store/app';
 import { elevationAt, slopeAt, aspectName } from '../lib/dem';
 import { facing } from '../lib/lookAt';
 import { forecastAt, weatherLabel, windDirName, type Forecast } from '../services/weather';
@@ -11,12 +11,11 @@ import { sunTimes } from '../lib/sun';
 import { formatCoord, toUTM } from '../lib/geo';
 import { clock, temp, num, meters, weekday } from '../lib/format';
 import { friendlyError } from '../lib/net';
-import { addWaypoint } from '../services/planner';
+import { addWaypoint, clearPlan, confirmReplacePlan } from '../services/planner';
 import { WxIcon, DangerBadge, InfoTip, Alert, DriftNote, LookLinks } from './ui';
 
 import type { SheetHeadProps } from './useSheet';
 import { useIsMobile } from '../hooks';
-import type { LatLon } from '../lib/geo';
 
 /** Floating place info (desktop/tablet). On the phone the sidebar shows it as a sheet. */
 export function InspectCard() {
@@ -27,7 +26,7 @@ export function InspectCard() {
 }
 
 /** Place info; with `head` as the content of the bottom sheet (draggable header, summary for the collapsed stop). */
-export function InspectView({ p, head }: { p: LatLon & { heading?: number }; head?: SheetHeadProps }) {
+export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) {
   const setInspect = useApp((s) => s.setInspect);
   const report = useApp((s) => s.avalanche);
   const openDialog = useApp((s) => s.openDialog);
@@ -74,12 +73,25 @@ export function InspectView({ p, head }: { p: LatLon & { heading?: number }; hea
     return () => { alive = false; };
   }, [p, hasBulletin]);
   const runText = run && `${run.cls === 2 ? 'Lawinen' : 'Große Lawinen'} aus einem ${run.slope}° steilen ${ASPECT_DE[ASPECTS[aspectIndex(run.aspect)]]}-Hang (${meters(run.ele)}, ${meters(run.dist)} entfernt, ${meters(run.drop)} höher) können diese Stelle erreichen.`;
+  // A plan is being drawn: add this place as its next point; otherwise start a new route here
+  const appendable = useApp((s) => s.plan.waypoints.length > 0 && !s.plan.imported);
+  const toPlan = (fresh: boolean) => {
+    const go = () => {
+      const s = useApp.getState();
+      if (fresh && s.plan.imported) clearPlan(); // replaces an opened GPX route; a route not started yet keeps its settings
+      s.setTab('plan'); s.setPlan({ drawing: true }); addWaypoint({ lat: p.lat, lon: p.lon }); s.setInspect(null);
+      if (!fresh) toast({ kind: 'success', text: p.name ? `„${p.name}“ zur Route hinzugefügt.` : 'Punkt zur Route hinzugefügt.' });
+    };
+    if (fresh) confirmReplacePlan(go); else go();
+  };
   const copy = async () => {
     try { await navigator.clipboard.writeText(`${formatCoord(p.lat, p.lon)} (UTM ${toUTM(p.lat, p.lon)})`); toast({ kind: 'success', text: 'Koordinaten kopiert.' }); }
     catch { toast({ kind: 'warn', text: 'Kopieren nicht möglich – bitte Koordinaten markieren.' }); }
   };
 
-  const title = <h3>{ele != null ? `${meters(ele)} ü. NN` : 'Ort'}</h3>;
+  const title = p.name
+    ? <h3>{p.name}{ele != null && <span className="muted" style={{ fontWeight: 500 }}> · {meters(ele)}</span>}</h3>
+    : <h3>{ele != null ? `${meters(ele)} ü. NN` : 'Ort'}</h3>;
   const buttons = (
     <>
       <button type="button" className="btn ghost icon sm" onClick={copy} aria-label="Koordinaten kopieren"><Copy size={16} /></button>
@@ -88,7 +100,9 @@ export function InspectView({ p, head }: { p: LatLon & { heading?: number }; hea
   );
   const actions = (
     <div className="toolbar">
-      <button type="button" className="btn sm" onClick={() => { const s = useApp.getState(); s.setTab('plan'); s.setPlan({ drawing: true }); addWaypoint(p); s.setInspect(null); }}><Route size={16} /> Route ab hier</button>
+      {appendable
+        ? <button type="button" className="btn sm" onClick={() => toPlan(false)}><MapPinPlus size={16} /> Als nächsten Punkt</button>
+        : <button type="button" className="btn sm" onClick={() => toPlan(true)}><Route size={16} /> Route ab hier</button>}
       <button type="button" className="btn sm" onClick={() => openDialog({ type: 'emergency', lat: p.lat, lon: p.lon })}><Phone size={16} /> Notfall</button>
     </div>
   );

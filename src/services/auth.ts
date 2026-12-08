@@ -98,6 +98,9 @@ async function applyProfile(uid: string, fallbackName: string, stillCurrent: () 
     return;
   }
   useApp.getState().setProfile(profile);
+  // Planning defaults (start, activity, condition → routing) for a plan that hasn't been touched yet
+  const pl = useApp.getState().plan;
+  if (!pl.waypoints.length && !pl.imported && !pl.dirty && !pl.savedId) useApp.getState().resetPlan();
   // The theme last chosen on this device takes precedence; the profile is updated to match.
   const local = savedTheme();
   if (local && local !== profile.settings.theme) {

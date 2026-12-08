@@ -39,8 +39,13 @@ export type Dialog =
 
 export interface ImportItem { id: string; fileName: string; name: string; date: string; points: TrackPoint[]; isRoute: boolean; /** done or planned – selectable in the import dialog */ kind: 'track' | 'plan'; hasTime: boolean; condition: Condition; activity: Activity; error?: string; warn?: string; waypoints: { lat: number; lon: number; ele: number | null; name: string; desc?: string }[] }
 
+/** Place info: `name` from the search, `heading` = view direction for the "Ansehen" links */
+export interface Inspect { lat: number; lon: number; heading?: number; name?: string }
+
 export interface PlanState {
   name: string;
+  /** Name not chosen by the user yet: firno names the tour after the peak/hut it leads to */
+  nameAuto: boolean;
   waypoints: { lat: number; lon: number }[];
   legs: TrackPoint[][]; // leg i connects waypoint i and i+1
   /** Per leg: drawn freehand as a straight line instead of following paths */
@@ -104,7 +109,7 @@ export function defaultBasemap(theme?: Theme): Basemap {
 }
 
 function emptyPlan(): PlanState {
-  return { name: 'Neue Tour', waypoints: [], legs: [], free: [], snap: true, routing: 'hiking-mountain', avoid: [], imported: null, date: localDateString(), startTime: '08:30', condition: 'winterweg', activity: 'wandern', buffer: 1, drawing: false, busy: false, error: null, savedId: null, savedOwner: null, dirty: false };
+  return { name: 'Neue Tour', nameAuto: true, waypoints: [], legs: [], free: [], snap: true, routing: 'winter', avoid: [], imported: null, date: localDateString(), startTime: '08:30', condition: 'winterweg', activity: 'wandern', buffer: 1, drawing: false, busy: false, error: null, savedId: null, savedOwner: null, dirty: false };
 }
 
 interface AppState {
@@ -145,8 +150,7 @@ interface AppState {
   avalanche: AvalancheReport | null; avalancheError: string | null; setAvalanche: (r: AvalancheReport | null, e?: string | null) => void;
 
   focus: { lat: number; lon: number; zoom: number }; setFocus: (f: { lat: number; lon: number; zoom: number }) => void;
-  /** heading: view direction for the "Ansehen" links (e.g. along the route when picked in the profile) */
-  inspect: { lat: number; lon: number; heading?: number } | null; setInspect: (p: { lat: number; lon: number; heading?: number } | null) => void;
+    inspect: Inspect | null; setInspect: (p: Inspect | null) => void;
 
   dialog: Dialog | null; openDialog: (d: Dialog) => void; closeDialog: () => void;
   toasts: Toast[]; toast: (t: Omit<Toast, 'id'>) => number; dismissToast: (id: number) => void;
@@ -222,7 +226,11 @@ export const useApp = create<AppState>((set, get) => ({
 
   plan: emptyPlan(),
   setPlan: (p) => set((s) => ({ plan: { ...s.plan, ...p } })),
-  resetPlan: () => set((s) => ({ plan: { ...emptyPlan(), startTime: s.profile?.settings.defaultStart ?? '08:30', activity: s.profile?.settings.defaultActivity ?? 'wandern', condition: s.profile?.settings.defaultCondition ?? 'winterweg' } })),
+  resetPlan: () => set((s) => {
+    const condition = s.profile?.settings.defaultCondition ?? 'winterweg';
+    // On snow the winter routing is the better default (winter and ski-touring paths, forest roads; no pistes or summer climbs)
+    return { plan: { ...emptyPlan(), startTime: s.profile?.settings.defaultStart ?? '08:30', activity: s.profile?.settings.defaultActivity ?? 'wandern', condition, routing: condition === 'schneefrei' ? 'hiking-mountain' : 'winter' } };
+  }),
 
   avalanche: null, avalancheError: null,
   setAvalanche: (avalanche, avalancheError = null) => set({ avalanche, avalancheError }),

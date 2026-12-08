@@ -6,7 +6,7 @@ import { buildStyle, DEM_TILES, CORE_BOUNDS, CONTOUR_PRE_MAXZOOM, WILDLIFE_FILTE
 import { addIcons } from './icons';
 import { useApp, savedView, saveView, type LayerId } from '../store/app';
 import { decodeTrack } from '../lib/codec';
-import { cumulativeDistance, pointAtDistance, nearestAlong, pointInGeometry, type TrackPoint } from '../lib/geo';
+import { cumulativeDistance, pointAtDistance, nearestAlong, pointInGeometry, haversine, type TrackPoint } from '../lib/geo';
 import { sunPosition } from '../lib/sun';
 import { DANGER, avalancheRegions, bulletinFor } from '../services/avalanche';
 import { riskParams, type RiskParams } from '../lib/risk';
@@ -578,6 +578,30 @@ export function focusRisk(lat: number, lon: number, title: string, why: string, 
   if (!map) return;
   map.flyTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), 14.5), duration: 800 });
   showPopup([lon, lat], riskPopup({ title, why, cls, look: look ? JSON.stringify(look) : '' }, { lat, lon }));
+}
+
+/** Name of the peak, hut or saddle closest to a point (from the loaded map tiles), within `maxDist` metres.
+ *  Peaks and huts win over saddles at similar distance. Null without loaded tiles or nothing near. */
+export function placeNameNear(lat: number, lon: number, maxDist = 250): string | null {
+  if (!map || !map.getSource('ofm')) return null;
+  const cands: { name: string; d: number }[] = [];
+  const take = (layer: string, ok: (pr: Record<string, unknown>) => boolean, penalty = 0) => {
+    let feats: GeoJSON.Feature[] = [];
+    try { feats = map!.querySourceFeatures('ofm', { sourceLayer: layer }) as unknown as GeoJSON.Feature[]; } catch { return; }
+    for (const f of feats) {
+      const pr = (f.properties ?? {}) as Record<string, unknown>;
+      const name = String(pr['name:de'] ?? pr.name_de ?? pr.name ?? '').trim();
+      if (!name || f.geometry.type !== 'Point' || !ok(pr)) continue;
+      const [x, y] = f.geometry.coordinates;
+      const d = haversine({ lat, lon }, { lat: y, lon: x });
+      if (d <= maxDist) cands.push({ name, d: d + penalty });
+    }
+  };
+  take('mountain_peak', (pr) => pr.class === 'peak' || pr.class === 'volcano');
+  take('mountain_peak', (pr) => pr.class === 'saddle', 80);
+  take('poi', (pr) => ['alpine_hut', 'wilderness_hut', 'shelter'].includes(String(pr.subclass)));
+  cands.sort((p, q) => p.d - q.d);
+  return cands[0]?.name ?? null;
 }
 
 /** Wildlife protection and refuge areas along a route (from the loaded map tiles). Returns contiguous

@@ -42,7 +42,7 @@ function SearchBox() {
 
   const go = (p: Place) => {
     if (p.extent && p.kind !== 'Gipfel') flyToBounds(p.extent, { maxZoom: 14 }); else flyTo(p.lat, p.lon, p.kind === 'Gipfel' ? 14 : 13);
-    useApp.getState().setInspect({ lat: p.lat, lon: p.lon });
+    useApp.getState().setInspect({ lat: p.lat, lon: p.lon, ...(p.id !== 'coord' ? { name: p.name } : {}) });
     setOpen(false);
     setQ(p.name);
     input.current?.blur();

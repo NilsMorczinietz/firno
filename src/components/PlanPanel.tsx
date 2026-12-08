@@ -12,7 +12,8 @@ import { freezingAt, weatherLabel, type WeatherDay } from '../services/weather';
 import { parseGpx } from '../lib/gpx';
 import { buildMeta } from '../services/importer';
 import { createTrack, replaceGeometry, ownerOf, type TrackDoc } from '../services/db';
-import { setTimeTicks, flyToBounds } from '../map/controller';
+import { setTimeTicks, flyToBounds, placeNameNear } from '../map/controller';
+import { autoTourName } from '../lib/tourName';
 import { bboxOf } from '../lib/geo';
 import { friendlyError } from '../lib/net';
 import { InfoTip, Seg, Alert, Spinner, ActionBar, WxIcon } from './ui';
@@ -60,6 +61,15 @@ function PlanEditor() {
 
   /** Form change = unsaved change */
   const edit = (patch: Partial<typeof p>) => s.setPlan({ ...patch, dirty: true });
+
+  // Name the tour after its summit/hut until the user types a name (map tiles may still be loading: try again shortly after)
+  useEffect(() => {
+    if (!p.nameAuto || p.busy || !a) return;
+    const run = () => { const cur = useApp.getState().plan; if (!cur.nameAuto) return; const name = autoTourName(a.points, placeNameNear) ?? 'Neue Tour'; if (name !== cur.name) s.setPlan({ name }); };
+    run();
+    const t = setTimeout(run, 2000);
+    return () => clearTimeout(t);
+  }, [a, p.nameAuto, p.busy]); // eslint-disable-line react-hooks/exhaustive-deps
   const savedTrack = p.savedId ? s.tracks.find((t) => t.id === p.savedId) ?? null : null;
   const savedGone = !!p.savedId && s.tracksLoaded && !savedTrack;
   // „Umgehen“ only for drawn routes with a router (not for GPX import or straight line)
@@ -73,7 +83,7 @@ function PlanEditor() {
     },
   } : undefined);
   const winterHint = p.routing === 'hiking-mountain' && !p.imported && p.waypoints.length > 1 ? { label: 'Winter-Wegführung nutzen', icon: <Snowflake size={14} />, onClick: () => setRouting('winter') } : undefined;
-  const sc = useSafetyCheck({ a, pred, date: p.date, startTime: p.startTime, condition: p.condition, setStart: (startTime) => edit({ startTime }), avoid, winterHint, track: savedTrack });
+  const sc = useSafetyCheck({ a, pred, date: p.date, startTime: p.startTime, condition: p.condition, setStart: (startTime) => edit({ startTime }), setCondition: (condition) => edit({ condition }), avoid, winterHint, track: savedTrack });
   const { start, sun, arrival, arrivalLate, top, slopes, fc, region } = sc;
 
   // Time markers on the map
@@ -115,11 +125,11 @@ function PlanEditor() {
           preview: meta.preview, bbox: meta.bbox, start: meta.start, pointCount: meta.pointCount, markers: meta.markers, plan,
         };
         await replaceGeometry(ownerOf(savedTrack ?? undefined, uid), p.savedId!, patch, reduced); // owner from the live list, not from when editing began
-        s.setPlan({ dirty: false, name: meta.name });
+        s.setPlan({ dirty: false, name: meta.name, nameAuto: false });
         toast({ kind: 'success', text: `„${meta.name}“ aktualisiert.` });
       } else {
         const id = await createTrack(uid, { ...meta, notes: asCopy ? savedTrack?.notes ?? '' : '', plan }, reduced);
-        s.setPlan({ savedId: id, savedOwner: null, dirty: false, name: meta.name });
+        s.setPlan({ savedId: id, savedOwner: null, dirty: false, name: meta.name, nameAuto: false });
         toast({ kind: 'success', text: asCopy ? `Kopie gespeichert – du bearbeitest jetzt die Kopie.` : 'Plan gespeichert.' });
       }
     } catch (e) { toast({ kind: 'error', text: friendlyError(e, 'Plan konnte nicht gespeichert werden.') }); }
@@ -223,7 +233,7 @@ function PlanEditor() {
             <label className="field"><span>Datum</span><input className="input" type="date" value={p.date} onChange={(e) => e.target.value && edit({ date: e.target.value })} /></label>
             <label className="field"><span>Start</span><input className="input" type="time" value={p.startTime} step={300} onChange={(e) => e.target.value && edit({ startTime: e.target.value })} /></label>
             <label className="field"><span>Bedingung <InfoTip><p>{CONDITIONS.map((c) => `${c.label}: ${c.help}`).join(' ')}</p></InfoTip></span>
-              <select className="input" value={p.condition} onChange={(e) => edit({ condition: e.target.value as Condition })}>{CONDITIONS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
+              <select className="input" value={p.condition} onChange={(e) => { const condition = e.target.value as Condition; edit(p.waypoints.length < 2 && !p.imported ? { condition, routing: condition === 'schneefrei' ? 'hiking-mountain' : 'winter' } : { condition }); }}>{CONDITIONS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
             </label>
             <label className="field"><span>Aktivität</span>
               <select className="input" value={p.activity} onChange={(e) => edit({ activity: e.target.value as Activity })}>{ACTIVITIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
@@ -255,7 +265,7 @@ function PlanEditor() {
           <div className="sec-title">Sicherheits-Check <InfoTip><p>Automatische Hinweise aus Prognose, Sonnenzeiten, Lawinenbericht, Hangneigung und Wetter. Ersetzt nicht die eigene Beurteilung vor Ort!</p></InfoTip></div>
           <SafetyDetails sc={sc} date={p.date} />
 
-          <label className="field"><span>Name</span><input className="input" value={p.name} maxLength={120} onChange={(e) => edit({ name: e.target.value })} /></label>
+          <label className="field"><span>Name</span><input className="input" value={p.name} maxLength={120} onChange={(e) => edit({ name: e.target.value, nameAuto: false })} /></label>
           <div className="toolbar save-bar">
             <button type="button" className="btn plan" onClick={() => void save()} disabled={saving || (isSaved && !p.dirty)} aria-busy={saving}>
               {saving ? <Spinner size={18} label="Wird gespeichert" /> : isSaved && !p.dirty ? <CheckIcon size={18} /> : <Save size={18} />}{' '}

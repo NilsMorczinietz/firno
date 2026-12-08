@@ -195,7 +195,7 @@ export function clearAvoid() {
 export async function importRoute(points: TrackPoint[], name: string) {
   const set = useApp.getState().setPlan;
   history.length = 0;
-  set({ imported: points, waypoints: [], legs: [], name, busy: true, drawing: false, error: null, savedId: null, savedOwner: null, dirty: true });
+  set({ imported: points, waypoints: [], legs: [], name, nameAuto: false, busy: true, drawing: false, error: null, savedId: null, savedOwner: null, dirty: true });
   try {
     const filled = await withEle(points);
     set({ imported: filled, busy: false });
@@ -240,7 +240,7 @@ export async function openSavedPlan(t: TrackDoc, points: TrackPoint[]) {
   s.resetPlan();
   const routing = ROUTING_MODES.find((r) => r === t.plan?.profile) ?? 'hiking-mountain';
   const base = {
-    name: t.name, date: t.date, condition: t.condition, activity: t.activity, routing, avoid: t.plan?.avoid ?? [],
+    name: t.name, nameAuto: false, date: t.date, condition: t.condition, activity: t.activity, routing, avoid: t.plan?.avoid ?? [],
     startTime: t.plan?.startTime ?? s.plan.startTime, buffer: t.plan?.buffer ?? 1,
     savedId: t.id, savedOwner: t.ownerUid && t.ownerUid !== s.user?.uid ? t.ownerUid : null, dirty: false, drawing: false, error: null,
   };

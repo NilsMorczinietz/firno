@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Footprints, CloudRain, Sun, Sunrise, Sunset, Moon, ShieldAlert, TriangleAlert, CircleCheck, Wind, CloudSnow, Snowflake, MapPin } from 'lucide-react';
 import { useApp, toast } from '../store/app';
 import type { Analysis } from '../lib/analysis';
-import { timeAtDistance, type Condition, type Prediction } from '../lib/model';
+import { timeAtDistance, CONDITIONS, type Condition, type Prediction } from '../lib/model';
 import { haversine } from '../lib/geo';
 import { sunTimes } from '../lib/sun';
 import { covers, hourIndex, driftBefore, snowBefore, nightBefore, meltFreeze, softAlong, firnWindows, tempAt, nearestHorizon, type FirnWindow } from '../lib/snow';
@@ -41,6 +41,8 @@ export interface SafetyInput {
   avoid?: (list: Span[]) => Check['action'];
   /** Planner only: suggest the winter routing */
   winterHint?: Check['action'];
+  /** Planner only: take over a suggested condition (from the snow depth) */
+  setCondition?: (c: Condition) => void;
   /** Saved tour: critical sections can be stored as danger markers */
   track?: TrackDoc | null;
 }
@@ -392,6 +394,23 @@ export function useSafetyCheck(i: SafetyInput) {
     const names = [...new Set(protectedHits.map((h) => h.name))];
     const km = protectedHits.slice(0, 3).map((h) => `km ${num(h.from / 1000, 1)}${h.to - h.from >= 100 ? `–${num(h.to / 1000, 1)}` : ''}`).join(', ');
     checks.push({ kind: 'warn', icon: <Footprints size={16} />, text: names.length === 1 ? `Schutzgebiet: ${names[0]}` : `${names.length} Schutzgebiete auf der Route`, more: `${names.length > 1 ? `${names.slice(0, 3).join(', ')}. ` : ''}${km}. Im Winter oft Betretungsverbot abseits markierter Wege – Beschilderung beachten.` });
+  }
+  // Does the chosen condition fit the snow? (It drives the walking time forecast.)
+  if (i.setCondition) {
+    const model = wx?.snowDepth != null;
+    const depth = model ? wx!.snowDepth! * 100 : snowTop ? snowTop.med : null; // cm at the highest point
+    const src = model ? 'Modell' : 'frühere Jahre';
+    let next: Condition | null = null, why = '';
+    if (depth != null) {
+      if (i.condition === 'schneefrei' && depth >= 10) { next = 'winterweg'; why = `Ca. ${num(depth)} cm Schnee am höchsten Punkt (${src})`; }
+      else if (i.condition !== 'schneefrei' && depth < 3 && (snowLow?.med ?? 0) < 3) { next = 'schneefrei'; why = `Kaum Schnee am höchsten Punkt (${src})`; }
+      else if (i.condition === 'winterweg' && (wx?.newSnow ?? 0) >= 20) { next = 'tiefschnee'; why = `${num(wx!.newSnow)} cm Neuschnee in 72 h – Spuren oft zugeweht`; }
+    }
+    if (next) {
+      const c = CONDITIONS.find((x) => x.id === next)!;
+      const to = next;
+      checks.push({ kind: 'ok', pin: true, icon: <Snowflake size={16} />, text: `Bedingung „${c.label}“?`, more: `${why}. ${c.help} Die Bedingung bestimmt die Gehzeit-Prognose.`, action: { label: `„${c.label}“ übernehmen`, icon: <Snowflake size={14} />, onClick: () => i.setCondition!(to) } });
+    }
   }
   if (i.winterHint && i.condition !== 'schneefrei') checks.push({ kind: 'ok', icon: <Snowflake size={16} />, text: 'Tipp: Wegführung „Winter“', more: 'Bevorzugt Winter- und Skitourenwege, Forststraßen und geräumte Wege; meidet Pisten, Loipen und schwierige Steige.', action: i.winterHint });
   // Official weather warnings only if they apply to the tour time
