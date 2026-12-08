@@ -145,7 +145,8 @@ interface AppState {
   avalanche: AvalancheReport | null; avalancheError: string | null; setAvalanche: (r: AvalancheReport | null, e?: string | null) => void;
 
   focus: { lat: number; lon: number; zoom: number }; setFocus: (f: { lat: number; lon: number; zoom: number }) => void;
-  inspect: { lat: number; lon: number } | null; setInspect: (p: { lat: number; lon: number } | null) => void;
+  /** heading: view direction for the "Ansehen" links (e.g. along the route when picked in the profile) */
+  inspect: { lat: number; lon: number; heading?: number } | null; setInspect: (p: { lat: number; lon: number; heading?: number } | null) => void;
 
   dialog: Dialog | null; openDialog: (d: Dialog) => void; closeDialog: () => void;
   toasts: Toast[]; toast: (t: Omit<Toast, 'id'>) => number; dismissToast: (id: number) => void;

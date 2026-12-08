@@ -20,6 +20,7 @@ import { updateTrack, ownerOf, type TrackDoc, type Marker } from '../services/db
 import { setRouteRisk, runoutAt, protectedAreasAlong, viaFerrataAlong } from '../map/controller';
 import { friendlyError } from '../lib/net';
 import { dangerOutlook, snowOutlook, type SnowOutlook } from '../lib/outlook';
+import { bearing, facing } from '../lib/lookAt';
 export { dangerOutlook };
 import { Alert, DangerBadge, Spinner } from './ui';
 
@@ -176,7 +177,7 @@ export function useSafetyCheck(i: SafetyInput) {
     const asp = (deg: number) => ASPECT_DE[ASPECTS[aspectIndex(deg)]];
     const mid = (path: { lat: number; lon: number }[]) => path[Math.floor(path.length / 2)] ?? path[0];
     const slope = spans.map((x) => ({
-      kind: 'slope' as const, cls: x.cls, path: x.path, d: x.from, at: mid(x.path),
+      kind: 'slope' as const, cls: x.cls, path: x.path, d: x.from, at: mid(x.path), look: { ...mid(x.path), ele: x.ele as number | null, heading: facing(x.aspect) },
       title: `${Math.round(x.maxSlope)}° ${asp(x.aspect)}-Hang · km ${num(x.from / 1000, 1)}`,
       why: x.cls === 2
         ? `Auf ${meters(x.ele)} steiler als ${x.limit}° – die Grenze bei Stufe ${x.level}${usual ? ' (üblich um dieses Datum)' : ''}.${x.core ? ' Kernzone: Exposition und Höhe des Lawinenproblems, daher eine Stufe mehr.' : ''}`
@@ -184,6 +185,10 @@ export function useSafetyCheck(i: SafetyInput) {
     }));
     const run = runSpans.map((x) => ({
       kind: 'run' as const, cls: x.cls, path: x.path, d: x.from, at: mid(x.path), src: x.worst.lat != null && x.worst.lon != null ? { lat: x.worst.lat, lon: x.worst.lon } : null,
+      // Google Earth etc.: look at the release area, seen from the route
+      look: x.worst.lat != null && x.worst.lon != null
+        ? { lat: x.worst.lat, lon: x.worst.lon, ele: x.worst.ele as number | null, heading: bearing(mid(x.path), { lat: x.worst.lat, lon: x.worst.lon }) }
+        : { ...mid(x.path), ele: null, heading: facing(x.worst.aspect) },
       title: `Lawinen-Auslauf · km ${num(x.from / 1000, 1)}`,
       why: `Unter einem ${x.worst.slope}° steilen ${asp(x.worst.aspect)}-Hang (${meters(x.worst.ele)}, ${meters(x.worst.dist)} entfernt, ${meters(x.worst.drop)} höher). Lawinen von dort können den Weg erreichen${x.cls === 2 ? '' : ' (nur große)'}. Roter Punkt = Anrissgebiet.`,
     }));

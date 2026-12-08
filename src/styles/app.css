@@ -1051,3 +1051,9 @@ a.scard, a.chipbtn { color: inherit; text-decoration: none; }
   .stats.key .stat span { font-size: 11px; }
 }
 .save-bar .btn.icon { flex: none; }
+
+/* Links to Google Earth / Street View / Mapillary */
+.look-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12.5px; }
+.look-links > svg { color: var(--ink-3); margin-right: -6px; }
+.look-links a { color: var(--brand); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.look-links a:hover, .look-links a:focus-visible { text-decoration: underline; }

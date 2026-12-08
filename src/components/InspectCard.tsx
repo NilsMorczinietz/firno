@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { X, Copy, Route, Phone, Wind, Snowflake, Thermometer, Mountain } from 'lucide-react';
 import { useApp, toast } from '../store/app';
 import { elevationAt, slopeAt, aspectName } from '../lib/dem';
+import { facing } from '../lib/lookAt';
 import { forecastAt, weatherLabel, windDirName, type Forecast } from '../services/weather';
 import { regionAt, bulletinFor, DANGER, PROBLEMS } from '../services/avalanche';
 import { riskParams, judge, coreText, ASPECTS, ASPECT_DE, aspectIndex, type RunoutInfo } from '../lib/risk';
@@ -11,7 +12,7 @@ import { formatCoord, toUTM } from '../lib/geo';
 import { clock, temp, num, meters, weekday } from '../lib/format';
 import { friendlyError } from '../lib/net';
 import { addWaypoint } from '../services/planner';
-import { WxIcon, DangerBadge, InfoTip, Alert, DriftNote } from './ui';
+import { WxIcon, DangerBadge, InfoTip, Alert, DriftNote, LookLinks } from './ui';
 
 import type { SheetHeadProps } from './useSheet';
 import { useIsMobile } from '../hooks';
@@ -26,7 +27,7 @@ export function InspectCard() {
 }
 
 /** Place info; with `head` as the content of the bottom sheet (draggable header, summary for the collapsed stop). */
-export function InspectView({ p, head }: { p: LatLon; head?: SheetHeadProps }) {
+export function InspectView({ p, head }: { p: LatLon & { heading?: number }; head?: SheetHeadProps }) {
   const setInspect = useApp((s) => s.setInspect);
   const report = useApp((s) => s.avalanche);
   const openDialog = useApp((s) => s.openDialog);
@@ -99,6 +100,7 @@ export function InspectView({ p, head }: { p: LatLon; head?: SheetHeadProps }) {
           <span>Sonne <b>{clock(sun.sunrise)}–{clock(sun.sunset)}</b></span>
           <InfoTip><p>Höhe und Hangneigung aus dem Geländemodell (Mapterhorn). Exposition = Himmelsrichtung, in die der Hang abfällt.</p></InfoTip>
         </div>
+        <LookLinks t={{ lat: p.lat, lon: p.lon, ele, heading: p.heading ?? (slope && slope.slope > 5 ? facing(slope.aspect) : null) }} />
         {slope && verdict && slope.slope >= 20 ? (
           <Alert kind={verdict.cls === 2 ? 'danger' : verdict.cls === 1 ? 'warn' : 'ok'}>
             <b>Lawinen-Check: {verdict.cls === 2 ? 'meiden' : verdict.cls === 1 ? 'Grenzbereich' : 'im Rahmen'}</b> – Hang {Math.round(slope.slope)}°, Grenze {verdict.limit >= 90 ? 'keine' : `${verdict.limit}°`} ({verdict.core ? `Stufe ${verdict.level - 1}, in der Kernzone wie Stufe ${verdict.level}` : `Stufe ${verdict.level}`}).

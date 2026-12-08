@@ -17,6 +17,7 @@ import { importRoute, editSavedPlan, confirmReplacePlan } from '../services/plan
 import { friendlyError } from '../lib/net';
 import { DANGER, PROBLEMS } from '../services/avalanche';
 import { weatherLabel } from '../services/weather';
+import { routeHeading } from '../lib/lookAt';
 import { PlanDayCard, PlanFacts } from './PlanDay';
 import { localDateString } from '../lib/sun';
 
@@ -230,7 +231,7 @@ export function TrackDetail() {
         </div>
         {mobile && a && (
           <div className="panel-profile">
-            <ElevationProfile graded points={a.points} cum={a.cum} ele={a.ele} hoverD={s.hoverD} onHover={s.setHoverD} onPick={s.markMode ? (d) => openMarkerAt(d) : undefined}
+            <ElevationProfile graded points={a.points} cum={a.cum} ele={a.ele} hoverD={s.hoverD} onHover={s.setHoverD} onPick={(d) => { if (s.markMode) { openMarkerAt(d); return; } let i = a.cum.findIndex((c) => c >= d); if (i < 0) i = a.cum.length - 1; s.setInspect({ lat: a.points[i].lat, lon: a.points[i].lon, heading: routeHeading(a.points, i) }); }}
               markers={t.markers.map((m) => ({ d: m.d, color: MARKER_TYPES[m.type].color, label: m.note }))} ticks={timing?.ticks} timeAt={timing ? timing.timeAt : (d) => timeAtTrack(a, d)} />
           </div>
         )}

@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { CircleHelp, X, EllipsisVertical, ChevronDown, Sun, Moon, CloudSun, Cloud, CloudFog, CloudDrizzle, CloudRain, CloudSnow, CloudLightning, TriangleAlert, Info, CircleCheck, LoaderCircle, CircleX } from 'lucide-react';
+import { CircleHelp, X, EllipsisVertical, ChevronDown, Sun, Moon, CloudSun, Cloud, CloudFog, CloudDrizzle, CloudRain, CloudSnow, CloudLightning, TriangleAlert, Info, CircleCheck, LoaderCircle, CircleX, Eye } from 'lucide-react';
+import { LOOK_LINKS, type LookTarget } from '../lib/lookAt';
 import { weatherIcon, windDirName } from '../services/weather';
 import type { DriftReview } from '../lib/drift';
 import { num } from '../lib/format';
@@ -261,6 +262,16 @@ export function DriftNote({ r }: { r: DriftReview }) {
         <br />
         {r.snow >= 2 ? `${num(r.snow)} cm Neuschnee in 72 h, ` : 'Starker '}Wind bis {num(r.maxWind)} km/h aus {from}. Frische Ablagerungen vor allem in Hängen nach {lee}, hinter Graten, in Rinnen und Mulden.
       </div>
+    </div>
+  );
+}
+
+/** "See what it looks like": Google Earth 3D, Street View, Mapillary (open in a new tab). */
+export function LookLinks({ t }: { t: LookTarget }) {
+  return (
+    <div className="look-links">
+      <Eye size={14} aria-hidden="true" /><span className="muted">Ansehen:</span>
+      {LOOK_LINKS.map((l) => <a key={l.label} href={l.url(t)} target="_blank" rel="noopener noreferrer" title={l.title}>{l.label}</a>)}
     </div>
   );
 }

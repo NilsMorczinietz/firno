@@ -9,6 +9,7 @@ import { MARKER_TYPES } from '../services/db';
 import { km, meters, clock } from '../lib/format';
 import { ElevationProfile } from './ElevationProfile';
 import { timeAtTrack } from './TrackDetail';
+import { routeHeading } from '../lib/lookAt';
 
 /** Elevation profile at the bottom of the map (tablet/desktop). */
 export function BottomProfile() {
@@ -40,9 +41,9 @@ export function BottomProfile() {
   const title = isPlan ? s.plan.name : track?.name ?? s.shared?.share?.name ?? 'Tour';
 
   const pick = (d: number) => {
-    if (!s.markMode || isPlan) return;
     let i = a.cum.findIndex((c) => c >= d); if (i < 0) i = a.cum.length - 1;
     const p = a.points[i];
+    if (!s.markMode || isPlan) { s.setInspect({ lat: p.lat, lon: p.lon, heading: routeHeading(a.points, i) }); return; }
     s.openDialog({ type: 'marker', d, lat: p.lat, lon: p.lon, ele: p.ele });
     s.setMarkMode(false);
   };
