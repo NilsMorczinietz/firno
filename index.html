@@ -37,6 +37,29 @@
     <meta name="twitter:title" content="firno – Winterwandern & Skitouren planen" />
     <meta name="twitter:description" content="Lawinenlage, Hangneigung, Wetter und persönliche Gehzeit-Prognose auf einer Karte." />
     <meta name="twitter:image" content="https://firno.de/og-image.jpg" />
+    <!-- Structured data for search engines and AI agents -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite", "@id": "https://firno.de/#website", "name": "firno", "url": "https://firno.de/", "inLanguage": "de",
+            "description": "Winterwanderungen und Skitouren in den Alpen planen: Lawinenlage, Hangneigung, Wetter, Sonnenzeiten und persönliche Gehzeit-Prognose."
+          },
+          {
+            "@type": "WebApplication", "name": "firno", "url": "https://firno.de/", "inLanguage": "de",
+            "applicationCategory": "TravelApplication", "applicationSubCategory": "Tourenplanung", "operatingSystem": "Web, Android, iOS (PWA)",
+            "browserRequirements": "Moderner Browser mit JavaScript und WebGL",
+            "isAccessibleForFree": true, "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+            "image": "https://firno.de/og-image.jpg",
+            "description": "Karte und Tourenplaner für Winterwandern, Schneeschuh- und Skitouren in Bayern, Österreich, der Schweiz und Südtirol: Lawinenlagebericht, Lawinen-Check nach der Reduktionsmethode mit Kernzonen, Wald und Auslaufbereichen, Hangneigung, Wetter, Schnee, Firn- und Nassschneezeiten, Sonnenstand und persönliche Gehzeit-Prognose aus eigenen GPX-Touren.",
+            "featureList": ["Lawinenlage der Warndienste Bayern, Österreich, Schweiz, Südtirol", "Lawinen-Check nach der Reduktionsmethode (Munter) mit Kernzonen, Vor-/Nachmittag, Wald und Auslaufbereichen", "Hangneigungskarte", "Routenplanung mit Winter-Wegführung und Höhenprofil", "Persönliche Gehzeit-Prognose aus GPX-Aufzeichnungen", "Sicherheits-Check für den Tourtag: Neuschnee, Triebschnee, Nassschnee, Wind, Tageslicht", "3D-Karte, Wetter, Schneehöhen, Webcams", "PDF- und GPX-Export, Offline-Karten"],
+            "areaServed": ["Bayern", "Österreich", "Schweiz", "Südtirol"],
+            "isPartOf": { "@id": "https://firno.de/#website" }
+          }
+        ]
+      }
+    </script>
     <script>
       // Set the theme before the first render (no flash in dark mode)
       try {
@@ -47,7 +70,11 @@
     </script>
   </head>
   <body>
-    <noscript>firno benötigt JavaScript.</noscript>
+    <noscript>
+      <h1>firno – Winterwandern &amp; Skitouren planen</h1>
+      <p>firno ist eine kostenlose Karte und ein Tourenplaner für Winterwanderungen, Schneeschuh- und Skitouren in den Alpen (Bayern, Österreich, Schweiz, Südtirol): Lawinenlage der Warndienste, Lawinen-Check nach der Reduktionsmethode mit Kernzonen, Wald und Auslaufbereichen, Hangneigung, Wetter, Schnee, Firn- und Nassschneezeiten, Sonnenstand und eine persönliche Gehzeit-Prognose aus deinen GPX-Touren. Die Karte benötigt JavaScript.</p>
+      <p><a href="/hilfe">Hilfe und Lawinenkunde</a> · <a href="/quellen">Quellen und Lizenzen</a> · <a href="/impressum">Impressum</a> · <a href="/datenschutz">Datenschutz</a></p>
+    </noscript>
     <div id="root"><!--boot-shell--></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -19,6 +19,7 @@ import { InspectCard } from './components/InspectCard';
 import { Spinner, Mark, Wordmark } from './components/ui';
 import { initialUrl } from './lib/urlState';
 import { startUrlSync } from './services/urlSync';
+import { HOME_META, PAGE_META, SITE, metaFor } from './lib/pageMeta';
 
 // Load dialogs and info pages on demand (smaller startup code); prefetch them in the background once the map is up.
 const dialogsMod = () => Promise.all([
@@ -146,7 +147,7 @@ function useTrackLoading() {
         if (code === 'permission-denied' || code === 'not-found') s.setShared({ id: shareId, share: null, points: [] });
         else { toast({ kind: 'error', text: friendlyError(e, 'Die geteilte Tour konnte nicht geladen werden.') }); s.setShared({ id: shareId, share: null, points: [] }); }
       });
-    return () => { alive = false; document.title = 'firno – Winterwandern in 3D'; };
+    return () => { alive = false; document.title = HOME_META.title; };
   }, [shareId]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
@@ -274,6 +275,25 @@ function Page({ path }: { path: string }) {
   return <Suspense fallback={<div className="loader"><Spinner size={28} label="Seite wird geladen" /></div>}><P /></Suspense>;
 }
 
+/** Title, description, canonical URL and robots hint of the current page (same values as the prerendered HTML). */
+function useHeadMeta(path: string) {
+  useEffect(() => {
+    if (path.startsWith('/s/')) return; // shared tours set their own title
+    const m = metaFor(path);
+    const known = path in PAGE_META;
+    document.title = m.title;
+    const set = (sel: string, attr: string, v: string | null) => {
+      let el = document.head.querySelector(sel);
+      if (v == null) { el?.remove(); return; }
+      if (!el) { el = document.createElement(sel.startsWith('link') ? 'link' : 'meta'); const [, k, val] = /\[(\w+)="([^"]+)"\]/.exec(sel)!; el.setAttribute(k, val); document.head.appendChild(el); }
+      el.setAttribute(attr, v);
+    };
+    set('meta[name="description"]', 'content', m.description);
+    set('link[rel="canonical"]', 'href', `${SITE}${known ? path : '/'}`);
+    set('meta[name="robots"]', 'content', m.noindex ? 'noindex, follow' : null);
+  }, [path]);
+}
+
 let started = false;
 
 /** Own component: useTrackLoading reads the whole store, so it must not re-render App (and with it every child) on each change. */
@@ -287,6 +307,7 @@ export function App() {
   const path = useApp((s) => s.path);
   const online = useApp((s) => s.online);
   const fullscreen = useApp((s) => s.fullscreen);
+  useHeadMeta(path);
   useEffect(() => { if (!started) { started = true; startAuth(); startUrlSync(); } }, []);
 
   return (

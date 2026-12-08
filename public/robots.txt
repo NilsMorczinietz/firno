@@ -1,0 +1,22 @@
+# firno – search engines and AI agents are welcome.
+# Shared tours (/s/…) carry a noindex tag; account pages have no public content.
+User-agent: *
+Allow: /
+Disallow: /konto
+
+# AI crawlers and assistants (explicitly allowed)
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: CCBot
+Allow: /
+Disallow: /konto
+
+Sitemap: https://firno.de/sitemap.xml
