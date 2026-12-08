@@ -16,7 +16,7 @@ import { StatusCards } from './components/StatusCards';
 import { FirstRunNote } from './components/FirstRunNote';
 import { MapStyleSwitcher } from './components/MapStyleSwitcher';
 import { InspectCard } from './components/InspectCard';
-import { Spinner } from './components/ui';
+import { Spinner, Mark, Wordmark } from './components/ui';
 import { initialUrl } from './lib/urlState';
 import { startUrlSync } from './services/urlSync';
 
@@ -299,6 +299,8 @@ export function App() {
           <Sidebar />
           <MapStyleSwitcher />
           <StatusCards />
+          {/* Phones: the logo sits small in the map's corner, the header belongs to the search */}
+          <button type="button" className="map-brand" onClick={() => useApp.getState().navigate('/')} aria-label="firno – zur Karte"><Mark size={16} /><Wordmark xHeight={7} /></button>
           <FirstRunNote />
           <InspectCard />
           <Suspense fallback={null}><BottomProfile /></Suspense>

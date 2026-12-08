@@ -1078,3 +1078,16 @@ a.scard, a.chipbtn { color: inherit; text-decoration: none; }
 /* Layer on, but nothing drawn at the current zoom */
 .row.dim .lbl, .row.dim .ico { opacity: .55; }
 .zoom-hint { padding: 0 16px 10px 52px; margin-top: -6px; font-size: 12.5px; color: var(--ink-3); }
+
+/* Phones: no logo in the header (full-width search); small grey logo at the top right of the map instead */
+.map-brand { display: none; }
+@media (max-width: 759px) {
+  .top .brand { display: none; }
+  .top { padding-left: max(8px, env(safe-area-inset-left)); }
+  .map-brand { display: flex; align-items: center; gap: 2px; position: absolute; z-index: 15; top: 8px; right: 8px; height: 34px; padding: 0 6px;
+    background: none; border: 0; color: rgba(60, 64, 67, .72); cursor: pointer; }
+  :root[data-map='dark'] .map-brand { color: rgba(255, 255, 255, .7); }
+  .map-brand svg { display: block; filter: drop-shadow(0 0 2px rgba(255, 255, 255, .9)); }
+  :root[data-map='dark'] .map-brand svg { filter: drop-shadow(0 0 2px rgba(0, 0, 0, .8)); }
+  .chips { right: 84px; }
+}

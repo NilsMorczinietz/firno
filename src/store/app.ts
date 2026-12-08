@@ -263,7 +263,7 @@ export const useApp = create<AppState>((set, get) => ({
   setAvalanche: (avalanche, avalancheError = null) => set({ avalanche, avalancheError }),
 
   // Map center: saved viewport (otherwise avalanche/warning maps would sit on the Allgäu after a reload until the first move)
-  focus: initialUrl.view ? { lat: initialUrl.view.center[1], lon: initialUrl.view.center[0], zoom: initialUrl.view.zoom } : persisted.view ? { lat: persisted.view.center[1], lon: persisted.view.center[0], zoom: persisted.view.zoom } : { lat: 47.45, lon: 10.3, zoom: 10 },
+  focus: initialUrl.view ? { lat: initialUrl.view.center[1], lon: initialUrl.view.center[0], zoom: initialUrl.view.zoom } : persisted.view ? { lat: persisted.view.center[1], lon: persisted.view.center[0], zoom: persisted.view.zoom } : { lat: 47.27, lon: 11.4, zoom: 10.2 }, // first visit: Innsbruck
   setFocus: (focus) => set({ focus }),
   inspect: initialUrl.inspect,
   setInspect: (inspect) => set({ inspect }),

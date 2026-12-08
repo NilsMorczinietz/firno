@@ -963,7 +963,7 @@ export function initMap(container: HTMLElement): MLMap {
   map = new maplibregl.Map({
     container,
     style: styleNow(),
-    center: sv?.center ?? [10.3, 47.47],
+    center: sv?.center ?? [11.4, 47.27], // first visit: Innsbruck with Nordkette and Patscherkofel
     zoom: sv?.zoom ?? 10.2,
     pitch: s.layers.terrain3d ? sv?.pitch ?? 50 : 0,
     bearing: sv?.bearing ?? 0,
