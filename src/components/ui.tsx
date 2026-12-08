@@ -5,10 +5,10 @@ import { weatherIcon, windDirName } from '../services/weather';
 import type { DriftReview } from '../lib/drift';
 import { num } from '../lib/format';
 import { DANGER } from '../services/avalanche';
-import { WORDMARK } from '../lib/brand';
+import { MARK, WORDMARK } from '../lib/brand';
 import { ASPECTS, ASPECT_DE } from '../lib/risk';
 
-/** Size of the „firno“ wordmark (Gloock, as outline – no web font needed) for an x-height in px. */
+/** Size of the „firno“ wordmark (Gabarito Black, as outline – no web font needed) for an x-height in px. */
 export function wordmarkSize(xHeight: number) {
   const [, , w, h] = WORDMARK.viewBox.split(' ').map(Number);
   const k = xHeight / WORDMARK.xHeight;
@@ -21,6 +21,16 @@ export function Wordmark({ xHeight = 12, className }: { xHeight?: number; classN
   return (
     <svg className={className} width={width} height={height} viewBox={WORDMARK.viewBox} role="img" aria-label="firno">
       <path d={WORDMARK.path} fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Mark „Doppelgrat“ (two ridge lines) in currentColor, without the icon tile. */
+export function Mark({ size = 40, className }: { size?: number; className?: string }) {
+  return (
+    <svg className={className} width={size} height={size} viewBox={MARK.viewBox} aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+      <path d={MARK.back} strokeWidth={MARK.backWidth} />
+      <path d={MARK.front} strokeWidth={MARK.frontWidth} />
     </svg>
   );
 }

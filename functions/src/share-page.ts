@@ -7,7 +7,7 @@ import { logger } from 'firebase-functions/v2';
 import { getFirestore } from 'firebase-admin/firestore';
 import { Resvg } from '@resvg/resvg-js';
 import { decodeTrack, type TrackPoint } from './codec.gen.js';
-import { WORDMARK, BRAND } from './brand.gen.js';
+import { WORDMARK, MARK, BRAND } from './brand.gen.js';
 
 const SITE = 'https://firno-de.web.app'; // template: the app's current index.html
 const W = 1200, H = 630, L = 88;
@@ -56,12 +56,12 @@ function setMeta(html: string, key: string, value: string) {
 
 // ---------- Preview image ----------
 let fonts: string[] | null = null;
-const fontFiles = () => (fonts ??= ['Gloock-Regular.ttf', 'InterLatin-SemiBold.ttf', 'InterLatin-Medium.ttf', 'InterLatinExt-SemiBold.ttf', 'InterLatinExt-Medium.ttf']
+const fontFiles = () => (fonts ??= ['Gabarito-ExtraBold.ttf', 'InterLatin-SemiBold.ttf', 'InterLatin-Medium.ttf', 'InterLatinExt-SemiBold.ttf', 'InterLatinExt-Medium.ttf']
   .map((f) => new URL(`./fonts/${f}`, import.meta.url).pathname));
 
-/** Line wrapping by estimated character width (Gloock ≈ 0.5 em). */
+/** Line wrapping by estimated character width (Gabarito ExtraBold ≈ 0.56 em). */
 function wrap(text: string, size: number, width: number, maxLines: number): string[] {
-  const per = Math.max(6, Math.floor(width / (size * 0.5)));
+  const per = Math.max(6, Math.floor(width / (size * 0.56)));
   const words = text.split(/\s+/);
   const lines: string[] = [];
   let cur = '';
@@ -138,19 +138,26 @@ function profileSvg(pts: TrackPoint[]) {
 export function previewPng(s: Share): Buffer {
   const pts = s.points ? decodeTrack(s.points) : [];
   const f = facts(s);
-  const [vx, vy] = WORDMARK.viewBox.split(' ').map(Number);
+  const [vx, vy, , vh] = WORDMARK.viewBox.split(' ').map(Number);
   const k = 22 / WORDMARK.xHeight; // x-height 22 px
-  const titleSize = s.name.length > 34 ? 50 : s.name.length > 20 ? 58 : 66;
+  // Logo: mark (front ridge as thick as the wordmark's stems; content box 6.5 18 50 34.5 of its 64 grid) + wordmark
+  const unit = (182 * k) / MARK.frontWidth;
+  const base = 76 - vy * k + 1000 * k; // wordmark baseline
+  const markSvg = `<g transform="translate(${(L - 6.5 * unit).toFixed(1)} ${(base + 0.02 * vh * k - 52.5 * unit).toFixed(1)}) scale(${unit.toFixed(4)})" fill="none" stroke="${INK}" stroke-linecap="round" stroke-linejoin="round">`
+    + `<path d="${MARK.back}" stroke-width="${MARK.backWidth}"/><path d="${MARK.front}" stroke-width="${MARK.frontWidth}"/></g>`;
+  const wmLeft = L + 50 * unit + 0.16 * vh * k;
+  const titleSize = s.name.length > 34 ? 46 : s.name.length > 20 ? 54 : 62;
   const lines = wrap(s.name || 'Tour', titleSize, 540, 3);
   const titleTop = 214;
   const lh = titleSize * 1.08;
-  const title = lines.map((l, i) => `<text x="${L}" y="${(titleTop + titleSize + i * lh).toFixed(0)}" font-family="Gloock" font-size="${titleSize}" fill="${INK}">${esc(l)}</text>`).join('');
+  const title = lines.map((l, i) => `<text x="${L}" y="${(titleTop + titleSize + i * lh).toFixed(0)}" font-family="Gabarito ExtraBold, Gabarito" font-weight="800" font-size="${titleSize}" letter-spacing="-0.5" fill="${INK}">${esc(l)}</text>`).join('');
   const after = titleTop + titleSize + (lines.length - 1) * lh;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`
     + `<rect width="${W}" height="${H}" fill="${BRAND.paper}"/>`
     + profileSvg(pts)
     + routeSvg(pts, { x: 700, y: 70, w: 420, h: 380 })
-    + `<path transform="translate(${L - vx * k} ${76 - vy * k}) scale(${k.toFixed(5)})" d="${WORDMARK.path}" fill="${INK}"/>`
+    + markSvg
+    + `<path transform="translate(${wmLeft - vx * k} ${76 - vy * k}) scale(${k.toFixed(5)})" d="${WORDMARK.path}" fill="${INK}"/>`
     + `<text x="${L}" y="${titleTop - 18}" font-family="Inter" font-weight="600" font-size="21" letter-spacing="2.4" fill="${TEAL}">${esc(f.kind.toUpperCase())}</text>`
     + title
     + (f.parts.length ? `<text x="${L}" y="${(after + 62).toFixed(0)}" font-family="Inter" font-weight="600" font-size="31" fill="${INK}">${esc(f.parts.join('  ·  '))}</text>` : '')

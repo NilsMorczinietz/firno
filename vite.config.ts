@@ -2,9 +2,9 @@ import { defineConfig, type Plugin } from 'vite';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import react from '@vitejs/plugin-react';
-import { WORDMARK } from './src/lib/brand';
+import { MARK, WORDMARK } from './src/lib/brand';
 
-/** Boot screen inlined in the HTML: header with wordmark, visible before the JavaScript has loaded (React then replaces it).
+/** Boot screen inlined in the HTML: header with mark and wordmark, visible before the JavaScript has loaded (React then replaces it).
  *  Generated from the same logo data as the app (src/lib/brand.ts) – sizes as in Topbar.tsx. */
 function bootShell(): Plugin {
   const [, , w, h] = WORDMARK.viewBox.split(' ').map(Number);
@@ -12,8 +12,10 @@ function bootShell(): Plugin {
     const k = xh / WORDMARK.xHeight;
     return `<svg class="${cls}" width="${(w * k).toFixed(1)}" height="${(h * k).toFixed(1)}" viewBox="${WORDMARK.viewBox}"><path fill="currentColor" d="${WORDMARK.path}"/></svg>`;
   };
+  const mark = `<svg class="mk" width="40" height="40" viewBox="${MARK.viewBox}" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">`
+    + `<path d="${MARK.back}" stroke-width="${MARK.backWidth}"/><path d="${MARK.front}" stroke-width="${MARK.frontWidth}"/></svg>`;
   const html = `<div class="app boot" aria-hidden="true"><header class="top"><div class="top-bg"><i></i><i></i><i></i></div>`
-    + `<span class="brand">${wm(14, 'wm')}${wm(12, 'wm sm')}</span></header><div class="main"></div></div>`;
+    + `<span class="brand">${mark}${wm(14, 'wm')}${wm(12, 'wm sm')}</span></header><div class="main"></div></div>`;
   return { name: 'firno-boot-shell', transformIndexHtml: (src) => src.replace('<!--boot-shell-->', html) };
 }
 

@@ -14,6 +14,6 @@ writeFileSync('src/codec.gen.ts', `// AUTO-GENERATED from src/lib/codec.ts – d
 const brand = readFileSync('../src/lib/brand.ts', 'utf8');
 writeFileSync('src/brand.gen.ts', `// AUTO-GENERATED from src/lib/brand.ts – do not edit.\n${brand.replace(/^\/\/ (?:Generated|Erzeugt).*\n/, '')}`);
 mkdirSync('lib/fonts', { recursive: true });
-for (const f of ['Gloock-Regular.ttf', 'InterLatin-SemiBold.ttf', 'InterLatin-Medium.ttf', 'InterLatinExt-SemiBold.ttf', 'InterLatinExt-Medium.ttf']) {
+for (const f of ['Gabarito-ExtraBold.ttf', 'InterLatin-SemiBold.ttf', 'InterLatin-Medium.ttf', 'InterLatinExt-SemiBold.ttf', 'InterLatinExt-Medium.ttf']) {
   copyFileSync(`../scripts/fonts/${f}`, `lib/fonts/${f}`);
 }

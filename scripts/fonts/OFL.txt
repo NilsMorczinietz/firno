@@ -1,7 +1,0 @@
-Gloock-Regular.ttf – Copyright 2022 The Gloock Project Authors (https://github.com/duartp/gloock)
-
-This Font Software is licensed under the SIL Open Font License, Version 1.1.
-This license is available with a FAQ at: https://openfontlicense.org
-
-Verwendung in Firno: nur als Quelle für den Schriftzug und das Zeichen (Umrisse, scripts/brand_assets.py);
-die Schriftdatei selbst wird nicht ausgeliefert.

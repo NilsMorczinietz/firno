@@ -699,12 +699,14 @@ details > summary { list-style: revert; }
 /* Set black map buttons apart on dark maps with a thin border */
 :root[data-map='dark'] .maplibregl-ctrl-group, :root[data-map='dark'] .mapsq, :root[data-map='dark'] .mapbtn { outline: 1px solid rgba(255, 255, 255, .22); }
 
-/* Wordmark „firno“: outline SVG (Gloock, scripts/brand_assets.py) – on its own, without a symbol; follows the text colour.
+/* Logo: mark „Doppelgrat“ + wordmark „firno“ (SVGs from scripts/brand_assets.py), in white on the header.
+   Mark sized so its front ridge is about as thick as the wordmark's stems (40 px ↔ x-height 14; 30 px on phones, to leave the search field room).
    Baseline visually level with the middle of the search field: the „f“ rises upward, hence shifted down slightly. */
-.brand { gap: 0; }
+.brand { gap: 4px; }
+.brand .mk { flex: none; color: #fff; margin-left: -6px; }
 .brand .wm { color: #fff; transform: translateY(1px); }
 .brand .wm.sm { display: none; }
-@media (max-width: 759px) { .brand .wm { display: none; } .brand .wm.sm { display: block; } }
+@media (max-width: 759px) { .brand .wm { display: none; } .brand .wm.sm { display: block; } .brand .mk { width: 30px; height: 30px; margin-left: -5px; } .brand { gap: 2px; } }
 
 /* Header: gradient like the reference image – dark petrol on the left (text stays legible),
    mint, gold and cream blending softly to the right. No pattern. */

@@ -5,7 +5,7 @@ import { searchPlaces, type Place } from '../services/places';
 import { flyTo, flyToBounds } from '../map/controller';
 import { signOut, chooseTheme } from '../services/auth';
 import { friendlyError } from '../lib/net';
-import { Spinner, Wordmark } from './ui';
+import { Mark, Spinner, Wordmark } from './ui';
 
 function SearchBox() {
   const focus = useApp((s) => s.focus);
@@ -126,7 +126,7 @@ export function Topbar() {
   return (
     <header className="top">
       <div className="top-bg" aria-hidden="true"><i /><i /><i /></div>
-      <button type="button" className="brand" onClick={() => { s.navigate('/'); }} aria-label="firno – zur Karte"><Wordmark className="wm" xHeight={14} /><Wordmark className="wm sm" xHeight={12} /></button>
+      <button type="button" className="brand" onClick={() => { s.navigate('/'); }} aria-label="firno – zur Karte"><Mark className="mk" /><Wordmark className="wm" xHeight={14} /><Wordmark className="wm sm" xHeight={12} /></button>
       <span className="top-div" aria-hidden="true" />
       <SearchBox />
       <span className="spacer" />
