@@ -207,6 +207,28 @@ export interface Alert {
   severity: 'minor' | 'moderate' | 'severe' | 'extreme'; onset: string; expires: string | null; level: number;
 }
 
+/** DWD headlines come half in capitals („Amtliche WARNUNG vor STRENGEM FROST“) → normal casing, same wording.
+ *  A capitalised word followed by another one is an adjective (lower case), otherwise a noun. */
+export function readableHeadline(h: string): string {
+  const w = h.split(/(\s+)/);
+  const caps = (x: string) => /^[A-ZÄÖÜ]{2,}[A-ZÄÖÜß-]*$/.test(x);
+  return w.map((x, i) => {
+    if (!caps(x)) return x;
+    const next = w.slice(i + 1).find((y) => y.trim());
+    const lower = x.toLowerCase();
+    return i > 0 && next && caps(next) ? lower : lower.charAt(0).toUpperCase() + lower.slice(1);
+  }).join('');
+}
+
+/** DWD instructions: „Hinweis auf: mögliche Frostschäden. Handlungsempfehlungen: ggf. …“ → plain sentences. */
+export function tidyInstruction(t: string): string {
+  return t.replace(/Hinweis auf:\s*/gi, '').replace(/\s*Handlungsempfehlungen:\s*/gi, ' ').replace(/\s+/g, ' ').trim()
+    .replace(/(^|[.!?]\s+)([a-zäöü])/g, (_, a: string, b: string) => a + b.toUpperCase());
+}
+
+/** Mountain-relevant events first among warnings of the same level (frost or slippery roads matter less on a tour). */
+const MINOR_EVENT = /FROST|GLÄTTE|GLATTEIS|NEBEL|HITZE|UV-/i;
+
 /** Source of the warnings. `supported = false`: no freely accessible source exists for this country → link only. */
 export interface AlertSource { name: string; short: string; url: string; supported: boolean }
 const ALERT_SOURCES: Record<string, AlertSource> = {
@@ -232,15 +254,15 @@ export async function alertsAt(lat: number, lon: number, signal?: AbortSignal): 
   const level = { minor: 1, moderate: 2, severe: 3, extreme: 4 } as const;
   const alerts = (r.alerts ?? []).map((a) => ({
     id: String(a.id ?? a.alert_id),
-    headline: a.headline_de ?? a.headline_en ?? 'Wetterwarnung',
+    headline: readableHeadline(a.headline_de ?? a.headline_en ?? 'Wetterwarnung'),
     event: a.event_de ?? a.event_en ?? '',
     description: a.description_de ?? a.description_en ?? '',
-    instruction: a.instruction_de ?? '',
+    instruction: tidyInstruction(a.instruction_de ?? ''),
     severity: (a.severity ?? 'minor') as Alert['severity'],
     onset: a.onset ?? a.effective ?? '',
     expires: a.expires ?? null,
     level: level[(a.severity ?? 'minor') as keyof typeof level] ?? 1,
-  })).sort((a, b) => b.level - a.level);
+  })).sort((a, b) => b.level - a.level || Number(MINOR_EVENT.test(a.event)) - Number(MINOR_EVENT.test(b.event)));
   return { alerts, place: r.location?.district ?? r.location?.name ?? null, source };
 }
 

@@ -920,6 +920,20 @@ class FullscreenToggle implements maplibregl.IControl {
   onRemove() { this.unsub?.(); this.el?.remove(); }
 }
 
+/** Lowest zoom at which a layer group draws anything (from the style's minzoom); null = no style layers (markers, overlays). */
+export function layerMinZoom(id: LayerId): number | null {
+  if (!map || !styleReady) return null;
+  let min: number | null = null;
+  for (const lid of map.getLayersOrder()) {
+    const l = map.getLayer(lid) as { metadata?: { g?: LayerId }; minzoom?: number } | undefined;
+    if (l?.metadata?.g === id) min = Math.min(min ?? Infinity, l.minzoom ?? 0);
+  }
+  return min;
+}
+
+/** Zoom in (keeping the centre) until a layer becomes visible. */
+export function zoomToAtLeast(z: number) { if (map && map.getZoom() < z) map.easeTo({ zoom: z + 0.1, duration: 600 }); }
+
 /** Current map view for the URL (null before the map exists). */
 export function mapView(): { center: [number, number]; zoom: number; bearing: number } | null {
   if (!map) return null;

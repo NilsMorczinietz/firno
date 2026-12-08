@@ -117,8 +117,9 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
         </div>
         <LookLinks t={{ lat: p.lat, lon: p.lon, ele, heading: p.heading ?? (slope && slope.slope > 5 ? facing(slope.aspect) : null) }} />
         {slope && verdict && slope.slope >= 20 ? (
-          <Alert kind={verdict.cls === 2 ? 'danger' : verdict.cls === 1 ? 'warn' : 'ok'}>
-            <b>Lawinen-Check: {verdict.cls === 2 ? 'meiden' : verdict.cls === 1 ? 'Grenzbereich' : 'im Rahmen'}</b> – Hang {Math.round(slope.slope)}°, Grenze {verdict.limit >= 90 ? 'keine' : `${verdict.limit}°`} ({verdict.core ? `Stufe ${verdict.level - 1}, in der Kernzone wie Stufe ${verdict.level}` : `Stufe ${verdict.level}`}).
+          // Below the limit is a neutral fact (info), not a green all-clear
+          <Alert kind={verdict.cls === 2 ? 'danger' : verdict.cls === 1 ? 'warn' : 'info'}>
+            <b>Lawinen-Check: {verdict.cls === 2 ? 'meiden' : verdict.cls === 1 ? 'Grenzbereich' : 'unter der Neigungsgrenze'}</b> – Hang {Math.round(slope.slope)}°, {verdict.limit >= 90 ? `bei Stufe ${verdict.level} keine Neigungsgrenze` : `Grenze ${verdict.limit}° bei Stufe ${verdict.level}`}{verdict.core ? ` (Bericht: Stufe ${verdict.level - 1}, in der Kernzone eine Stufe strenger)` : ''}.
             {verdict.core && <><br /><span className="small">Kernzone: {coreText(verdict.core, (t) => PROBLEMS[t]?.label ?? t)}</span></>}
           </Alert>
         ) : slope && slope.slope >= 30 && <Alert kind="warn">Steiles Gelände ({Math.round(slope.slope)}°): lawinenrelevant bei entsprechender Schneelage.</Alert>}
@@ -180,8 +181,8 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
     const slopeTone = verdict && slope && slope.slope >= 20 ? verdict.cls : null;
     const worst = Math.max(slopeTone ?? 0, run?.cls ?? 0);
     const fromRun = !!run && run.cls > (slopeTone ?? 0);
-    const tone = slopeTone == null && !run ? null : worst === 2 ? 'danger' : worst === 1 ? 'warn' : 'ok';
-    const toneLabel = fromRun ? (worst === 2 ? 'Auslauf meiden' : 'Lawinenauslauf') : tone === 'danger' ? 'Hang meiden' : tone === 'warn' ? 'Grenzbereich' : 'Hang im Rahmen';
+    const tone = slopeTone == null && !run ? null : worst === 2 ? 'danger' : worst === 1 ? 'warn' : 'info';
+    const toneLabel = fromRun ? (worst === 2 ? 'Auslauf meiden' : 'Lawinenauslauf') : tone === 'danger' ? 'Hang meiden' : tone === 'warn' ? 'Grenzbereich' : 'unter Neigungsgrenze';
     return (
       <>
         <div {...head} className={`${head.className} inspect-head`} aria-label="Ortsinfo – ziehen zum Vergrößern">

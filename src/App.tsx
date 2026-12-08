@@ -13,6 +13,7 @@ import { Topbar } from './components/Topbar';
 import { Sidebar } from './components/Sidebar';
 import { MapView } from './components/MapView';
 import { StatusCards } from './components/StatusCards';
+import { FirstRunNote } from './components/FirstRunNote';
 import { MapStyleSwitcher } from './components/MapStyleSwitcher';
 import { InspectCard } from './components/InspectCard';
 import { BottomProfile } from './components/BottomProfile';
@@ -293,6 +294,7 @@ export function App() {
           <Sidebar />
           <MapStyleSwitcher />
           <StatusCards />
+          <FirstRunNote />
           <InspectCard />
           <BottomProfile />
           {!online && <div className="offline" role="status"><WifiOff size={16} /> Offline – Touren, Offline-Karten und zuletzt geladene Berichte bleiben verfügbar.</div>}

@@ -3,6 +3,7 @@ import { useIsMobile } from '../hooks';
 import { ChevronDown, Mountain, Spline, Sun, TriangleAlert, Snowflake, CableCar, ShieldAlert, Signpost, Footprints, Map as MapIcon, Navigation, MountainSnow, House, Waves, Globe, Thermometer, Gauge, LifeBuoy, HeartPulse, Route, Satellite, CloudRain, CloudSnow, Play, Pause, Camera, Droplet, Trees, CloudDownload } from 'lucide-react';
 import { useApp, type LayerId } from '../store/app';
 import { InfoTip, DangerBadge, Spinner, Seg } from './ui';
+import { layerMinZoom, zoomToAtLeast } from '../map/controller';
 import { SAT_MODES, type SatMode } from '../services/satellite';
 import { WX_LEGEND, type WxLayer } from '../services/dwdmaps';
 import { DANGER, providerOf, regionAt } from '../services/avalanche';
@@ -16,6 +17,7 @@ function Category({ title, items, state, badge, children, defaultOpen = true }: 
   const layers = useApp((s) => s.layers);
   const toggle = useApp((s) => s.toggleLayer);
   const loading = useApp((s) => s.layerLoading);
+  const zoom = useApp((s) => s.focus.zoom);
   const active = items.filter((i) => layers[i.id]).length;
   // When a layer with settings/legend is turned on (e.g. via the quick picks), expand its category
   const withExtra = items.filter((i) => i.extra && layers[i.id]).map((i) => i.id);
@@ -34,9 +36,13 @@ function Category({ title, items, state, badge, children, defaultOpen = true }: 
       {open && (
         <div>
           {children}
-          {items.map((it) => (
+          {items.map((it) => {
+            // On but nothing drawn at this zoom: say so instead of leaving the user puzzled (guideline 4.1)
+            const mz = layers[it.id] ? layerMinZoom(it.id) : null;
+            const hidden = mz != null && zoom < mz - 0.01;
+            return (
             <div key={it.id}>
-              <div className="row">
+              <div className={`row${hidden ? ' dim' : ''}`}>
                 <label>
                   <input type="checkbox" className="check" checked={!!layers[it.id]} onChange={() => toggle(it.id)} />
                   <span className="ico" aria-hidden="true">{it.icon}</span>
@@ -46,9 +52,11 @@ function Category({ title, items, state, badge, children, defaultOpen = true }: 
                 {loading[it.id] ? <span className="layer-spin"><Spinner size={15} label={`${it.label} wird geladen`} /></span>
                   : it.help && <InfoTip label={`Was zeigt „${it.label}“?`}>{it.help}</InfoTip>}
               </div>
+              {hidden && <div className="zoom-hint">Sichtbar ab Zoom {Math.ceil(mz!)} · <button type="button" className="linklike" onClick={() => zoomToAtLeast(mz!)}>Hineinzoomen</button></div>}
               {layers[it.id] && it.extra && <div className="sub">{it.extra}</div>}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </section>

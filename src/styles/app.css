@@ -446,6 +446,7 @@ tr:last-child td { border-bottom: 0; }
   .ins-sum .skel { display: inline-block; }
   .ins-verdict { padding: 1px 8px; font-weight: 750; font-size: 12.5px; }
   .ins-verdict.ok { background: var(--ok-soft); color: var(--ok); }
+  .ins-verdict.info { background: var(--accent-soft); color: color-mix(in srgb, var(--accent) 70%, var(--ink)); }
   .ins-verdict.warn { background: var(--warn-soft); color: var(--warn); }
   .ins-verdict.danger { background: var(--danger-soft); color: var(--danger); }
   .ins-coord { padding: 10px 16px 0; }
@@ -1059,3 +1060,21 @@ a.scard, a.chipbtn { color: inherit; text-decoration: none; }
 .look-links > svg { color: var(--ink-3); margin-right: -6px; }
 .look-links a { color: var(--brand); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .look-links a:hover, .look-links a:focus-visible { text-decoration: underline; }
+
+/* First-start notice (guideline 9.3): bottom centre of the map, above the sheet on phones */
+.firstrun { position: absolute; z-index: 16; bottom: 16px; left: calc((100% + var(--sidebar)) / 2); transform: translateX(-50%); width: min(560px, calc(100% - var(--sidebar) - 140px));
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; background: var(--card); color: var(--ink); border-radius: var(--radius); box-shadow: var(--card-shadow); border-left: 4px solid var(--top); }
+.side.closed ~ .firstrun { left: 50%; width: min(560px, calc(100% - 140px)); }
+.firstrun > svg { flex: none; color: var(--top); }
+.firstrun p { margin: 0; font-size: 13.5px; line-height: 1.4; flex: 1; }
+.firstrun .btn { flex: none; }
+@media (min-width: 760px) and (max-width: 1199px) { .firstrun { bottom: 64px; } } /* clear the scale bar / style button */
+.linklike { appearance: none; border: 0; background: none; padding: 0; font: inherit; color: var(--accent, var(--top)); text-decoration: underline; cursor: pointer; }
+@media (max-width: 759px) {
+  .firstrun, .side.closed ~ .firstrun { top: 52px; bottom: auto; left: 8px; right: 8px; width: auto; transform: none; align-items: flex-start; }
+  .firstrun p { font-size: 13px; }
+}
+
+/* Layer on, but nothing drawn at the current zoom */
+.row.dim .lbl, .row.dim .ico { opacity: .55; }
+.zoom-hint { padding: 0 16px 10px 52px; margin-top: -6px; font-size: 12.5px; color: var(--ink-3); }

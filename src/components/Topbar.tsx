@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Search, CircleHelp, User, LogOut, Settings, Sun, Moon, Monitor, LogIn, Keyboard, X, CloudDownload } from 'lucide-react';
+import { Search, CircleHelp, User, LogOut, Settings, Sun, Moon, Monitor, LogIn, Keyboard, X, CloudDownload, Phone } from 'lucide-react';
 import { useApp, toast } from '../store/app';
 import { searchPlaces, type Place } from '../services/places';
 import { flyTo, flyToBounds } from '../map/controller';
@@ -105,6 +105,7 @@ function UserMenu({ onClose }: { onClose: () => void }) {
       <button type="button" role="menuitemradio" aria-checked={s.theme === 'light'} onClick={() => theme('light')}><Sun size={18} /> Hell {s.theme === 'light' && '✓'}</button>
       <button type="button" role="menuitemradio" aria-checked={s.theme === 'dark'} onClick={() => theme('dark')}><Moon size={18} /> Dunkel {s.theme === 'dark' && '✓'}</button>
       <hr />
+      <button type="button" role="menuitem" onClick={() => { s.openDialog({ type: 'emergency' }); onClose(); }}><Phone size={18} /> Notruf & Standort</button>
       <button type="button" role="menuitem" onClick={() => { s.navigate('/hilfe'); onClose(); }}><CircleHelp size={18} /> Hilfe & Anleitung</button>
       <button type="button" role="menuitem" onClick={() => { s.openDialog({ type: 'shortcuts' }); onClose(); }}><Keyboard size={18} /> Tastenkürzel</button>
       <button type="button" role="menuitem" onClick={() => { s.openDialog({ type: 'offline' }); onClose(); }}><CloudDownload size={18} /> Offline-Karten</button>

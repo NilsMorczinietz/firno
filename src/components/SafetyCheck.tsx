@@ -25,7 +25,8 @@ export { dangerOutlook };
 import { Alert, DangerBadge, Spinner } from './ui';
 
 /** `pin`: stays visible even when it is fine (important info such as the firn window); spinner lines are always shown. */
-export type Check = { kind: 'ok' | 'warn' | 'danger'; text: string; /** Details behind the „?“ */ more?: string; icon: ReactNode; pin?: boolean; action?: { label: string; icon?: ReactNode; onClick: () => void }; action2?: { label: string; icon?: ReactNode; onClick: () => void } };
+/** `info`: neutral fact (e.g. danger level 1) – not a green „all clear“. */
+export type Check = { kind: 'ok' | 'info' | 'warn' | 'danger'; text: string; /** Details behind the „?“ */ more?: string; icon: ReactNode; pin?: boolean; action?: { label: string; icon?: ReactNode; onClick: () => void }; action2?: { label: string; icon?: ReactNode; onClick: () => void } };
 /** A critical section of the route (too steep for the day's danger level, runout zone, via ferrata …). */
 export type Span = { from: number; to: number; path: { lat: number; lon: number }[]; note?: string };
 
@@ -276,7 +277,8 @@ export function useSafetyCheck(i: SafetyInput) {
     const probs = [...new Set(bulletin.problems.map((x) => PROBLEMS[x.type]?.label).filter((x): x is string => !!x && x !== 'Günstige Situation' && x !== 'Kein ausgeprägtes Problem'))];
     const details = [`${bulletin.regionName}: Stufe ${lvl}${rl < lvl ? `, in den Höhen der Route (bis ${meters(eleRange![1])}) Stufe ${rl}` : ''}.`, probs.length ? `Probleme: ${probs.join(', ')}.` : ''];
     if (tb.mode === 'valid') {
-      checks.push({ kind: rl >= 3 ? 'danger' : rl === 2 ? 'warn' : 'ok', pin: true, icon: <ShieldAlert size={16} />, text: `Lawinengefahr Stufe ${rl} (${DANGER[rl].label})`, more: details.join(' ') });
+      // Level 1 is neutral, never green; a lower level in the route's heights is said inline (the region card shows the maximum)
+      checks.push({ kind: rl >= 3 ? 'danger' : rl === 2 ? 'warn' : 'info', pin: true, icon: <ShieldAlert size={16} />, text: rl < lvl ? `Lawinengefahr Stufe ${rl} in Routenhöhe (bis ${meters(eleRange![1])}) – darüber Stufe ${lvl}` : `Lawinengefahr Stufe ${rl} (${DANGER[rl].label})`, more: details.join(' ') });
     } else {
       const trend = bulletin.trend === 'decreasing' ? ' Tendenz: abnehmend.' : bulletin.trend === 'increasing' ? ' Tendenz: zunehmend.' : bulletin.trend === 'steady' ? ' Tendenz: gleichbleibend.' : '';
       checks.push({ kind: 'warn', icon: <ShieldAlert size={16} />, text: `Noch kein Bericht – vorläufig Stufe ${rl}`, more: `Der Bericht für ${tourDay} erscheint am Vorabend gegen 17 Uhr. Bis dahin gilt der aktuelle als Orientierung. ${details.join(' ')}${trend}` });
@@ -432,7 +434,7 @@ export function useSafetyCheck(i: SafetyInput) {
 }
 export type SafetyResult = ReturnType<typeof useSafetyCheck>;
 
-const SEVERITY = { danger: 0, warn: 1, ok: 2 } as const;
+const SEVERITY = { danger: 0, warn: 1, info: 2, ok: 3 } as const;
 function CheckItem({ c }: { c: Check }) {
   const [open, setOpen] = useState(false);
   return (
@@ -510,6 +512,7 @@ export function SafetyDetails({ sc, date }: { sc: SafetyResult; date: string }) 
           <span style={{ flex: 1 }}><b>Lawinenbericht {bulletin.regionName}</b><br /><span className="small muted">{tb.mode === 'estimate' ? `Aktueller Bericht – für ${dateLong(date)} noch keiner` : `Bericht für ${dateLong(date)}`} · antippen für Details</span></span>
         </button>
       )}
+      <p className="small muted" style={{ margin: 0 }}>Planungshilfe: ersetzt weder den amtlichen Lawinenlagebericht noch die eigene Einschätzung vor Ort.</p>
     </>
   );
 }
