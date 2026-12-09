@@ -985,7 +985,7 @@ export function initMap(container: HTMLElement): MLMap {
     container,
     style: styleNow(),
     center: sv?.center ?? [11.4, 47.27], // first visit: Innsbruck with Nordkette and Patscherkofel
-    zoom: sv?.zoom ?? 10.2,
+    zoom: sv?.zoom ?? 11, // the avalanche check draws from zoom 11
     pitch: s.layers.terrain3d ? sv?.pitch ?? 50 : 0,
     bearing: sv?.bearing ?? 0,
     maxPitch: 80,

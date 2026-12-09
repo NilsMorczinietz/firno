@@ -83,7 +83,7 @@ export const DEFAULT_THEME: Theme = 'light';
 
 /** Layers enabled on first visit; after that the saved selection applies. */
 export const DEFAULT_LAYERS: Record<LayerId, boolean> = {
-  terrain3d: false, hillshade: false, contours: true, slope: false, sunshade: false, forest: false,
+  terrain3d: false, hillshade: true, contours: true, slope: false, sunshade: false, forest: false,
   trails: false, viaFerrata: true, paths: true, roads: true, transit: false,
   pistes: false, lifts: true, avalanche: false, risk: true, incidents: false, profiles: false, wildlife: false,
   peaks: true, huts: true, water: false, lakes: true, places: true,
@@ -263,7 +263,7 @@ export const useApp = create<AppState>((set, get) => ({
   setAvalanche: (avalanche, avalancheError = null) => set({ avalanche, avalancheError }),
 
   // Map center: saved viewport (otherwise avalanche/warning maps would sit on the Allgäu after a reload until the first move)
-  focus: initialUrl.view ? { lat: initialUrl.view.center[1], lon: initialUrl.view.center[0], zoom: initialUrl.view.zoom } : persisted.view ? { lat: persisted.view.center[1], lon: persisted.view.center[0], zoom: persisted.view.zoom } : { lat: 47.27, lon: 11.4, zoom: 10.2 }, // first visit: Innsbruck
+  focus: initialUrl.view ? { lat: initialUrl.view.center[1], lon: initialUrl.view.center[0], zoom: initialUrl.view.zoom } : persisted.view ? { lat: persisted.view.center[1], lon: persisted.view.center[0], zoom: persisted.view.zoom } : { lat: 47.27, lon: 11.4, zoom: 11 }, // first visit: Innsbruck at zoom 11 (the avalanche check draws from there)
   setFocus: (focus) => set({ focus }),
   inspect: initialUrl.inspect,
   setInspect: (inspect) => set({ inspect }),
