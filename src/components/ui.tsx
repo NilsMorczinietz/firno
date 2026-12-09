@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { CircleHelp, X, EllipsisVertical, ChevronDown, Sun, Moon, CloudSun, Cloud, CloudFog, CloudDrizzle, CloudRain, CloudSnow, CloudLightning, TriangleAlert, Info, CircleCheck, LoaderCircle, CircleX, Eye } from 'lucide-react';
 import { LOOK_LINKS, type LookTarget } from '../lib/lookAt';
 import { weatherIcon, windDirName } from '../services/weather';
@@ -191,9 +191,10 @@ export function TrackThumb({ coords, color = 'var(--accent)' }: { coords: [numbe
   );
 }
 
-export interface MenuItem { label: string; icon?: ReactNode; onClick: () => void; danger?: boolean; disabled?: boolean }
-/** „⋮“ menu for list entries (as in the site planning). */
-export function KebabMenu({ items, label }: { items: MenuItem[]; label: string }) {
+export interface MenuItem { label: string; icon?: ReactNode; hint?: string; onClick: () => void; danger?: boolean; disabled?: boolean }
+
+/** Drop-down menu anchored to a trigger button: closes on outside click, Escape (focus back to the trigger) and pick. */
+function PopMenu({ items, trigger, className }: { items: MenuItem[]; trigger: (p: { open: boolean; toggle: () => void; ref: Ref<HTMLButtonElement> }) => ReactNode; className: string }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
@@ -203,23 +204,37 @@ export function KebabMenu({ items, label }: { items: MenuItem[]; label: string }
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); btn.current?.focus(); } };
     document.addEventListener('pointerdown', down);
     document.addEventListener('keydown', key, true);
-    root.current?.querySelector<HTMLElement>('.kmenu button')?.focus();
+    root.current?.querySelector<HTMLElement>('.kmenu button:not(:disabled)')?.focus();
     return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key, true); };
   }, [open]);
   return (
-    <div className="kebab" ref={root} onClick={(e) => e.stopPropagation()}>
-      <button ref={btn} type="button" className="kebab-btn" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><EllipsisVertical size={20} /></button>
+    <div className={className} ref={root} onClick={(e) => e.stopPropagation()}>
+      {trigger({ open, toggle: () => setOpen(!open), ref: btn })}
       {open && (
         <div className="kmenu" role="menu">
           {items.map((it) => (
             <button key={it.label} type="button" role="menuitem" disabled={it.disabled} data-danger={it.danger || undefined} onClick={() => { setOpen(false); it.onClick(); }}>
-              {it.icon}{it.label}
+              {it.icon}{it.hint ? <span className="kmenu-text"><span>{it.label}</span><small>{it.hint}</small></span> : it.label}
             </button>
           ))}
         </div>
       )}
     </div>
   );
+}
+
+/** „⋮“ menu for list entries (as in the site planning). */
+export function KebabMenu({ items, label }: { items: MenuItem[]; label: string }) {
+  return <PopMenu className="kebab" items={items} trigger={({ open, toggle, ref }) => (
+    <button ref={ref} type="button" className="kebab-btn" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={toggle}><EllipsisVertical size={20} /></button>
+  )} />;
+}
+
+/** Regular button that opens a menu below it (e.g. „Teilen“ → link or image). */
+export function MenuButton({ items, className = 'btn', children }: { items: MenuItem[]; className?: string; children: ReactNode }) {
+  return <PopMenu className="menu-btn" items={items} trigger={({ open, toggle, ref }) => (
+    <button ref={ref} type="button" className={className} aria-haspopup="menu" aria-expanded={open} onClick={toggle}>{children}</button>
+  )} />;
 }
 
 /** Expandable section with a grey header – same look as the layer categories. */

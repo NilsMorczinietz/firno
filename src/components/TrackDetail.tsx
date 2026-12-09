@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { SLOPE_CSS } from '../lib/slope';
-import { ArrowLeft, Download, Share2, MapPin, Trash2, Pencil, Route, Check, X, Phone, CloudSnow, ShieldAlert, Users, LogOut, CloudDownload, Sparkles } from 'lucide-react';
+import { ArrowLeft, Download, Share2, MapPin, Trash2, Pencil, Route, Check, X, Phone, CloudSnow, ShieldAlert, Users, LogOut, CloudDownload, Sparkles, Link2, ChevronDown } from 'lucide-react';
 import { useApp, toast } from '../store/app';
 import { useShallow } from 'zustand/react/shallow';
 import { useModel, useSelectedAnalysis, useIsMobile, useCountry, useViewTiming, type ViewTiming } from '../hooks';
@@ -12,7 +12,7 @@ import { deleteTrack, updateTrack, removeEditor, isSharedIn, MARKER_TYPES, type 
 import { nearestEmergency, EMERGENCY, EMERGENCY_KINDS, countryOfRegion } from '../services/places';
 import { historicDay } from '../services/weather';
 import { bboxAround } from '../services/offline';
-import { DangerBadge, InfoTip, Alert, WxIcon, Spinner, KebabMenu, Section } from './ui';
+import { DangerBadge, InfoTip, Alert, WxIcon, Spinner, KebabMenu, MenuButton, Section } from './ui';
 import { ElevationProfile } from './ElevationProfile';
 import { importRoute, editSavedPlan, confirmReplacePlan } from '../services/planner';
 import { friendlyError } from '../lib/net';
@@ -228,8 +228,14 @@ export function TrackDetail() {
         <div className="small muted">{t.kind === 'plan' ? `Geplant für ${dateLong(t.date)}` : dateLong(t.date)}{t.kind !== 'plan' && t.stats.startTime ? ` · ${clock(t.stats.startTime)}–${clock(t.stats.endTime)} Uhr` : ''}{timingText(timing)}</div>
         <div className="detail-actions">
           <button type="button" className="btn primary sm" onClick={() => s.openDialog({ type: 'export', source: 'track' })}><Download size={16} /> Exportieren</button>
-          <button type="button" className="btn primary sm" onClick={() => s.openDialog({ type: 'share' })}><Share2 size={16} /> {t.shareId ? 'Geteilt' : 'Teilen'}</button>
-          {t.kind === 'track' && <button type="button" className="btn sm" disabled={!s.selectedPoints} onClick={() => s.openDialog({ type: 'story' })}><Sparkles size={16} /> Story-Bild</button>}
+          {t.kind === 'track' ? (
+            <MenuButton className="btn primary sm" items={[
+              { label: t.shareId ? 'Link teilen (geteilt)' : 'Link teilen', hint: 'Ansehen oder gemeinsam bearbeiten', icon: <Link2 size={18} />, onClick: () => s.openDialog({ type: 'share' }) },
+              { label: 'Als Story-Bild', hint: 'Track & Werte für Instagram & Co.', icon: <Sparkles size={18} />, disabled: !s.selectedPoints, onClick: () => s.openDialog({ type: 'story' }) },
+            ]}><Share2 size={16} /> {t.shareId ? 'Geteilt' : 'Teilen'} <ChevronDown size={14} /></MenuButton>
+          ) : (
+            <button type="button" className="btn primary sm" onClick={() => s.openDialog({ type: 'share' })}><Share2 size={16} /> {t.shareId ? 'Geteilt' : 'Teilen'}</button>
+          )}
         </div>
         {mobile && a && (
           <div className="panel-profile">

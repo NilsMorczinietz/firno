@@ -583,6 +583,11 @@ details > summary { list-style: revert; }
 .kmenu button:hover:not(:disabled) { background: var(--bg-2); }
 .kmenu button:disabled { opacity: .45; cursor: not-allowed; }
 .kmenu button[data-danger] { color: var(--danger); }
+.kmenu-text { display: grid; gap: 1px; padding: 7px 0; }
+.kmenu-text small { color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+.menu-btn { position: relative; display: inline-flex; }
+.menu-btn > .btn { flex: 1; }
+.menu-btn .kmenu { right: 0; left: auto; min-width: 280px; }
 
 /* Tour details (like „Standort bearbeiten“) */
 .detail-head { gap: 10px; padding-bottom: 16px; }
