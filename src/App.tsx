@@ -38,6 +38,7 @@ const AvalancheDialog = lazy(() => import('./components/dialogs/AvalancheDialog'
 const ConfirmDialog = lazy(() => import('./components/dialogs/SmallDialogs').then((m) => ({ default: m.ConfirmDialog })));
 const MarkerDialog = lazy(() => import('./components/dialogs/SmallDialogs').then((m) => ({ default: m.MarkerDialog })));
 const ShareDialog = lazy(() => import('./components/dialogs/SmallDialogs').then((m) => ({ default: m.ShareDialog })));
+const StoryDialog = lazy(() => import('./components/dialogs/StoryDialog').then((m) => ({ default: m.StoryDialog })));
 const OfflineDialog = lazy(() => import('./components/dialogs/OfflineDialog').then((m) => ({ default: m.OfflineDialog })));
 const ShortcutsDialog = lazy(() => import('./components/dialogs/SmallDialogs').then((m) => ({ default: m.ShortcutsDialog })));
 const AccountPage = lazy(() => pagesMod().then((m) => ({ default: m.AccountPage })));
@@ -233,6 +234,7 @@ function DialogFor({ d }: { d: NonNullable<ReturnType<typeof useApp.getState>['d
     case 'auth': return <AuthDialog mode={d.mode} reason={d.reason} />;
     case 'import': return <ImportDialog files={d.files} kind={d.kind} />;
     case 'export': return <ExportDialog source={d.source} />;
+    case 'story': return <StoryDialog />;
     case 'emergency': return <EmergencyDialog lat={d.lat} lon={d.lon} />;
     case 'avalanche': return <AvalancheDialog regionId={d.regionId} bulletin={d.bulletin} />;
     case 'marker': return <MarkerDialog d={d.d} lat={d.lat} lon={d.lon} ele={d.ele} editId={d.editId} />;

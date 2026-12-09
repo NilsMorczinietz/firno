@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { SLOPE_CSS } from '../lib/slope';
-import { ArrowLeft, Download, Share2, MapPin, Trash2, Pencil, Route, Check, X, Phone, CloudSnow, ShieldAlert, Users, LogOut, CloudDownload } from 'lucide-react';
+import { ArrowLeft, Download, Share2, MapPin, Trash2, Pencil, Route, Check, X, Phone, CloudSnow, ShieldAlert, Users, LogOut, CloudDownload, Sparkles } from 'lucide-react';
 import { useApp, toast } from '../store/app';
 import { useShallow } from 'zustand/react/shallow';
 import { useModel, useSelectedAnalysis, useIsMobile, useCountry, useViewTiming, type ViewTiming } from '../hooks';
@@ -229,6 +229,7 @@ export function TrackDetail() {
         <div className="detail-actions">
           <button type="button" className="btn primary sm" onClick={() => s.openDialog({ type: 'export', source: 'track' })}><Download size={16} /> Exportieren</button>
           <button type="button" className="btn primary sm" onClick={() => s.openDialog({ type: 'share' })}><Share2 size={16} /> {t.shareId ? 'Geteilt' : 'Teilen'}</button>
+          {t.kind === 'track' && <button type="button" className="btn sm" disabled={!s.selectedPoints} onClick={() => s.openDialog({ type: 'story' })}><Sparkles size={16} /> Story-Bild</button>}
         </div>
         {mobile && a && (
           <div className="panel-profile">

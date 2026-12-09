@@ -31,6 +31,7 @@ export type Dialog =
   | { type: 'auth'; mode?: 'login' | 'register' | 'reset'; reason?: string }
   | { type: 'import'; files: File[]; kind?: 'track' | 'plan' }
   | { type: 'export'; source: 'track' | 'plan' | 'share' }
+  | { type: 'story' }
   | { type: 'emergency'; lat?: number; lon?: number }
   | { type: 'avalanche'; regionId: string; /** a specific bulletin (e.g. for a planned day) instead of the loaded report */ bulletin?: RegionBulletin }
   | { type: 'marker'; d: number; lat: number; lon: number; ele: number | null; editId?: string }
