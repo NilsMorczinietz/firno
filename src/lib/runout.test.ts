@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeRunout, ALPHA_LIKELY, ALPHA_MAX, type DemGrid } from './runout';
+import { computeRunout, ALPHA_LIKELY, ALPHA_MAX, FOREST_BRAKE, type DemGrid } from './runout';
 
 const tan = (d: number) => Math.tan((d * Math.PI) / 180);
 
@@ -28,6 +28,34 @@ describe('runout zones (alpha angle)', () => {
     expect(at(xMax - 2)).toBe(1);
     expect(at(xMax + 2)).toBe(0); // out of reach
     expect(at(190)).toBe(0);
+  });
+
+  it('dense forest in the runout brakes small and medium avalanches, not large ones', () => {
+    const g = valley();
+    const rel = (s: number) => (s >= 30 ? 2 : 0) as 0 | 2;
+    const forest = new Uint8Array(g.W * g.H);
+    for (let y = 0; y < g.H; y++) for (let x = 62; x < g.W; x++) forest[y * g.W + x] = 1; // forest from x = 62 on the valley floor
+    const open = computeRunout(g, rel), wood = computeRunout(g, rel, 1, 0, forest);
+    const row = 30, reach = (r: typeof open, c: number) => { let x = 0; for (let i = 0; i < g.W; i++) if (r.cls[row * g.W + i] >= c) x = i; return x; };
+    const drop = 59 * 10 * tan(35), energyAt62 = drop - (62 - 1) * 10 * tan(ALPHA_LIKELY);
+    // in forest the energy line drops by tan(28°) + FOREST_BRAKE per metre
+    const braked = 62 + Math.floor(energyAt62 / 10 / (tan(ALPHA_LIKELY) + FOREST_BRAKE));
+    expect(reach(wood, 2)).toBeLessThan(reach(open, 2));
+    expect(Math.abs(reach(wood, 2) - braked)).toBeLessThanOrEqual(2);
+    expect(reach(wood, 1)).toBe(reach(open, 1)); // α 22°: no braking
+  });
+
+  it('reach does not depend on the grid direction (energy line over the straight-line distance)', () => {
+    // plane falling towards (2, 1)/√5 – the direction in which 8-neighbour steps overstate the distance most (≈ 8 %)
+    const W = 260, H = 260, res = 10, S0 = 600, h = new Float32Array(W * H);
+    const along = (x: number, y: number) => ((2 * x + y) / Math.sqrt(5)) * res;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const d = along(x, y); h[y * W + x] = 1000 + Math.max(0, S0 - d) * tan(35); }
+    const r = computeRunout({ h, W, H, res }, (sl) => (sl >= 30 ? 2 : 0));
+    let far = 0;
+    for (let i = 0; i < W * H; i++) if (r.cls[i] === 2) far = Math.max(far, along(i % W, (i / W) | 0));
+    const expected = (S0 * tan(35)) / tan(ALPHA_LIKELY); // from the corner (0, 0), the highest release cell
+    expect(far).toBeGreaterThan(expected * 0.98);
+    expect(far).toBeLessThan(expected + 2 * res);
   });
 
   it('no critical slope (e.g. level 2) means no runout zone', () => {

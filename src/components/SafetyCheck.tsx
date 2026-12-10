@@ -17,10 +17,11 @@ import { dur, clock, meters, temp, num, dateLong } from '../lib/format';
 import { regionAt, regionsAt, levelForRange, DANGER, PROBLEMS, type RegionBulletin } from '../services/avalanche';
 import { useTourBulletin, useDangerClimate } from './tourBulletin';
 import { treelineFor } from '../lib/treeline';
-import { riskParams, riskSpans, runoutSpans, judge, suitableLevel, EXTREME, hasPeriods, periodAt, problemHits, ASPECTS, ASPECT_DE, aspectIndex, type RunoutInfo, type RiskParams } from '../lib/risk';
+import { SMOOTH_GROUND, type Ground } from '../lib/forest';
+import { riskParams, riskSpans, runoutSpans, judge, suitableLevel, EXTREME, hasPeriods, periodAt, problemHits, glideSpots, ASPECTS, ASPECT_DE, aspectIndex, type RunoutInfo, type RiskParams } from '../lib/risk';
 import { forecastAt, alertsAt, windDirName, weatherClimate, type WeatherClimate, type Forecast, type Alert as WxAlert, type AlertSource } from '../services/weather';
 import { updateTrack, ownerOf, type TrackDoc, type Marker } from '../services/db';
-import { setRouteRisk, runoutAt, forestAt, protectedAreasAlong, viaFerrataAlong } from '../map/controller';
+import { setRouteRisk, runoutAt, coverAt, groundAt, protectedAreasAlong, viaFerrataAlong, type Cover } from '../map/controller';
 import { friendlyError } from '../lib/net';
 import { dangerOutlook, snowOutlook, type SnowOutlook } from '../lib/outlook';
 import { bearing, facing } from '../lib/lookAt';
@@ -151,16 +152,17 @@ export function useSafetyCheck(i: SafetyInput) {
     return () => { alive = false; };
   }, [slopes]);
 
-  // Forest along the route (OpenStreetMap): too-steep spots inside forest are reported separately
-  const [forest, setForest] = useState<(boolean | null)[] | null>(null);
+  // Dense forest along the route (canopy height map, OpenStreetMap outside): too-steep spots there are reported separately
+  const [cover, setCover] = useState<(Cover | null)[] | null>(null);
   useEffect(() => {
-    setForest(null);
+    setCover(null);
     if (!slopes || i.condition === 'schneefrei') return;
     let alive = true;
     const timeout = new Promise<null>((r) => setTimeout(() => r(null), 15000));
-    Promise.race([forestAt(slopes.samples), timeout]).then((f) => alive && setForest(f ?? [])).catch(() => alive && setForest([]));
+    Promise.race([coverAt(slopes.samples), timeout]).then((f) => alive && setCover(f ?? [])).catch(() => alive && setCover([]));
     return () => { alive = false; };
   }, [slopes, i.condition]);
+  const forest = useMemo(() => cover && cover.map((c) => (c ? c.cls === 3 : null)), [cover]);
 
   // Avalanche structures and known avalanche paths along the route (static data, loaded for the route itself – not
   // only what the map shows). dz = structure elevation minus route elevation at the closest point.
@@ -188,6 +190,17 @@ export function useSafetyCheck(i: SafetyInput) {
   const tb = useTourBulletin(regionIds, i.date, start, report);
   const routeBulletins = tb.bulletins;
   const bulletin = routeBulletins.length ? routeBulletins.reduce((m, b) => (b.maxLevel > m.maxLevel ? b : m)) : null;
+  // Surface along the route (OpenStreetMap) – only needed when a bulletin names gliding snow
+  const glide = routeBulletins.some((b) => b.problems.some((p) => p.type === 'gliding_snow'));
+  const [ground, setGround] = useState<(Ground | null)[] | null>(null);
+  useEffect(() => {
+    setGround(null);
+    if (!slopes || !glide || i.condition === 'schneefrei') return;
+    let alive = true;
+    const timeout = new Promise<null>((r) => setTimeout(() => r(null), 15000));
+    Promise.race([groundAt(slopes.samples), timeout]).then((g) => alive && setGround(g ?? [])).catch(() => alive && setGround([]));
+    return () => { alive = false; };
+  }, [slopes, glide, i.condition]);
   const eleRange = useMemo<[number, number] | null>(() => (a && a.stats.minEle != null && a.stats.maxEle != null ? [a.stats.minEle, a.stats.maxEle] : null), [a]);
   const climate = useDangerClimate(regionIds, i.date, eleRange, !!slopes && tb.mode === 'none' && !tb.loading && tb.daysAhead > 0);
   const day = fc?.days.find((d) => d.date === i.date) ?? null;
@@ -273,7 +286,7 @@ export function useSafetyCheck(i: SafetyInput) {
       title: `${Math.round(x.maxSlope)}° ${asp(x.aspect)}-Hang · km ${num(x.from / 1000, 1)}`,
       why: x.cls === 2
         ? `Auf ${meters(x.ele)} steiler als ${x.limit}° – die Grenze bei Stufe ${x.level}${usual ? ' (üblich um dieses Datum)' : ''}.${x.core ? ' In der Kernzone des Lawinenproblems.' : x.outside ? ` Außerhalb der Kernzone, daher eine Stufe weniger als im Bericht (${x.base}).` : ''}`
-        : x.forest ? `Auf ${meters(x.ele)} steiler als ${x.limit}° (Stufe ${x.level}), laut OpenStreetMap aber im Wald. Dichter Wald hält die Schneedecke – lichter Wald, Schneisen und Lichtungen nicht. Vor Ort prüfen.`
+        : x.forest ? `Auf ${meters(x.ele)} steiler als ${x.limit}° (Stufe ${x.level}), laut Baumhöhenkarte aber in dichtem Wald. Dichter Wald hält die Schneedecke – Schneisen, Lichtungen und Waldränder nicht. Vor Ort prüfen.`
         : x.level <= 1 ? `Auf ${meters(x.ele)} extrem steil (über ${x.limit}°). Bei Stufe 1 sind Lawinen dort vereinzelt möglich – meist kleine Rutsche, die aber mitreißen und abstürzen lassen können.`
         : `Auf ${meters(x.ele)} knapp unter der Grenze von ${x.limit}° bei Stufe ${x.level}${usual ? ' (üblich um dieses Datum)' : ''}${x.core ? ', Kernzone' : x.outside ? `, außerhalb der Kernzone (Bericht ${x.base})` : ''} – Steilstufen vor Ort prüfen.`,
     }));
@@ -381,6 +394,8 @@ export function useSafetyCheck(i: SafetyInput) {
         if (!idx.length) continue;
         const c = problemCheck(b, idx.map((k) => slopes.samples[k]), periods ? idx.map((k) => periods.per[k]) : null, routeBulletins.length > 1);
         if (c) checks.push(c);
+        const g = ground && cover && glideCheck(b, idx.map((k) => slopes.samples[k]), idx.map((k) => ground[k] ?? null), idx.map((k) => cover[k] ?? null), routeBulletins.length > 1);
+        if (g) checks.push(g);
       }
     }
     if (periods && hasPeriods(bulletin)) {
@@ -419,7 +434,7 @@ export function useSafetyCheck(i: SafetyInput) {
     else if (edge.length) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: `${n(edge)} im Grenzbereich${usual ? ` (Stufe ${usual})` : ''}`, more: `${where(edge)}. Steilstufen vor Ort genau prüfen.`, action: mark(edge.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang – Grenzbereich` }))) });
     else if (bulletin && bulletin.maxLevel === 1 && slopes && slopes.max >= EXTREME) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: `Extrem steile Stellen (bis ${Math.round(slopes.max)}°)`, more: 'Bei Stufe 1 gibt es keine Neigungsgrenze, aber schon kleine Rutsche können mitreißen. Einzeln gehen, Absturzgefahr.' });
     else if (!wood.length) checks.push({ kind: 'ok', icon: <CircleCheck size={16} />, text: 'Route unter der Grenzneigung', more: runSpans.length || !runHits ? 'Nach der Reduktionsmethode für die Lawinenlage.' : 'Auch keine Auslaufbereiche kritischer Hänge.' });
-    if (wood.length) checks.push({ kind: 'warn', icon: <Trees size={16} />, text: `${n(wood)} zu steil, aber im Wald`, more: `${where(wood)}. Laut OpenStreetMap im Wald: Dichter Wald verankert die Schneedecke, Schneebretter sind dort selten. Lichter Wald, Lärchen ohne Nadeln, Schneisen, Lichtungen und Waldränder schützen aber kaum – vor Ort prüfen. Orange auf der Karte.`, action: mark(wood.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang im Wald – zu steil bei Stufe ${x.level}` }))) });
+    if (wood.length) checks.push({ kind: 'warn', icon: <Trees size={16} />, text: `${n(wood)} zu steil, aber im Wald`, more: `${where(wood)}. Laut Baumhöhenkarte in dichtem Wald (über 50 % Bäume über 5 m): Er verankert die Schneedecke, Schneebretter sind dort selten. Lärchen ohne Nadeln, frische Kahlschläge, Schneisen und Waldränder schützen aber kaum – vor Ort prüfen. Orange auf der Karte.`, action: mark(wood.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang im Wald – zu steil bei Stufe ${x.level}` }))) });
   }
   if (runSpans.length) {
     const bad = runSpans.filter((x) => x.cls === 2), edge = runSpans.filter((x) => x.cls === 1);
@@ -628,6 +643,22 @@ function problemCheck(b: RegionBulletin, samples: SlopeStats['samples'], per: ('
     kind: serious ? 'warn' : 'info', icon: <ShieldAlert size={16} />,
     text: (hits.length ? `Lawinenproblem${pl} auf der Route: ${names.join(', ')}` : `Lawinenproblem${pl}: ${names.join(', ')} – Route quert die Kernzone nicht`) + (named ? ` (${b.regionName})` : ''),
     more: lines.map((x) => x.text).join('\n\n'),
+  };
+}
+
+/** Gliding snow: route points ≥ GLIDE_MIN on smooth ground (meadow, rock slabs – OpenStreetMap; no trees or dwarf pine
+ *  according to the canopy height map) in the aspects and elevations of the bulletin's gliding snow problem. */
+function glideCheck(b: RegionBulletin, samples: SlopeStats['samples'], ground: (Ground | null)[], cover: (Cover | null)[], named = false): Check | null {
+  const probs = b.problems.filter((p) => p.type === 'gliding_snow');
+  if (!probs.length) return null;
+  const hit = glideSpots(samples, probs, (k) => !!ground[k] && SMOOTH_GROUND.has(ground[k]!) && (!cover[k] || cover[k]!.cls === 0), b.provider, b.regionId);
+  if (!hit.length) return null;
+  const first = samples[hit[0]].d, max = Math.max(...hit.map((k) => samples[k].slope));
+  const kinds = [...new Set(hit.map((k) => (ground[k] === 'rock' ? 'Felsplatten' : 'Wiesen')))].join('- und ');
+  return {
+    kind: 'warn', icon: <ShieldAlert size={16} />,
+    text: `Gleitschnee: Route quert steile ${kinds}hänge${named ? ` (${b.regionName})` : ''}`,
+    more: `Ab km ${num(first / 1000, 1)}, bis ${Math.round(max)}°, in den Expositionen und Höhen des Gleitschneeproblems. Auf glattem Grund (Gras, Felsplatten – laut OpenStreetMap, ohne Bäume und Latschen laut Baumhöhenkarte) kann die ganze Schneedecke abgleiten – zu jeder Tageszeit, auch nachts, kaum vorhersagbar. Gleitschneerisse („Fischmäuler“) meiden, nicht darunter aufhalten oder rasten, solche Hänge zügig und einzeln queren.`,
   };
 }
 

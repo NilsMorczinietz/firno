@@ -250,6 +250,7 @@ const SOURCES: [string, string, string, string][] = [
   ['Kartendaten', 'OpenStreetMap-Mitwirkende', 'ODbL', 'https://www.openstreetmap.org/copyright'],
   ['Vektorkacheln', 'OpenFreeMap · OpenMapTiles', 'BSD/CC-BY', 'https://openfreemap.org'],
   ['Höhenmodell', 'Mapterhorn (Copernicus DEM u. a.)', 'diverse offene Lizenzen', 'https://mapterhorn.com'],
+  ['Wald (Baumhöhe)', 'Meta & World Resources Institute – Global Canopy Height Map v2 (von firno zu Walddichte-Klassen verarbeitet)', 'CC BY 4.0', 'https://registry.opendata.aws/dataforgood-fb-forests/'],
   ['Satellitenbild', 'Sentinel-2 cloudless by EOX IT Services GmbH (Copernicus Sentinel-Daten 2023)', 'CC BY 4.0', 'https://s2maps.eu'],
   ['Luftbild Bayern', 'Bayerische Vermessungsverwaltung – geodaten.bayern.de', 'CC BY 4.0', 'https://geodaten.bayern.de'],
   ['Luftbild Österreich', 'basemap.at (Verwaltungsgrundkarte Österreich)', 'CC BY 4.0', 'https://basemap.at'],
@@ -290,7 +291,7 @@ export function SourcesPage() {
           <tbody>{SOURCES.map(([w, q, l, u]) => <tr key={w}><td>{w}</td><td><a href={u} target="_blank" rel="noopener noreferrer">{q}</a></td><td>{l}</td></tr>)}</tbody>
         </table>
       </div>
-      <p className="small muted">Gehzeit-Grundformel nach DIN 33466 / DAV. Hangneigung und Höhe aus dem Mapterhorn-Höhenmodell (großteils Laserscan-Daten der Länder), für Karte und Tourencheck einheitlich auf einem Raster von ca. 13 m berechnet (in der Übersicht gemittelt bzw. kalibriert). Lawinen-Check nach der Reduktionsmethode (W. Munter, 3×3 Lawinen), Stop or Go (ÖAV) und den Empfehlungen des SLF („Achtung Lawinen!“): die Gefahrenstufe gilt in den Kernzonen des Lawinenberichts, außerhalb davon eine Stufe weniger; Auslaufbereiche mit einem Pauschalgefälle-Modell wie AutoATES/Flow-Py; Wald aus OpenStreetMap (OpenFreeMap-Vektorkacheln). Kritische Neuschneemenge nach Munter/SLF. Firn- und Nassschneezeiten aus einer vereinfachten Energiebilanz (Sonnenstand, direkte und diffuse Strahlung, Bewölkung, Temperatur) in Anlehnung an Mitterer &amp; Schweizer (SLF). Lawinenstufen früherer Winter aus dem Archiv von avalanche.report, Wetter-Rückblick aus dem Open-Meteo-Archiv.</p>
+      <p className="small muted">Gehzeit-Grundformel nach DIN 33466 / DAV. Hangneigung und Höhe aus dem Mapterhorn-Höhenmodell (großteils Laserscan-Daten der Länder), für Karte und Tourencheck einheitlich auf einem Raster von ca. 13 m berechnet (in der Übersicht gemittelt bzw. kalibriert). Lawinen-Check nach der Reduktionsmethode (W. Munter, 3×3 Lawinen), Stop or Go (ÖAV) und den Empfehlungen des SLF („Achtung Lawinen!“): die Gefahrenstufe gilt in den Kernzonen des Lawinenberichts, außerhalb davon eine Stufe weniger; Auslaufbereiche mit einem Pauschalgefälle-Modell wie AutoATES/Flow-Py; Wald aus der Baumhöhenkarte von Meta &amp; World Resources Institute (Global Canopy Height Map v2, CC BY 4.0), außerhalb davon aus OpenStreetMap (OpenFreeMap-Vektorkacheln). Kritische Neuschneemenge nach Munter/SLF. Firn- und Nassschneezeiten aus einer vereinfachten Energiebilanz (Sonnenstand, direkte und diffuse Strahlung, Bewölkung, Temperatur) in Anlehnung an Mitterer &amp; Schweizer (SLF). Lawinenstufen früherer Winter aus dem Archiv von avalanche.report, Wetter-Rückblick aus dem Open-Meteo-Archiv.</p>
     </Page>
   );
 }

@@ -117,7 +117,7 @@ export interface RiskSpan {
   from: number; to: number; cls: 1 | 2; maxSlope: number; aspect: number; ele: number; limit: number; level: number; core: boolean;
   /** published level, and whether the worst spot lies outside the bulletin's core zone (level − 1) */
   base: number; outside: boolean;
-  /** Too steep only inside forest (OpenStreetMap): shown as borderline (cls 1), reported separately. */
+  /** Too steep only inside dense forest (canopy height map, OpenStreetMap outside): shown as borderline (cls 1), reported separately. */
   forest: boolean;
   path: { lat: number; lon: number }[];
 }
@@ -175,6 +175,15 @@ export function problemHits(samples: RouteSample[], prob: { aspects: string[]; e
   }
   return { n, first, maxSlope };
 }
+
+/** Gliding snow: indices of route samples ≥ 28° on smooth ground (meadow or bare rock, no trees or dwarf pine) inside
+ *  the aspects and elevations of one of the given gliding snow problems. `smooth(i)` says whether sample i is smooth. */
+export function glideSpots(samples: RouteSample[], probs: { aspects: string[]; elevation?: { lower?: string; upper?: string } }[], smooth: (i: number) => boolean, provider: string, region = ''): number[] {
+  if (!probs.length) return [];
+  return samples.map((_, i) => i).filter((i) => smooth(i) && probs.some((p) => problemHits([samples[i]], p, provider, GLIDE_MIN, region).n > 0));
+}
+/** Gliding snow avalanches release on smooth slopes from about 28° (SLF: rarely below 30°, mostly 30–40°) */
+export const GLIDE_MIN = 28;
 
 /** Runout hit of a route point (from the worker): class and the relevant release slope. */
 export interface RunoutInfo { cls: 1 | 2; slope: number; aspect: number; ele: number; dist: number; drop: number; /** release cell */ lat?: number; lon?: number }

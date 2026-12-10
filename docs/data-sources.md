@@ -19,7 +19,8 @@ Windy Webcams and Mapillary (API key), social media images (no open interfaces, 
 | Via ferratas & alpine routes | OpenStreetMap via Overpass: `highway=via_ferrata`/`via_ferrata_scale`, `safety_rope`/`assisted_trail`, `sac_scale` T4–T6 → custom vector tiles z11–13 | `public/data/via-ferrata/{z}/{x}/{y}.pbf`, generated with `npm run data:via-ferrata` (scripts/fetch-via-ferrata.mjs); core area only | ODbL |
 | Pistes & cross-country tracks | OpenStreetMap via Overpass (bundled, vector) | `public/data/pistes.geojson`, script `scripts/fetch-pistes.mjs` | ODbL; core area only |
 | Pistes outside | OpenSnowMap (raster) | `tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png` via `ext://` | CC BY-SA |
-| Forest | OpenMapTiles `landcover` class `wood` | from the OpenFreeMap vector tiles (layer „Wald“ (forest)) | ODbL |
+| Forest density | Meta & WRI Global Canopy Height Map v2 (10 m, Web Mercator, quadkey-7 GeoTIFFs on `dataforgood-fb-data` S3) | `public/data/forest/{z}/{x}/{y}.png` (z11 1024 px + z9/z10 overviews), built with `npm run data:forest`; layer „Wald“ and avalanche check | CC BY 4.0 |
+| Forest (fallback) / surface | OpenMapTiles `landcover` class/subclass (wood, grass/meadow, grass/scrub, rock/bare_rock, rock/scree, ice/glacier …) | from the OpenFreeMap vector tiles: forest outside the canopy tiles and in the far overview (z7–9); surface for gliding snow and location info | ODbL |
 | Weather | Open-Meteo Forecast, Archive | `api.open-meteo.com/v1/forecast`, `archive-api.open-meteo.com/v1/archive` | CC BY 4.0; `elevation` parameter for summit values |
 | Warnings DE | Bright Sky (DWD) | `api.brightsky.dev/alerts` | DWD terms of use |
 | Warnings AT | GeoSphere Austria | `warnungen.zamg.at/wsapp/api/getWarningsForCoords?lon=…&lat=…&lang=de` | CORS open; levels yellow/orange/red → 1–3 |
@@ -59,20 +60,38 @@ Windy Webcams and Mapillary (API key), social media images (no open interfaces, 
   Critical slope angle according to the elementary reduction method (level 2 → 40°, 3 → 35°, 4 → 30°, 5 → 25°). The published level
   applies in the core zones (aspect + elevation of the bulletin's avalanche problems); outside them one level lower (SLF GRM folder 2022,
   "Günstige Hanglagen"), but only in elevation bands for which the bulletin names problems at all; morning/afternoon = maximum.
-  Level 1: no limit, but slopes > 40° (EAWS "extremely steep") are borderline, except inside forest.
+  Level 1: no limit, but slopes > 40° (EAWS "extremely steep") are borderline, except inside dense forest.
+- **Forest density:** `scripts/build-forest.mjs` reads the canopy height GeoTIFFs (geotiff.js, ~4.5 GB cache in
+  `node_modules/.cache/firno-chm`). Their pixels coincide with the z13 slope grid (9.55 m Web Mercator). Per ≈ 13 m output
+  pixel, canopy cover in a 4 × 4 canopy-pixel window (≈ 26 m): ≥ 50 % trees ≥ 5 m → dense forest (3, crown cover threshold of NaiS), ≥ 25 % → open forest (2),
+  ≥ 50 % ≥ 2 m → dwarf pine / low woody plants (1), else open (0). 2-bit palette PNGs, colours = `COVER_PALETTE`
+  (`src/lib/forest.ts`); all tiles within ≈ 5 km of a warning region are written (also all-open ones – a missing file would
+  get index.html from the SPA rewrite), listed in `index.json`. Only class 3 counts as forest for the avalanche check;
+  open forest, gaps, clearings and dwarf pine count as open terrain (the gullies through forest – often avalanche paths –
+  are visible as such). The worker cuts the z11 tile to the display/runout grid (`cutCover`: shrinking takes the lower
+  quartile, so a block is only dense if ≥ ¾ of it is). Outside the tiles: OpenStreetMap forest as before.
+- **Surface / gliding snow:** worker message `ground-pts` → `groundAt` (`src/lib/forest.ts`): OpenMapTiles landcover at z14,
+  point-in-polygon, more specific surfaces win on overlaps (glacier > rock > scree > scrub > wetland > meadow). Route check:
+  if a bulletin of the route names gliding snow, points ≥ 28° on meadow or bare rock without trees/dwarf pine (canopy map)
+  in the problem's aspects/elevations raise an extra warning. Location info shows vegetation + surface.
   "treeline" = local treeline per warning region (`src/lib/treeline.json`, 1300–2300 m), generated with `npm run data:treeline`
-  (`scripts/build-treeline.mjs`): OpenStreetMap forest on the elevation model (z11/z13), first 50 m band above the
-  forest maximum with < 20 % forest cover. Logic in `src/lib/risk.ts` (tested), also used for route checks.
+  (`scripts/build-treeline.mjs`): forest of the canopy height map (classes 2–3, OpenStreetMap where missing) on the
+  elevation model (z11), first 50 m band above the forest maximum with < 20 % forest cover. Order when rebuilding:
+  `data:forest` (uses the current treeline for its elevation caps) → `data:treeline` → check that the values are stable. Logic in `src/lib/risk.ts` (tested), also used for route checks.
 - **Avalanche terrain (bulletin-independent):** same worker (`avterrain://`), runout window at z12 with every open 30–60°
-  cell as release (≥ 3 steep neighbours), α 28°/22°; steep forest is only drawn very faintly and does not feed runout.
+  cell as release (≥ 3 steep neighbours), α 28°/22°; steep dense forest is only drawn very faintly and does not feed runout.
   Runout windows (both modes) use a 4 km margin, so large faces are not cut off.
 - **Runout zones:** `src/lib/runout.ts` (tested). Window = tile z12 (≈ 13 m px) or z11 + 4 km margin from 3×3 elevation tiles;
   the slope offset of the grid (`slopeBias`) is added before release cells are chosen.
-  Release cells: 30–60°, at least 3 steep neighbors, effective level ≥ 3 according to the bulletin and `judge().cls ≥ 1`. Propagation of the
-  energy line (alpha angle) via max-heap: downhill in all directions, flat/uphill only ±45° to the flow direction,
+  Release cells: 30–60°, at least 3 steep neighbors, effective level ≥ 3 according to the bulletin and `judge().cls ≥ 1`;
+  blocks up to ≈ 2 km outside every warning region take the nearest region's bulletin (slopes across a border). Propagation
+  of the energy line (alpha angle, height = release height − straight-line horizontal distance · tan α, so the reach does
+  not depend on the grid direction) via max-heap: downhill in all directions, flat/uphill only ±45° to the flow direction,
   stops when the line intersects the terrain; < 15 m drop height ignored. α 28° → class 2 (only sources „meiden“ (avoid)),
   α 22° → class 1. Map: hatching in the `risk://` tile; route/location info: worker message `runout-pts` (same cache,
-  requests per z12 tile go to the same worker). Not taken into account: forest, snow depth, avalanche size.
+  requests per z12 tile go to the same worker). Dense forest brakes the α 28° spread (`FOREST_BRAKE` = tan 33° − tan 28°
+  extra drop per metre, i.e. ≈ +5° α inside dense forest); large avalanches (α 22°) are not braked. Not taken into account:
+  snow depth, avalanche size.
 - **Contour lines:** in the core area (9.6–13.2° E, 47.15–47.95° N) up to zoom 13 as precomputed vector tiles
   (`public/data/contours`, generated with `npm run data:contours` → `scripts/build-contours.mjs`). Same computation as
   in the app (maplibre-contour), but from a finer elevation model (z10–12 from the same zoom level instead of a coarser one) and

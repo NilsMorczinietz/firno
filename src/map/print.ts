@@ -10,6 +10,7 @@ import type { TrackPoint } from '../lib/geo';
 import { bboxOf, cumulativeDistance } from '../lib/geo';
 import { smoothElevation } from '../lib/analysis';
 import { slopeStops, slopeColor } from '../lib/slope';
+import { COVER_PALETTE } from '../lib/forest';
 import { clock } from '../lib/format';
 
 export type PaperId = 'a5l' | 'a4p' | 'a4l' | 'a3p' | 'a3l' | 'sq' | 'hd' | 'uhd';
@@ -391,6 +392,7 @@ const gradient = (stops: string[]) => (c: CanvasRenderingContext2D, x: number, y
 
 const RISK = ['#d6203c', '#f5a623'];
 const SLOPE = ['#f0d600', '#f28c00', '#e8251f', '#b0168d'];
+const COVER = [3, 2, 1].map((c) => `rgba(${COVER_PALETTE[c].slice(0, 3).join(',')},.55)`);
 const DANGER = ['#ccff66', '#ffff00', '#ff9900', '#ff0000'];
 
 /** Rough number of legend rows for the page layout (before the map is built). */
@@ -432,7 +434,8 @@ function legendItems(o: PrintOptions, map: maplibregl.Map, state: { layers: Reco
   if (state.layers.risk && visible('risk')) items.push({ label: 'Lawinen-Check', desc: 'meiden · Grenzbereich', draw: swatches(RISK) });
   if (state.layers.slope && visible('slope')) items.push({ label: 'Hangneigung', desc: '30° · 35° · 40° · 45°+', draw: swatches(SLOPE) });
   if (rendered('aval-fill')) items.push({ label: 'Lawinengefahr', desc: 'Stufe 1–4 der Region', draw: swatches(DANGER) });
-  if (rendered('forest-fill')) items.push({ label: 'Wald', draw: box('rgba(47,125,79,.32)', 'rgba(29,94,56,.6)') });
+  if (state.layers.forest && visible('forest-cover')) items.push({ label: 'Wald', desc: 'dicht · licht · Latschen', draw: swatches(COVER) });
+  else if (rendered('forest-fill')) items.push({ label: 'Wald', draw: box('rgba(47,125,79,.32)', 'rgba(29,94,56,.6)') });
   if (rendered('wildlife-line', 'wildlife-fill')) items.push({ label: 'Wildschutzgebiet', desc: 'Wege nicht verlassen', draw: box('rgba(214,51,108,.08)', '#d6336c', [1, 0.7]) });
   if (rendered('nature-line')) items.push({ label: 'Naturschutzgebiet', draw: line('#2f9e44', 0.45, [1.3, 0.7]) });
   if (rendered('trails-line')) items.push({ label: 'Markierter Wanderweg', draw: (c, x, y, w, px) => { line('#8b2fc9', 0.7)(c, x, y - px(0.7), w, px); line('#be185d', 0.7)(c, x, y + px(0.7), w, px); } });

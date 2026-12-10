@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { riskParams, judge, levelAt, levelParams, riskSpans, runoutSpans, hasPeriods, periodAt, problemHits } from './risk';
+import { riskParams, judge, levelAt, levelParams, riskSpans, runoutSpans, hasPeriods, periodAt, problemHits, glideSpots } from './risk';
 import type { RegionBulletin } from '../services/avalanche';
 
 const bulletin = (over: Partial<RegionBulletin>): RegionBulletin => ({
@@ -146,5 +146,18 @@ describe('morning/afternoon, forest and avalanche problems', () => {
     ];
     expect(problemHits(samples, spring.problems[1], 'AT-07')).toEqual({ n: 1, first: 0, maxSlope: 35 });
     expect(problemHits(samples, { aspects: [] }, 'AT-07').n).toBe(3); // no aspects given = all
+  });
+});
+
+describe('gliding snow spots', () => {
+  const smp = (slope: number, aspect: number, ele: number, d: number) => ({ d, slope, aspect, ele, lat: 47, lon: 11 });
+  const probs = [{ aspects: ['S', 'SW'], elevation: { upper: '2000' } }];
+  const samples = [smp(32, 180, 1700, 0), smp(25, 180, 1700, 100), smp(35, 0, 1700, 200), smp(33, 200, 2100, 300), smp(30, 225, 1800, 400)];
+  it('needs smooth ground, ≥ 28°, the problem aspects and elevations', () => {
+    expect(glideSpots(samples, probs, () => true, 'euregio')).toEqual([0, 4]);
+    expect(glideSpots(samples, probs, (i) => i !== 0, 'euregio')).toEqual([4]); // 0: forest / dwarf pine / scree
+  });
+  it('nothing without a gliding snow problem', () => {
+    expect(glideSpots(samples, [], () => true, 'euregio')).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 // Local treeline per avalanche warning region, for bulletins that give "treeline" instead of metres.
-// Values come from scripts/build-treeline.mjs (OpenStreetMap forest share per 50 m band on the elevation model):
+// Values come from scripts/build-treeline.mjs (forest share of the canopy height map per 50 m band on the elevation model):
 // Bavarian Prealps ~1550–1800 m, Northern Limestone Alps ~1650–1850 m, inner Alps/Valais/Engadin ~2100–2300 m.
 
 import TABLE from './treeline.json';

@@ -167,12 +167,12 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
 
   layers.push(
     // Roads
-    // Forest: areas with dense tree cover (OpenStreetMap: wood/forest) – green with outline, also over aerial imagery.
-    // On by default → restrained in the overview, stronger when zooming in
-    { id: 'forest-fill', type: 'fill', source: 'ofm', 'source-layer': 'landcover', minzoom: 8, filter: ['==', ['get', 'class'], 'wood'],
-      paint: { 'fill-color': theme === 'dark' ? '#3f9a62' : '#2f7d4f', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 8, raster ? 0.14 : 0.12, 11, raster ? 0.22 : 0.2, 14, raster ? 0.3 : 0.28] }, metadata: { g: 'forest' } },
-    { id: 'forest-edge', type: 'line', source: 'ofm', 'source-layer': 'landcover', minzoom: 11, filter: ['==', ['get', 'class'], 'wood'],
-      paint: { 'line-color': theme === 'dark' ? '#6cc28c' : '#1d5e38', 'line-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0.25, 14, 0.55], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.5, 16, 1.4] }, metadata: { g: 'forest' } },
+    // Forest: OpenStreetMap wood/forest in the far overview, from zoom 9 the canopy height map (dense forest, open
+    // forest, dwarf pine) – the same data the avalanche check uses (scripts/build-forest.mjs)
+    { id: 'forest-fill', type: 'fill', source: 'ofm', 'source-layer': 'landcover', minzoom: 7, maxzoom: 9, filter: ['==', ['get', 'class'], 'wood'],
+      paint: { 'fill-color': theme === 'dark' ? '#3f9a62' : '#2f7d4f', 'fill-opacity': raster ? 0.16 : 0.14 }, metadata: { g: 'forest' } },
+    { id: 'forest-cover', type: 'raster', source: 'forestcov', minzoom: 9,
+      paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], 9, raster ? 0.35 : 0.3, 13, raster ? 0.5 : 0.45], 'raster-resampling': 'linear', 'raster-fade-duration': 100, ...(theme === 'dark' ? { 'raster-brightness-min': 0.2 } : {}) }, metadata: { g: 'forest' } },
     { id: 'road-case', type: 'line', source: 'ofm', 'source-layer': 'transportation', minzoom: 8, filter: roads(['motorway', 'trunk', 'primary', 'secondary', 'tertiary']), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': p.roadCase, 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 8, 1.2, 12, 4, 16, 14] }, metadata: g('roads') },
     { id: 'road-minor', type: 'line', source: 'ofm', 'source-layer': 'transportation', minzoom: 12, filter: roads(['minor', 'service']), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': raster ? 'rgba(255,255,255,0.75)' : p.roadMinor, 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 12, 1, 16, 7] }, metadata: g('roads') },
     { id: 'road', type: 'line', source: 'ofm', 'source-layer': 'transportation', minzoom: 7, filter: roads(['motorway', 'trunk', 'primary', 'secondary', 'tertiary']), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['match', ['get', 'class'], ['motorway', 'trunk'], theme === 'dark' ? '#6b5a3a' : '#f7d58b', p.roadMajor], 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 7, 0.6, 12, 2.6, 16, 11] }, metadata: g('roads') },
@@ -306,6 +306,7 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
       slope: { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: 512, minzoom: 11, maxzoom: 14 },
       risk: { type: 'raster', tiles: [`risk://v${riskVersion}/{z}/{x}/{y}`], tileSize: 512, minzoom: 11, maxzoom: 14 },
       avterrain: { type: 'raster', tiles: ['avterrain://{z}/{x}/{y}'], tileSize: 512, minzoom: 11, maxzoom: 14 },
+      forestcov: { type: 'raster', tiles: ['cover://{z}/{x}/{y}'], tileSize: 512, minzoom: 9, maxzoom: 11, attribution: 'Wald: <a href="https://registry.opendata.aws/dataforgood-fb-forests/" target="_blank" rel="noopener">Meta &amp; WRI Canopy Height</a> (CC BY 4.0)' },
       ...(contourUrl ? { contours: { type: 'vector' as const, tiles: [contourUrl], maxzoom: 15 } } : {}),
       sat: { type: 'raster', tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2023_3857/default/g/{z}/{y}/{x}.jpg'], tileSize: 256, maxzoom: 15, attribution: '<a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless – s2maps.eu by EOX IT Services GmbH</a> (modified Copernicus Sentinel data 2023)' },
       aerial: { type: 'raster', tiles: ['ortho://geoservices.bayern.de/od/wms/dop/v1/dop40?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&LAYERS=by_dop40c&STYLES=&FORMAT=image/jpeg&SRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=512&HEIGHT=512'], tileSize: 512, minzoom: 9, maxzoom: 19, bounds: [8.9, 47.2, 13.9, 50.6], attribution: 'Luftbild © <a href="https://geodaten.bayern.de" target="_blank" rel="noopener">Bayerische Vermessungsverwaltung</a> (CC BY 4.0)' },

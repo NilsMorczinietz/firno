@@ -1,13 +1,14 @@
 import { SLOPE_Z } from '../lib/slopeGrid';
 import { useEffect, useState } from 'react';
-import { X, Copy, Route, Phone, Wind, Snowflake, Thermometer, Mountain, MapPinPlus } from 'lucide-react';
+import { X, Copy, Route, Phone, Wind, Snowflake, Thermometer, Mountain, MapPinPlus, Trees } from 'lucide-react';
 import { useApp, toast, type Inspect } from '../store/app';
 import { elevationAt, slopeAt, aspectName } from '../lib/dem';
 import { facing } from '../lib/lookAt';
 import { forecastAt, weatherLabel, windDirName, type Forecast } from '../services/weather';
 import { regionAt, bulletinFor, DANGER, PROBLEMS } from '../services/avalanche';
 import { riskParams, judge, coreText, EXTREME, ASPECTS, ASPECT_DE, aspectIndex, type RunoutInfo } from '../lib/risk';
-import { runoutAt, forestAt, terrainAt } from '../map/controller';
+import { runoutAt, coverAt, groundAt, terrainAt, type Cover } from '../map/controller';
+import type { Ground } from '../lib/forest';
 import { avalancheAlong, avTitle, avText, type AvHit } from '../lib/avalancheData';
 import { avFeaturesAlong } from '../services/avalancheData';
 import { sunTimes } from '../lib/sun';
@@ -83,16 +84,16 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
     terrainAt([p]).then(([h]) => alive && setTer(h && !(h as { rel?: number }).rel ? h : null)).catch(() => {});
     return () => { alive = false; };
   }, [p]);
-  // Forest at the spot (OpenStreetMap) – only asked when the slope would be too steep
-  const [wood, setWood] = useState<boolean | null>(null);
-  const tooSteep = verdict?.cls === 2;
+  // Vegetation (canopy height map, OpenStreetMap outside) and surface (OpenStreetMap) at the spot
+  const [surf, setSurf] = useState<{ cover: Cover | null; ground: Ground | null } | null>(null);
   useEffect(() => {
-    setWood(null);
-    if (!tooSteep) return;
+    setSurf(null);
     let alive = true;
-    forestAt([p]).then(([f]) => alive && setWood(f)).catch(() => {});
+    Promise.all([coverAt([p]), groundAt([p])]).then(([[cover], [ground]]) => alive && setSurf({ cover, ground })).catch(() => {});
     return () => { alive = false; };
-  }, [p, tooSteep]);
+  }, [p]);
+  const wood = surf?.cover?.cls === 3;
+  const surfText = surf && surfaceText(surf.cover, surf.ground);
   // Known avalanche terrain at the spot (structures, avalanche paths, zones, documented avalanches – static data)
   const [known, setKnown] = useState<AvHit[] | null>(null);
   useEffect(() => {
@@ -142,7 +143,8 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: 13.5 }}>
           {!head && <span><Mountain size={14} /> Hang <b>{slope ? `${Math.round(slope.slope)}°` : '…'}</b>{slope && slope.slope > 5 ? ` · ${aspectName(slope.aspect)}` : ''}</span>}
           <span>Sonne <b>{clock(sun.sunrise)}–{clock(sun.sunset)}</b></span>
-          <InfoTip><p>Höhe und Hangneigung aus dem Geländemodell (Mapterhorn). Exposition = Himmelsrichtung, in die der Hang abfällt.</p></InfoTip>
+          {surfText && <span><Trees size={14} /> <b>{surfText}</b>{slope && slope.slope >= 28 && surf && !surf.cover?.cls && (surf.ground === 'meadow' || surf.ground === 'rock') ? ' · glatt, Gleitschnee möglich' : ''}</span>}
+          <InfoTip><p>Höhe und Hangneigung aus dem Geländemodell (Mapterhorn). Exposition = Himmelsrichtung, in die der Hang abfällt.</p><p>Bewuchs aus der Baumhöhenkarte (Meta &amp; WRI, 10 m), Untergrund aus OpenStreetMap. Auf glattem Grund (Wiese, Felsplatten) kann die ganze Schneedecke abgleiten.</p></InfoTip>
         </div>
         <LookLinks t={{ lat: p.lat, lon: p.lon, ele, heading: p.heading ?? (slope && slope.slope > 5 ? facing(slope.aspect) : null) }} />
         {slope && verdict && slope.slope >= 20 ? (
@@ -150,7 +152,7 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
           <Alert kind={verdict.cls === 2 && !wood && slope.slope < 60 ? 'danger' : verdict.cls ? 'warn' : 'info'}>
             <b>Lawinen-Check: {slope.slope >= 60 ? 'Fels, zu steil für eine Schneedecke' : verdict.cls === 2 ? (wood ? 'zu steil, aber im Wald' : 'meiden') : verdict.cls === 1 ? (verdict.level <= 1 ? 'extrem steil' : 'Grenzbereich') : 'unter der Neigungsgrenze'}</b> – Hang {Math.round(slope.slope)}°, {verdict.level <= 1 ? `bei Stufe 1 keine Neigungsgrenze, ab ${EXTREME}° extrem steil` : `Grenze ${verdict.limit}° bei Stufe ${verdict.level}`}{verdict.outside ? ` (Bericht: Stufe ${verdict.base}; außerhalb der Kernzone eine Stufe weniger)` : verdict.core ? ' (Kernzone des Lawinenproblems)' : ''}.
             {verdict.core && <><br /><span className="small">Kernzone: {coreText(verdict.core, (t) => PROBLEMS[t]?.label ?? t)}</span></>}
-            {verdict.cls === 2 && wood && slope.slope < 60 && <><br /><span className="small">Laut OpenStreetMap Wald: Dichter Wald verankert die Schneedecke, lichter Wald, Schneisen und Lichtungen nicht – vor Ort prüfen.</span></>}
+            {verdict.cls === 2 && wood && slope.slope < 60 && <><br /><span className="small">Laut Baumhöhenkarte dichter Wald: Er verankert die Schneedecke, Schneisen, Lichtungen und Waldränder nicht – vor Ort prüfen.</span></>}
             {slope.slope >= 60 && <><br /><span className="small">Über 60° hält sich kaum Schnee – er rutscht laufend ab. Darunter Rutsche, Eis- und Steinschlag einplanen.</span></>}
           </Alert>
         ) : slope && slope.slope >= 30 && <Alert kind="warn">Steiles Gelände ({Math.round(slope.slope)}°): lawinenrelevant bei entsprechender Schneelage.</Alert>}
@@ -272,4 +274,21 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
       {content}
     </section>
   );
+}
+
+/** Vegetation and surface in words: trees and dwarf pine from the canopy height map first, then the mapped surface. */
+function surfaceText(cover: Cover | null, ground: Ground | null): string | null {
+  if (cover?.osm && cover.cls === 3) return 'Wald';
+  if (cover?.cls === 3) return 'dichter Wald';
+  if (cover?.cls === 2) return 'lichter Wald';
+  if (cover?.cls === 1) return ground === 'scrub' ? 'Latschen, Gebüsch' : 'niedrige Gehölze';
+  switch (ground) {
+    case 'glacier': return 'Gletscher';
+    case 'rock': return 'Fels';
+    case 'scree': return 'Geröll';
+    case 'scrub': return 'Latschen, Gebüsch';
+    case 'meadow': return 'Wiese';
+    case 'wetland': return 'Feuchtgebiet';
+    default: return cover ? 'offen' : null;
+  }
 }

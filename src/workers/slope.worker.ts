@@ -14,7 +14,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { judge, type RiskParams } from '../lib/risk';
 import { computeRunout } from '../lib/runout';
-import { forestMask, type LandcoverLayer } from '../lib/forest';
+import { forestMask, decodeCover, cutCover, groundAt, COVER_DENSE, COVER_Z, COVER_SIZE, type LandcoverLayer } from '../lib/forest';
 import { pointInGeometry } from '../lib/geo';
 import { SLOPE_Z, slopeBias } from '../lib/slopeGrid';
 
@@ -50,6 +50,7 @@ type Msg =
   | { type: 'config'; regions: RiskRegion[] }
   | { type: 'runout-pts'; id: number; pts: [number, number][]; params?: RiskParams; key?: string; terrain?: boolean }
   | { type: 'forest-pts'; id: number; pts: [number, number][] }
+  | { type: 'ground-pts'; id: number; pts: [number, number][] }
   | { type?: 'tile'; id: number; mode?: 'slope' | 'risk' | 'terrain'; z: number; x: number; y: number };
 
 function regionAt(lon: number, lat: number): RiskRegion | null {
@@ -226,12 +227,52 @@ function landcover(z: number, x: number, y: number): Promise<LandcoverLayer | un
   }
   return p;
 }
-/** Forest mask (size × size) of the raster tile z/x/y; vector data from zoom ≤ 14 (overzoomed below). */
-async function forest(z: number, x: number, y: number, size = T): Promise<Uint8Array> {
+/** OpenStreetMap forest mask (size × size) of the raster tile z/x/y; vector data from zoom ≤ 14 (overzoomed below). */
+async function osmForest(z: number, x: number, y: number, size = T): Promise<Uint8Array> {
   const zv = Math.min(z, 14), k = 2 ** (z - zv), vx = Math.floor(x / k), vy = Math.floor(y / k);
   return forestMask(await landcover(zv, vx, vy), size, z, x, y, zv, vx, vy);
 }
-const forestPts = new Map<string, Promise<Uint8Array>>();
+
+// ---------- Forest density from the canopy height map (public/data/forest, scripts/build-forest.mjs) ----------
+let coverIndex: Promise<Set<string>> | null = null;
+const coverCache = new Map<string, Promise<Uint8Array | null>>();
+/** Class tile (COVER_SIZE², classes 0–3) at zoom COVER_Z; null outside the processed area or on errors. */
+function coverTile(x: number, y: number): Promise<Uint8Array | null> {
+  coverIndex ??= fetch('/data/forest/index.json').then((r) => (r.ok ? r.json() : null)).then((j: { tiles?: string[] } | null) => new Set(j?.tiles ?? []))
+    .catch(() => { coverIndex = null; return new Set<string>(); });
+  const key = `${x}/${y}`;
+  let p = coverCache.get(key);
+  if (p) { coverCache.delete(key); coverCache.set(key, p); return p; }
+  p = (async () => {
+    if (!(await coverIndex!).has(key)) return null;
+    const res = await fetch(`/data/forest/${COVER_Z}/${x}/${y}.png`);
+    if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) return null;
+    const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const c = new OffscreenCanvas(bmp.width, bmp.height);
+    const ctx = c.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(bmp, 0, 0);
+    return bmp.width === COVER_SIZE ? decodeCover(ctx.getImageData(0, 0, COVER_SIZE, COVER_SIZE).data) : null;
+  })().catch(() => null);
+  coverCache.set(key, p);
+  if (coverCache.size > 12) coverCache.delete(coverCache.keys().next().value!);
+  return p;
+}
+/** Forest classes (size²) of the raster tile z/x/y from the canopy height map; null if not available there (z < 11, outside). */
+async function cover(z: number, x: number, y: number, size = T): Promise<Uint8Array | null> {
+  if (z < COVER_Z) return null;
+  const k = 2 ** (z - COVER_Z), cx = Math.floor(x / k), cy = Math.floor(y / k), sub = COVER_SIZE / k;
+  const t = await coverTile(cx, cy);
+  return t && cutCover(t, COVER_SIZE, (x - cx * k) * sub, (y - cy * k) * sub, sub, size);
+}
+/** Dense-forest mask (size²) of the raster tile z/x/y: canopy height map, OpenStreetMap forest where it is missing. */
+async function forest(z: number, x: number, y: number, size = T): Promise<Uint8Array> {
+  const c = await cover(z, x, y, size);
+  if (!c) return osmForest(z, x, y, size);
+  const m = new Uint8Array(size * size);
+  for (let i = 0; i < m.length; i++) m[i] = c[i] === COVER_DENSE ? 1 : 0;
+  return m;
+}
+const forestPts = new Map<string, Promise<{ cls: Uint8Array | null; osm: Uint8Array | null }>>();
 
 // ---------- Runout zones per window (tile at zoom zr + margin) ----------
 interface RunWin { zr: number; tx: number; ty: number; m: number; W: number; res: number; cls: Uint8Array; src: Int32Array; h: Float32Array; slope: Uint8Array; aspect: Uint8Array; rel: Uint8Array }
@@ -281,13 +322,17 @@ function runoutWindow(zr: number, tx: number, ty: number, ov?: { key: string; pa
       const lat = latOf(ty + ((by + 0.5) * B - m) / T, n);
       for (let bx = 0; bx < bw; bx++) blockRegion[by * bw + bx] = regionAt(lonOf(tx + ((bx + 0.5) * B - m) / T, n), lat);
     }
+    // Slopes just outside every warning region (across a border without bulletin data) can still send avalanches into
+    // the covered area: up to ≈ 2 km away they take the nearest region of the window (only for the runout – the map
+    // does not rate them).
+    if (!ov && !terrain) fillNearest(blockRegion, bw, Math.round(2000 / (B * res)));
     const r = computeRunout({ h, W, H: W, res }, terrain ? (_s, _e, _a, i) => (wood[i] ? 1 : 2) : (s, ele, asp, i) => {
       const params = ov ? ov.params : blockRegion[(((i / W) | 0) / B | 0) * bw + ((i % W) / B | 0)]?.params;
       if (!params) return 0;
       const v = judge(params, s, ele, asp);
       // released in forest: only large avalanches are expected (no regular slab release)
       return v.level >= 3 && v.cls ? (wood[i] ? 1 : (v.cls as 1 | 2)) : 0;
-    }, terrain ? 2 : 1, slopeBias(zr));
+    }, terrain ? 2 : 1, slopeBias(zr), wood);
     // store compactly: slope/aspect as integers only
     const slope = new Uint8Array(W * W), aspect = new Uint8Array(W * W);
     for (let i = 0; i < W * W; i++) { slope[i] = Math.round(r.slope[i]); aspect[i] = Math.round(r.aspect[i] / 2) % 180; }
@@ -296,6 +341,24 @@ function runoutWindow(zr: number, tx: number, ty: number, ov?: { key: string; pa
   cache.set(key, p);
   if (cache.size > (terrain ? 3 : 4)) cache.delete(cache.keys().next().value!);
   return p;
+}
+
+/** Fills null cells of a square grid (side w) with the value of the nearest non-null cell (breadth-first, 4-neighbours),
+ *  at most `steps` cells away. */
+function fillNearest<V>(grid: (V | null | undefined)[], w: number, steps: number) {
+  let front: number[] = [];
+  for (let i = 0; i < grid.length; i++) if (grid[i]) front.push(i);
+  if (!front.length || front.length === grid.length) return;
+  for (let k = 0; k < steps && front.length; k++) {
+    const next: number[] = [];
+    for (const i of front) {
+      const x = i % w, y = (i / w) | 0;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < w - 1 ? i + w : -1]) {
+        if (j >= 0 && !grid[j]) { grid[j] = grid[i]; next.push(j); }
+      }
+    }
+    front = next;
+  }
 }
 
 /** Zoom at which runout zones are computed (z12 ≈ 13 m grid). */
@@ -338,9 +401,25 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
       const gy = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n;
       const tx = Math.floor(gx), ty = Math.floor(gy), key = `${tx}/${ty}`;
       let p = forestPts.get(key);
-      if (!p) { p = forest(z, tx, ty, S); forestPts.set(key, p); if (forestPts.size > 64) forestPts.delete(forestPts.keys().next().value!); }
-      const mask = await p;
-      return mask[Math.min(S - 1, Math.floor((gy - ty) * S)) * S + Math.min(S - 1, Math.floor((gx - tx) * S))] === 1;
+      if (!p) {
+        p = cover(z, tx, ty, S).then(async (cls) => ({ cls, osm: cls ? null : await osmForest(z, tx, ty, S) }));
+        forestPts.set(key, p); if (forestPts.size > 64) forestPts.delete(forestPts.keys().next().value!);
+      }
+      const t = await p, i = Math.min(S - 1, Math.floor((gy - ty) * S)) * S + Math.min(S - 1, Math.floor((gx - tx) * S));
+      // [class 0–3, source]: canopy height map, or OpenStreetMap (forest → 3, else 0)
+      return t.cls ? [t.cls[i], 0] : [t.osm![i] ? COVER_DENSE : 0, 1];
+    }));
+    (self as unknown as Worker).postMessage({ id: m.id, data: out });
+    return;
+  }
+  if (m.type === 'ground-pts') {
+    const out = await Promise.all(m.pts.map(async ([lat, lon]) => {
+      const z = 14, n = 2 ** z;
+      const gx = ((lon + 180) / 360) * n;
+      const s = Math.sin((lat * Math.PI) / 180);
+      const gy = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n;
+      const tx = Math.floor(gx), ty = Math.floor(gy);
+      return groundAt(await landcover(z, tx, ty), gx - tx, gy - ty);
     }));
     (self as unknown as Worker).postMessage({ id: m.id, data: out });
     return;

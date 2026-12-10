@@ -2,10 +2,12 @@
 // Bulletins often give "treeline" as an elevation bound; how high that is differs a lot between the Bavarian Prealps
 // (~1500–1600 m) and the inner Alps (~2200–2300 m).
 //
-// Method: for every region, rasterise OpenStreetMap forest (OpenMapTiles landcover class "wood" from OpenFreeMap, z13)
-// on the Mapterhorn elevation model (z11 → 128 px per z13 tile, ≈ 25 m) and collect the elevations of forest cells.
-// The treeline is the 95th percentile of forest elevations (rounded to 50 m), which ignores isolated mapped patches
-// above the closed forest. Regions with too little forest fall back to the neighbouring regions' median.
+// Method: for every region, put the forest of the canopy height map (public/data/forest, classes "open forest" and
+// "dense forest" = ≥ 25 % trees ≥ 5 m; build it first with `npm run data:forest`) on the Mapterhorn elevation model
+// (z11, ≈ 25 m) and count forest and land cells per 50 m elevation band. Where the canopy tiles are missing, OpenStreetMap
+// forest (OpenMapTiles landcover class "wood", z13) is used instead. The treeline is the first band above the band with
+// the most forest where forest covers < 20 % of the land (see below). Regions with too little forest fall back to the
+// neighbouring regions' median.
 // → src/lib/treeline.json { regionId: metres } (+ debug stats in node_modules/.cache/firno-treeline/stats.json)
 //
 // Usage: npm run data:treeline   (downloads ~1–2 GB of tiles once; cached in node_modules/.cache)
@@ -15,7 +17,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
-import { forestMask } from '../src/lib/forest.ts';
+import { forestMask, COVER_SPARSE, COVER_SIZE, COVER_Z } from '../src/lib/forest.ts';
+import { inflateSync } from 'node:zlib';
 import { pointInGeometry } from '../src/lib/geo.ts';
 
 const run = promisify(execFile);
@@ -69,6 +72,22 @@ async function demTile(x, y) {
   return h;
 }
 
+/** Class tile of the canopy height map (written by build-forest.mjs: 2-bit palette PNG, filter 0) or null. */
+const COVER_DIR = new URL('../public/data/forest/', import.meta.url);
+function coverTile(x, y) {
+  const file = new URL(`${COVER_Z}/${x}/${y}.png`, COVER_DIR);
+  if (!existsSync(file)) return null;
+  const b = readFileSync(file), idat = [];
+  for (let o = 8; o < b.length;) {
+    const len = b.readUInt32BE(o), type = b.toString('ascii', o + 4, o + 8);
+    if (type === 'IDAT') idat.push(b.subarray(o + 8, o + 8 + len));
+    o += 12 + len;
+  }
+  const raw = inflateSync(Buffer.concat(idat)), S = COVER_SIZE, stride = S / 4 + 1, out = new Uint8Array(S * S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) out[y * S + x] = (raw[y * stride + 1 + (x >> 2)] >> (6 - 2 * (x & 3))) & 3;
+  return out;
+}
+
 let ofmTpl = null;
 async function landcover(x, y) {
   const file = new URL(`${ZV}-${x}-${y}.pbf`, VT_CACHE);
@@ -94,7 +113,7 @@ for (let x = tileX(W, ZD); x <= tileX(E, ZD); x++) for (let y = tileY(N, ZD); y 
 console.log(`${regions.length} regions, ${parents.length} DEM tiles (z${ZD}) to scan`);
 
 const B = 16; // region lookup per 16×16 px block of a z13 tile (≈ 400 m)
-let done = 0, cells = 0;
+let done = 0, cells = 0, chmTiles = 0;
 const t0 = Date.now();
 async function scan([px, py]) {
   // region per block first – skip everything outside the regions without downloading
@@ -113,6 +132,22 @@ async function scan([px, py]) {
   if (!jobs.length) return;
   const h = await demTile(px, py);
   if (!h) return;
+  const cov = ZD === COVER_Z ? coverTile(px, py) : null;
+  if (cov) {
+    // canopy height map: 2 × 2 class pixels per elevation pixel → forest share 0–1
+    for (const { dx, dy, blocks } of jobs) for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const r = blocks[((y / B) | 0) * (S / B) + ((x / B) | 0)];
+      if (!r) continue;
+      const hx = dx * S + x, hy = dy * S + y, ele = h[hy * 512 + hx];
+      if (!(ele > 0)) continue;
+      const bin = Math.min(NB - 1, Math.floor(ele / BIN));
+      let f = 0;
+      for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) f += cov[(2 * hy + j) * COVER_SIZE + 2 * hx + i] >= COVER_SPARSE ? 1 : 0;
+      r.land[bin]++; r.forest[bin] += f / 4; cells++;
+    }
+    chmTiles++;
+    return;
+  }
   await Promise.all(jobs.map(async ({ vx, vy, dx, dy, blocks }) => {
     const mask = forestMask(await landcover(vx, vy), S, ZV, vx, vy, ZV, vx, vy);
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
@@ -135,6 +170,8 @@ await Promise.all(Array.from({ length: 6 }, async () => {
     if (++done % 25 === 0) console.log(`  ${done}/${parents.length} DEM tiles, ${(cells / 1e6).toFixed(0)} M cells, ${Math.round((Date.now() - t0) / 1000)} s`);
   }
 }));
+
+console.log(`${chmTiles} tiles from the canopy height map, the rest from OpenStreetMap forest`);
 
 // ---------- statistics ----------
 const pct = (hist, p) => {
@@ -161,7 +198,7 @@ writeFileSync(new URL('stats.json', VT_CACHE), JSON.stringify(stats, null, 1));
 // Treeline = lower edge of the first 50 m band above the band with the most forest where forest covers < 20 % of the
 // land (bands with < 1000 cells ≈ 0.6 km² are skipped as noise). The percentile of forest elevations alone fails in
 // low ranges whose summits barely reach the treeline. Regions whose terrain never gets above the forest get the
-// median of related regions (same id prefix), but at least their own top forest band.
+// median of related regions (same id prefix), but at least the top of their own band with ≥ 10 % forest.
 const SHARE = 0.2, MIN_LAND = 1000;
 const out = {}, how = {};
 for (const r of regions) {
@@ -178,9 +215,10 @@ for (const r of regions) {
     const pre = r.id.slice(0, cut), vals = Object.entries(out).filter(([k]) => k.startsWith(pre)).map(([, v]) => v).sort((a, b) => a - b);
     if (vals.length) { out[r.id] = vals[vals.length >> 1]; how[r.id] = `median ${pre}*`; }
   }
-  // never below the region's own forest
-  const ownTop = stats[r.id].p98;
-  if (out[r.id] && ownTop && ownTop > out[r.id]) out[r.id] = Math.min(2400, Math.ceil(ownTop / 50) * 50);
+  // never below the region's own forest: upper edge of the highest band where forest still covers ≥ 10 % (a percentile
+  // of forest elevations would react to the canopy model's scattered false positives on rock and ice)
+  const own = stats[r.id].bands.filter((x) => x[1] >= MIN_LAND && x[2] >= 0.1).pop();
+  if (out[r.id] && own && own[0] + 50 > out[r.id]) out[r.id] = Math.min(2400, own[0] + 50);
 }
 console.log('Fallbacks:', Object.entries(how).filter(([, v]) => v !== 'bands').map(([k, v]) => `${k} (${v})`).join(', '));
 const sorted = Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));

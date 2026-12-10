@@ -1,4 +1,4 @@
-// Offline areas: load map tiles (OpenFreeMap), terrain model (Mapterhorn), trails/contour lines and fonts for an
+// Offline areas: load map tiles (OpenFreeMap), terrain model (Mapterhorn), trails/contour lines, forest density and fonts for an
 // extent into a dedicated cache. The service worker (scripts/sw.template.js) then serves them without a network.
 import { CORE_BOUNDS, DEM_TILES } from '../map/style';
 
@@ -86,6 +86,17 @@ export async function planArea(b: BBox, opts: { trailsOverlay?: boolean } = {}):
     add(tilesFor(b, 10, 13).map((t) => fill(`${location.origin}/data/contours/{z}/{x}/{y}.pbf`, t)), 60_000);
     add(tilesFor(b, 11, 13).map((t) => fill(`${location.origin}/data/via-ferrata/{z}/{x}/{y}.pbf`, t)), 1_500);
   }
+  // Forest density (canopy height map) for the forest layer and the avalanche check: index + the z9–11 tiles that exist
+  try {
+    const idx = (await (await fetch('/data/forest/index.json')).json()) as { zoom: number; tiles: string[] };
+    const have = new Set<string>();
+    for (const t of idx.tiles) {
+      const [x, y] = t.split('/').map(Number);
+      for (let z = idx.zoom; z >= 9; z--) have.add(`${z}/${x >> (idx.zoom - z)}/${y >> (idx.zoom - z)}`);
+    }
+    urls.push(`${location.origin}/data/forest/index.json`);
+    add(tilesFor(b, 9, idx.zoom, (z, x, y) => have.has(`${z}/${x}/${y}`)).map((t) => fill(`${location.origin}/data/forest/{z}/{x}/{y}.png`, t)), 80_000);
+  } catch { /* without them the check falls back to OpenStreetMap forest */ }
   // Hiking trail overlay outside the core area
   if (opts.trailsOverlay) add(tilesFor(b, 8, 15, (z, x, y) => !insideCore(z, x, y)).map((t) => fill('https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', t)), 12_000);
   // Fonts for labels

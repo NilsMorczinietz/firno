@@ -22,7 +22,8 @@
     "data:via-ferrata": "node scripts/fetch-via-ferrata.mjs",
     "data:avalanche-osm": "node scripts/fetch-avalanche-osm.mjs",
     "data:avalanche-official": "node scripts/fetch-avalanche-official.mjs",
-    "data:treeline": "node scripts/build-treeline.mjs"
+    "data:treeline": "node scripts/build-treeline.mjs",
+    "data:forest": "node scripts/build-forest.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",
@@ -48,6 +49,7 @@
     "@types/suncalc": "^1.9.2",
     "@vitejs/plugin-react": "^6.3.1",
     "geojson-vt": "^5.0.4",
+    "geotiff": "^3.0.5",
     "happy-dom": "^21.0.4",
     "pbf": "^5.2.1",
     "proj4": "^2.23.0",

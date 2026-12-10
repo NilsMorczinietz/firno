@@ -1,4 +1,5 @@
 // Connects the app state to the MapLibre map (one map instance for the whole app).
+import type { Ground } from '../lib/forest';
 import maplibregl, { type Map as MLMap, type GeoJSONSource, type MapMouseEvent, type ExpressionSpecification } from 'maplibre-gl';
 import { sheetVisible } from '../lib/sheet';
 import mlcontour from 'maplibre-contour';
@@ -42,6 +43,14 @@ const busy = (ids: LayerId[], v: boolean) => useApp.getState().setLayerLoading(i
 
 // ---------- Protocols (once) ----------
 let protocolsReady = false;
+let resolveProtocols: () => void = () => {};
+const protocolsSet = new Promise<void>((r) => { resolveProtocols = r; });
+/** Waits (max. 15 s) until the map has registered its protocols and worker pool – point queries from a place opened via
+ *  the URL arrive before that. */
+async function protocols(): Promise<boolean> {
+  if (!protocolsReady) await Promise.race([protocolsSet, new Promise((r) => setTimeout(r, 15000))]);
+  return protocolsReady;
+}
 let pool: Worker[] = [];
 let seq = 0;
 const pending = new Map<number, { res: (b: unknown) => void; rej: (e: Error) => void }>();
@@ -71,7 +80,7 @@ export interface RunoutHit { cls: 1 | 2; slope: number; aspect: number; ele: num
 /** Are the points in the runout zone of a critical slope? (null = no, or no bulletin)
  *  Without `params` today's bulletin of each region counts; with `params` (e.g. the bulletin for a planned day) that one everywhere. */
 export async function runoutAt(pts: { lat: number; lon: number }[], params?: RiskParams): Promise<(RunoutHit | null)[]> {
-  if (!protocolsReady || !pts.length) return pts.map(() => null);
+  if (!pts.length || !(await protocols())) return pts.map(() => null);
   if (!params) await riskReady;
   const key = params ? JSON.stringify(params) : undefined;
   // group per tile (z12) and send to the responsible worker
@@ -94,7 +103,7 @@ export async function runoutAt(pts: { lat: number; lon: number }[], params?: Ris
 /** Bulletin-independent avalanche terrain at the points: release area (`rel` 2 open, 1 in forest) or runout of an open
  *  30–60° slope (cls 2 = α 28°, 1 = α 22°), with the release cell. null = no avalanche terrain known there. */
 export async function terrainAt(pts: { lat: number; lon: number }[]): Promise<(RunoutHit & { rel?: number } | null)[]> {
-  if (!protocolsReady || !pts.length) return pts.map(() => null);
+  if (!pts.length || !(await protocols())) return pts.map(() => null);
   const groups = new Map<string, { w: Worker; idx: number[] }>();
   pts.forEach((p, i) => {
     const n = 4096, gx = Math.floor(((p.lon + 180) / 360) * n);
@@ -111,9 +120,12 @@ export async function terrainAt(pts: { lat: number; lon: number }[]): Promise<(R
   })));
   return out;
 }
-/** Are the points inside forest (OpenStreetMap landcover)? null entries: unknown (no map yet / data missing). */
-export async function forestAt(pts: { lat: number; lon: number }[]): Promise<(boolean | null)[]> {
-  if (!protocolsReady || !pts.length) return pts.map(() => null);
+/** Vegetation at a point: class 0 open · 1 dwarf pine / low woody plants · 2 open forest · 3 dense forest;
+ *  `osm`: from OpenStreetMap (outside the canopy height map – then only 0 or 3, density unknown). */
+export interface Cover { cls: 0 | 1 | 2 | 3; osm: boolean }
+/** Vegetation per point (canopy height map, OpenStreetMap where missing). null entries: unknown (no map yet / data missing). */
+export async function coverAt(pts: { lat: number; lon: number }[]): Promise<(Cover | null)[]> {
+  if (!pts.length || !(await protocols())) return pts.map(() => null);
   const groups = new Map<string, number[]>();
   pts.forEach((p, i) => {
     const n = 16384, gx = Math.floor(((p.lon + 180) / 360) * n);
@@ -122,15 +134,40 @@ export async function forestAt(pts: { lat: number; lon: number }[]): Promise<(bo
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k)!.push(i);
   });
-  const out: (boolean | null)[] = pts.map(() => null);
+  const out: (Cover | null)[] = pts.map(() => null);
   const ws = workers();
   let rr = 0;
   await Promise.all([...groups.values()].map((idx) => new Promise<void>((res) => {
     const id = ++seq;
-    pending.set(id, { res: (d) => { (d as boolean[]).forEach((f, k) => { out[idx[k]] = f; }); res(); }, rej: () => res() });
+    pending.set(id, { res: (d) => { (d as [number, number][]).forEach(([cls, src], k) => { out[idx[k]] = { cls: cls as Cover['cls'], osm: src === 1 }; }); res(); }, rej: () => res() });
     ws[rr++ % ws.length].postMessage({ type: 'forest-pts', id, pts: idx.map((i) => [pts[i].lat, pts[i].lon]) });
   })));
   return out;
+}
+/** Surface per point from OpenStreetMap landcover (meadow, rock, scree, scrub, glacier …); null: nothing mapped / unknown. */
+export async function groundAt(pts: { lat: number; lon: number }[]): Promise<(Ground | null)[]> {
+  if (!pts.length || !(await protocols())) return pts.map(() => null);
+  const groups = new Map<string, number[]>();
+  pts.forEach((p, i) => {
+    const n = 16384, gx = Math.floor(((p.lon + 180) / 360) * n);
+    const s = Math.sin((p.lat * Math.PI) / 180), gy = Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n);
+    const k = `${gx}/${gy}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k)!.push(i);
+  });
+  const out: (Ground | null)[] = pts.map(() => null);
+  const ws = workers();
+  let rr = 0;
+  await Promise.all([...groups.values()].map((idx) => new Promise<void>((res) => {
+    const id = ++seq;
+    pending.set(id, { res: (d) => { (d as (Ground | null)[]).forEach((g, k) => { out[idx[k]] = g; }); res(); }, rej: () => res() });
+    ws[rr++ % ws.length].postMessage({ type: 'ground-pts', id, pts: idx.map((i) => [pts[i].lat, pts[i].lon]) });
+  })));
+  return out;
+}
+/** Are the points inside dense forest (the only vegetation the avalanche check counts as protection)? null: unknown. */
+export async function forestAt(pts: { lat: number; lon: number }[]): Promise<(boolean | null)[]> {
+  return (await coverAt(pts)).map((c) => (c ? c.cls === 3 : null));
 }
 let riskVersion = 0;
 let riskConfigured = false;
@@ -163,8 +200,10 @@ function orthoProtocol(params: { url: string }) {
 function setupProtocols() {
   if (protocolsReady) return;
   protocolsReady = true;
+  resolveProtocols();
   maplibregl.addProtocol('ortho', orthoProtocol);
   maplibregl.addProtocol('ext', extProtocol);
+  maplibregl.addProtocol('cover', coverProtocol);
   // Slope angle in the worker pool (started on the first tile)
   let rr = 0;
   maplibregl.addProtocol('slope', (params) => {
@@ -237,6 +276,24 @@ async function extProtocol(params: { url: string }, abort: AbortController) {
   const res = await fetch(url, { signal: abort.signal });
   if (!res.ok) return { data: EMPTY_PNG.slice(0) };
   return { data: await res.arrayBuffer() };
+}
+
+/** Forest density tiles (public/data/forest, scripts/build-forest.mjs): cover://{z}/{x}/{y}. Only files listed in the
+ *  index (z11) and their overview parents (z9, z10) are requested – a missing file would be answered with index.html. */
+let coverTiles: Promise<Set<string>> | null = null;
+async function coverProtocol(params: { url: string }, abort: AbortController) {
+  const [z, x, y] = params.url.slice('cover://'.length).split('/').map(Number);
+  coverTiles ??= fetch('/data/forest/index.json').then((r) => (r.ok ? r.json() : null)).then((j: { zoom: number; tiles: string[] } | null) => {
+    const set = new Set<string>();
+    for (const t of j?.tiles ?? []) {
+      const [tx, ty] = t.split('/').map(Number);
+      for (let zz = j!.zoom; zz >= 9; zz--) set.add(`${zz}/${tx >> (j!.zoom - zz)}/${ty >> (j!.zoom - zz)}`);
+    }
+    return set;
+  }).catch(() => { coverTiles = null; return new Set<string>(); });
+  if (!(await coverTiles).has(`${z}/${x}/${y}`)) return { data: EMPTY_PNG.slice(0) };
+  const res = await fetch(`/data/forest/${z}/${x}/${y}.png`, { signal: abort.signal });
+  return { data: res.ok && res.headers.get('content-type')?.startsWith('image/') ? await res.arrayBuffer() : EMPTY_PNG.slice(0) };
 }
 
 /** Is the tile (fully or partly) inside the core area? Same boundary as the precomputed tiles. */
