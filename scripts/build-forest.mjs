@@ -10,7 +10,8 @@
 //   2 open forest      ≥ 25 % trees ≥ 5 m – gaps, clearings, larch/sparse stands: no protection, treated as open terrain
 //   1 low woody plants ≥ 50 % ≥ 2 m (dwarf pine "Latschen", green alder, young growth) – buried in winter, no protection
 //   0 open
-// Canopy pixels without data (value 255: rectangular gaps in the source, e.g. cloud masks) are filled from OpenStreetMap
+// Canopy pixels without data (value 255: rectangular gaps in the source) and patches filled with a constant 8–10 m (see
+// maskFlatFill) are filled from OpenStreetMap
 // forest (z13 vector tiles, same pixel grid) – otherwise they would show up as forest edges along straight lines.
 // Output: palette PNG (2 bit, exact colours, no colour management chunks), z11 for the worker, z10/z9 overviews (majority)
 // for the map layer, plus index.json (list of z11 tiles; the worker falls back to OpenStreetMap forest elsewhere).
@@ -115,6 +116,7 @@ async function canopy(gx0, gy0, w, h) {
       out[(y - gy0) * w + x - gx0] = v;
     }
   }
+  maskFlatFill(out, w, h);
   let gaps = 0;
   for (let i = 0; i < out.length; i++) if (out[i] === NODATA) gaps++;
   if (gaps) {
@@ -135,6 +137,39 @@ async function canopy(gx0, gy0, w, h) {
   }
   return out;
 }
+
+/** The canopy map also has patches filled with a constant height of 8–10 m (e.g. ≈ 600 m squares near Eisenerz): real
+ *  forest is never that uniform – of all 16 × 16-pixel blocks with a height range ≤ 1 m and trees, > 99 % have 8–10 m.
+ *  Next to them: streaked strips (each column or row constant over 150 m, alternating 10 / 5 / 0 m).
+ *  Such blocks, and 8–10 m or 0 m pixels up to two blocks around them (ragged rim and a zero seam around the patch),
+ *  become NODATA → OpenStreetMap. */
+function maskFlatFill(v, w, h) {
+  const B = 16, nbx = Math.ceil(w / B), nby = Math.ceil(h / B), flat = new Uint8Array(nbx * nby);
+  let any = false;
+  for (let by = 0; by < nby; by++) for (let bx = 0; bx < nbx; bx++) {
+    const x0 = bx * B, x1 = Math.min(w, x0 + B), y0 = by * B, y1 = Math.min(h, y0 + B);
+    let mn = 255, mx = 0, cols = true, rows = true;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const c = v[y * w + x]; if (c < mn) mn = c; if (c > mx) mx = c; }
+    if (mx === NODATA || mx < 3 || x1 - x0 < B || y1 - y0 < B) continue;
+    // streaks: every column (or every row) constant over the block although the block varies – smeared mosaic seams
+    for (let x = x0; x < x1 && cols; x++) { let a = 255, b = 0; for (let y = y0; y < y1; y++) { const c = v[y * w + x]; if (c < a) a = c; if (c > b) b = c; } cols = b - a <= 1; }
+    for (let y = y0; y < y1 && rows; y++) { let a = 255, b = 0; for (let x = x0; x < x1; x++) { const c = v[y * w + x]; if (c < a) a = c; if (c > b) b = c; } rows = b - a <= 1; }
+    if ((mn >= FLAT_MIN && mx <= FLAT_MAX && mx - mn <= 1) || (cols !== rows)) { flat[by * nbx + bx] = 1; any = true; }
+  }
+  if (!any) return;
+  for (let by = 0; by < nby; by++) for (let bx = 0; bx < nbx; bx++) {
+    let near = false;
+    for (let j = -RIM; j <= RIM && !near; j++) for (let i = -RIM; i <= RIM; i++) if (flat[(Math.min(nby - 1, Math.max(0, by + j))) * nbx + Math.min(nbx - 1, Math.max(0, bx + i))]) { near = true; break; }
+    if (!near) continue;
+    const all = flat[by * nbx + bx];
+    for (let y = by * B; y < Math.min(h, by * B + B); y++) for (let x = bx * B; x < Math.min(w, bx * B + B); x++) {
+      const c = v[y * w + x];
+      if (all || c === 0 || (c >= FLAT_MIN && c <= FLAT_MAX)) { v[y * w + x] = NODATA; flatPx++; }
+    }
+  }
+}
+const FLAT_MIN = 8, FLAT_MAX = 10, RIM = 2;
+let flatPx = 0;
 
 // OpenStreetMap landcover (z13 vector tiles, shared cache with build-treeline.mjs)
 const NODATA = 255;
@@ -298,7 +333,7 @@ for (const [x, y] of tiles) {
   k++;
   // every tile is written, also all-open ones (glaciers): a missing file would be answered with index.html (SPA rewrite)
   write(Z, x, y, cls, S); done.set(`${x}/${y}`, cls); bytes += statSync(new URL(`${Z}/${x}/${y}.png`, OUT)).size;
-  if (k % 25 === 0 || k === tiles.length) console.log(`  ${k}/${tiles.length} · ${Math.round(bytes / 1e6)} MB · ${(capped / 1e6).toFixed(2)} M px capped · ${(nodata / 1e6).toFixed(1)} M canopy px without data (OSM) · ${Math.round((Date.now() - t0) / 1000)} s`);
+  if (k % 25 === 0 || k === tiles.length) console.log(`  ${k}/${tiles.length} · ${Math.round(bytes / 1e6)} MB · ${(capped / 1e6).toFixed(2)} M px capped · ${(nodata / 1e6).toFixed(1)} M canopy px without data (OSM; ${(flatPx / 1e6).toFixed(1)} M of them constant fill/streaks) · ${Math.round((Date.now() - t0) / 1000)} s`);
 }
 if (!only) {
   // overviews for the map layer

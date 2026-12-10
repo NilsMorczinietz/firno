@@ -70,7 +70,11 @@ Windy Webcams and Mapillary (API key), social media images (no open interfaces, 
   open forest, gaps, clearings and dwarf pine count as open terrain (the gullies through forest – often avalanche paths –
   are visible as such). The worker cuts the z11 tile to the display/runout grid (`cutCover`: shrinking takes the lower
   quartile, so a block is only dense if ≥ ¾ of it is). Outside the tiles: OpenStreetMap forest as before. Canopy pixels
-  without data (255, rectangular gaps in the source) are filled with OpenStreetMap forest at build time. The map layer
+  without data (255, rectangular gaps in the source) are filled with OpenStreetMap forest at build time, as are source
+  artefacts: patches of constant 8–10 m (fill values; > 99 % of all constant 16 × 16 blocks with trees) and streaked strips
+  (each column or row constant over 150 m), plus 0/8–10 m pixels in a two-block rim around them. OSM-filled forest is
+  capped at the treeline itself (no OSM forest above it), so `data:treeline` stays a fixed point of the measured canopy;
+  rebuild order: `data:forest`, then `data:treeline` (where a region moves up by one 50 m band, keep the lower value). The map layer
   uses the files up to z11; above that the worker magnifies the z11 tile (Catmull-Rom weight per class, largest wins) for
   crisp, smooth edges instead of blurred 13 m pixels.
 - **Surface / gliding snow:** worker message `ground-pts` → `groundAt` (`src/lib/forest.ts`): OpenMapTiles landcover at z14,
