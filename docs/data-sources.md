@@ -54,7 +54,13 @@ Windy Webcams and Mapillary (API key), social media images (no open interfaces, 
 - **Avalanche check:** same worker (`risk://`), per pixel slope, aspect (8 sectors) and elevation; region per 8×8 block via point-in-polygon.
   Critical slope angle according to the elementary reduction method (level 2 → 40°, 3 → 35°, 4 → 30°, 5 → 25°), one level stricter in the core zones of the
   new snow/wind slab/persistent weak layer/wet snow problems (aspect + elevation band from the bulletin); morning/afternoon = maximum.
-  "treeline" ≈ 1700 m (Bavaria) or 1900 m (Austria). Logic in `src/lib/risk.ts` (tested), also used for route checks.
+  Level 1: no limit, but slopes > 40° (EAWS "extremely steep") are borderline, except inside forest.
+  "treeline" = local treeline per warning region (`src/lib/treeline.json`, 1300–2300 m), generated with `npm run data:treeline`
+  (`scripts/build-treeline.mjs`): OpenStreetMap forest on the elevation model (z11/z13), first 50 m band above the
+  forest maximum with < 20 % forest cover. Logic in `src/lib/risk.ts` (tested), also used for route checks.
+- **Avalanche terrain (bulletin-independent):** same worker (`avterrain://`), runout window at z12 with every open 30–60°
+  cell as release (≥ 3 steep neighbours), α 28°/22°; steep forest is only drawn very faintly and does not feed runout.
+  Runout windows (both modes) use a 4 km margin, so large faces are not cut off.
 - **Runout zones:** `src/lib/runout.ts` (tested). Window = tile z12 (≈ 13 m) or z11 + 2.5 km margin from 3×3 elevation tiles.
   Release cells: 30–60°, at least 3 steep neighbors, effective level ≥ 3 according to the bulletin and `judge().cls ≥ 1`. Propagation of the
   energy line (alpha angle) via max-heap: downhill in all directions, flat/uphill only ±45° to the flow direction,

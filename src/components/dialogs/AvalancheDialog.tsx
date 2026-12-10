@@ -46,7 +46,7 @@ export function AvalancheDialog({ regionId, bulletin }: { regionId: string; bull
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <DangerBadge level={r.level} size={26} />
               <b style={{ minWidth: 80 }}>{DANGER[r.level].label}</b>
-              <span className="muted">{elevationText(r.elevation)}{periods.length > 1 ? ` · ${periodText(r.period)}` : ''}</span>
+              <span className="muted">{elevationText(r.elevation, b.regionId)}{periods.length > 1 ? ` · ${periodText(r.period)}` : ''}</span>
             </div>
           ))}
         </div>
@@ -61,7 +61,7 @@ export function AvalancheDialog({ regionId, bulletin }: { regionId: string; bull
                 <AspectRose aspects={p.aspects} />
                 <div style={{ flex: 1 }}>
                   <h4>{PROBLEMS[p.type]?.label ?? p.type} <InfoTip><p>{PROBLEMS[p.type]?.help ?? 'Lawinenproblem laut Lagebericht.'}</p></InfoTip></h4>
-                  <p>{elevationText(p.elevation)}{periods.length > 1 || p.period !== 'all_day' ? ` · ${periodText(p.period)}` : ''}</p>
+                  <p>{elevationText(p.elevation, b.regionId)}{periods.length > 1 || p.period !== 'all_day' ? ` · ${periodText(p.period)}` : ''}</p>
                   <p>Hangrichtungen: {p.aspects.length ? p.aspects.map((a) => ASPECT_DE[a.toUpperCase()] ?? a).join(', ') : 'alle'}</p>
                 </div>
               </div>

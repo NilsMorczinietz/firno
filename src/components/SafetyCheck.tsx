@@ -16,7 +16,8 @@ import { avFeaturesAlong } from '../services/avalancheData';
 import { dur, clock, meters, temp, num, dateLong } from '../lib/format';
 import { regionAt, levelForRange, DANGER, PROBLEMS, type RegionBulletin } from '../services/avalanche';
 import { useTourBulletin, useDangerClimate } from './tourBulletin';
-import { riskParams, riskSpans, runoutSpans, judge, suitableLevel, hasPeriods, periodAt, problemHits, ASPECTS, ASPECT_DE, aspectIndex, type RunoutInfo, type RiskParams } from '../lib/risk';
+import { treelineFor } from '../lib/treeline';
+import { riskParams, riskSpans, runoutSpans, judge, suitableLevel, EXTREME, hasPeriods, periodAt, problemHits, ASPECTS, ASPECT_DE, aspectIndex, type RunoutInfo, type RiskParams } from '../lib/risk';
 import { forecastAt, alertsAt, windDirName, weatherClimate, type WeatherClimate, type Forecast, type Alert as WxAlert, type AlertSource } from '../services/weather';
 import { updateTrack, ownerOf, type TrackDoc, type Marker } from '../services/db';
 import { setRouteRisk, runoutAt, forestAt, protectedAreasAlong, viaFerrataAlong } from '../map/controller';
@@ -242,6 +243,7 @@ export function useSafetyCheck(i: SafetyInput) {
       why: x.cls === 2
         ? `Auf ${meters(x.ele)} steiler als ${x.limit}° – die Grenze bei Stufe ${x.level}${usual ? ' (üblich um dieses Datum)' : ''}.${x.core ? ' Kernzone: Exposition und Höhe des Lawinenproblems, daher eine Stufe mehr.' : ''}`
         : x.forest ? `Auf ${meters(x.ele)} steiler als ${x.limit}° (Stufe ${x.level}), laut OpenStreetMap aber im Wald. Dichter Wald hält die Schneedecke – lichter Wald, Schneisen und Lichtungen nicht. Vor Ort prüfen.`
+        : x.level <= 1 ? `Auf ${meters(x.ele)} extrem steil (über ${x.limit}°). Bei Stufe 1 sind Lawinen dort vereinzelt möglich – meist kleine Rutsche, die aber mitreißen und abstürzen lassen können.`
         : `Auf ${meters(x.ele)} knapp unter der Grenze von ${x.limit}° bei Stufe ${x.level}${usual ? ' (üblich um dieses Datum)' : ''}${x.core ? ', Kernzone' : ''} – Steilstufen vor Ort prüfen.`,
     }));
     const run = runSpans.map((x) => ({
@@ -374,8 +376,9 @@ export function useSafetyCheck(i: SafetyInput) {
     const where = (list: typeof spans) => list.slice(0, 4).map((x) => `km ${num(x.from / 1000, 1)}: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}, ${meters(x.ele)}${x.core ? ', Kernzone' : ''}`).join(' · ') + (list.length > 4 ? ` · +${list.length - 4}` : '');
     const n = (l: unknown[]) => (l.length === 1 ? '1 Stelle' : `${l.length} Stellen`);
     if (bad.length) checks.push({ kind: 'danger', icon: <TriangleAlert size={16} />, text: usual ? `${n(bad)} zu steil bei Stufe ${usual}` : `${n(bad)} zu steil für die Lawinenlage`, more: `${where(bad)}.${usual ? ` Stufe ${usual} ist um dieses Datum üblich – der Bericht am Vorabend entscheidet.` : ''} Nach der Reduktionsmethode ${lage} meiden. Rot auf der Karte.`, action: avoidAction(bad), action2: mark(bad.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang – zu steil bei Stufe ${x.level}` }))) });
+    else if (edge.length && edge.every((x) => x.level <= 1)) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: `${n(edge)} extrem steil (über ${EXTREME}°)`, more: `${where(edge)}. Bei Stufe 1 gibt es keine Neigungsgrenze, laut EAWS sind Lawinen aber vereinzelt im extremen Steilgelände möglich – meist kleine Rutsche, die mitreißen können. Einzeln gehen, Absturzgefahr. Orange auf der Karte.`, action: mark(edge.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang – extrem steil` }))) });
     else if (edge.length) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: `${n(edge)} im Grenzbereich${usual ? ` (Stufe ${usual})` : ''}`, more: `${where(edge)}. Steilstufen vor Ort genau prüfen.`, action: mark(edge.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang – Grenzbereich` }))) });
-    else if (bulletin && bulletin.maxLevel === 1 && slopes && slopes.max >= 40) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: `Extrem steile Stellen (bis ${Math.round(slopes.max)}°)`, more: 'Bei Stufe 1 gibt es keine Neigungsgrenze, aber schon kleine Rutsche können mitreißen. Einzeln gehen, Absturzgefahr.' });
+    else if (bulletin && bulletin.maxLevel === 1 && slopes && slopes.max >= EXTREME) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: `Extrem steile Stellen (bis ${Math.round(slopes.max)}°)`, more: 'Bei Stufe 1 gibt es keine Neigungsgrenze, aber schon kleine Rutsche können mitreißen. Einzeln gehen, Absturzgefahr.' });
     else if (!wood.length) checks.push({ kind: 'ok', icon: <CircleCheck size={16} />, text: 'Route unter der Grenzneigung', more: runSpans.length || !runHits ? 'Nach der Reduktionsmethode für die Lawinenlage.' : 'Auch keine Auslaufbereiche kritischer Hänge.' });
     if (wood.length) checks.push({ kind: 'warn', icon: <Trees size={16} />, text: `${n(wood)} zu steil, aber im Wald`, more: `${where(wood)}. Laut OpenStreetMap im Wald: Dichter Wald verankert die Schneedecke, Schneebretter sind dort selten. Lichter Wald, Lärchen ohne Nadeln, Schneisen, Lichtungen und Waldränder schützen aber kaum – vor Ort prüfen. Orange auf der Karte.`, action: mark(wood.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang im Wald – zu steil bei Stufe ${x.level}` }))) });
   }
@@ -557,8 +560,8 @@ export function useSafetyCheck(i: SafetyInput) {
 export type SafetyResult = ReturnType<typeof useSafetyCheck>;
 
 /** Elevation band of a bulletin entry in words (CAAML allows "treeline" instead of metres). */
-function eleText(e?: { lower?: string; upper?: string }): string {
-  const f = (v?: string) => (v === 'treeline' ? 'Waldgrenze' : v ? `${v} m` : '');
+function eleText(e?: { lower?: string; upper?: string }, regionId?: string): string {
+  const f = (v?: string) => (v === 'treeline' ? `Waldgrenze (≈ ${treelineFor(regionId)} m)` : v ? `${v} m` : '');
   const lo = f(e?.lower), hi = f(e?.upper);
   return lo && hi ? `${lo}–${hi}` : lo ? `oberhalb ${lo}` : hi ? `unterhalb ${hi}` : 'alle Höhen';
 }
@@ -572,10 +575,10 @@ function problemCheck(b: RegionBulletin, samples: SlopeStats['samples'], per: ('
   const lines = probs.map((p) => {
     // with a morning/afternoon split only the samples passed in that part of the day
     const smp = per && (p.period === 'earlier' || p.period === 'later') ? samples.filter((_, k) => per[k] === p.period) : samples;
-    const hit = problemHits(smp, p, b.provider);
+    const hit = problemHits(smp, p, b.provider, 30, b.regionId);
     const asp = p.aspects.length && p.aspects.length < 8 ? [...p.aspects].sort((x, y) => ASPECTS.indexOf(x as (typeof ASPECTS)[number]) - ASPECTS.indexOf(y as (typeof ASPECTS)[number])).map((x) => ASPECT_DE[x] ?? x).join(', ') : 'alle Expositionen';
     const on = hit.n ? `Route quert solche Hänge ≥ 30° (ab km ${num(hit.first! / 1000, 1)}, bis ${Math.round(hit.maxSlope)}°)` : 'Route quert keine solchen Hänge ≥ 30°';
-    return { p, hit, text: `${label(p.type)}${when(p.period)} – ${asp}, ${eleText(p.elevation)}: ${on}. ${PROBLEM_ADVICE[p.type]}` };
+    return { p, hit, text: `${label(p.type)}${when(p.period)} – ${asp}, ${eleText(p.elevation, b.regionId)}: ${on}. ${PROBLEM_ADVICE[p.type]}` };
   });
   const hits = lines.filter((x) => x.hit.n);
   // Old-snow problems and gliding snow matter even without a direct hit (remote triggering, runout from above)

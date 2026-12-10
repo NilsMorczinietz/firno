@@ -283,6 +283,7 @@ export const AVALANCHE_SECTIONS: [string, string, ReactNode][] = [
   ['Auslauf: auch flaches Gelände kann gefährlich sein', 'auslauf alpha winkel pauschalgefälle geländefalle graben', <>
     <AlphaDiagram />
     <p>firno berechnet den Auslauf ab wirksamer Stufe 3 von jedem kritischen Hang (30–60°) talwärts entlang des Geländes: rot schraffiert bis α 28°, orange bis 22°. Rücken und Gegenhänge bremsen die Bahn. Nicht modelliert sind die Bremswirkung des Waldes, die Schneemenge und die tatsächliche Lawinengröße.</p>
+    <p>Die Ebene <b>Lawinengelände</b> zeigt dasselbe unabhängig vom Bericht: jeden offenen 30–60°-Hang als mögliches Anrissgebiet und, wohin Lawinen von dort laufen können (blau). So siehst du auch bei Stufe 1 oder ohne Bericht, wo du dich im Lawinengelände bewegst – ob es heute gefährlich ist, zeigt der Lawinen-Check darüber.</p>
   </>],
   ['Verbauungen und bekannte Lawinenstriche', 'verbauung lawinenverbauung stützverbau schneenetz lawinengalerie damm sprenganlage gazex lawinenstrich lawinenkataster gefahrenzonen roter gelber bereich', <>
     <p><b>Stützverbauungen</b> (Schneebrücken und -rechen aus Stahl oder Holz, Schneenetze) stehen fast immer genau dort, wo Lawinen <b>anreißen</b> – sie wurden gebaut, weil dort schon Lawinen abgegangen sind. Sie halten die Schneedecke im verbauten Feld, aber <b>nicht</b> darüber, daneben oder bei großen Schneemengen. Im Verbau selbst drohen Absturz über die Werke, Aufspießen und Verschütten zwischen den Reihen.</p>
@@ -320,6 +321,9 @@ export const AVALANCHE_SECTIONS: [string, string, ReactNode][] = [
         <tbody>
           <tr><td>Gefahrenstufe</td><td>Bericht für den Tourtag, nach Höhenstufen; Vor-/Nachmittag zur Durchgangszeit</td></tr>
           <tr><td>Hangneigung, Exposition</td><td>Höhenmodell (ca. 10–30 m), steilster Punkt im Umkreis von 20 m</td></tr>
+          <tr><td>Stufe 1</td><td>keine Grenzneigung; Hänge über 40° (extrem steil laut EAWS) außerhalb des Waldes als Grenzbereich</td></tr>
+          <tr><td>Waldgrenze</td><td>je Warnregion aus Wald und Höhenmodell bestimmt (Voralpen ca. 1550–1800 m, Zentralalpen bis 2300 m)</td></tr>
+          <tr><td>Lawinengelände</td><td>unabhängig vom Bericht: offene Hänge 30–60° als mögliche Anrissgebiete, Sturzbahn und Auslauf mit α 28°/22°</td></tr>
           <tr><td>Kernzonen</td><td>Expositionen und Höhen der Lawinenprobleme: eine Stufe strenger</td></tr>
           <tr><td>Auslauf</td><td>Pauschalgefälle α 28°/22° ab wirksamer Stufe 3</td></tr>
           <tr><td>Wald</td><td>OpenStreetMap: zu steil im Wald blasser und getrennt gemeldet; Anriss im Wald nur große Lawinen</td></tr>

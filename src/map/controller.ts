@@ -91,6 +91,26 @@ export async function runoutAt(pts: { lat: number; lon: number }[], params?: Ris
   })));
   return out;
 }
+/** Bulletin-independent avalanche terrain at the points: release area (`rel` 2 open, 1 in forest) or runout of an open
+ *  30–60° slope (cls 2 = α 28°, 1 = α 22°), with the release cell. null = no avalanche terrain known there. */
+export async function terrainAt(pts: { lat: number; lon: number }[]): Promise<(RunoutHit & { rel?: number } | null)[]> {
+  if (!protocolsReady || !pts.length) return pts.map(() => null);
+  const groups = new Map<string, { w: Worker; idx: number[] }>();
+  pts.forEach((p, i) => {
+    const n = 4096, gx = Math.floor(((p.lon + 180) / 360) * n);
+    const s = Math.sin((p.lat * Math.PI) / 180), gy = Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n);
+    const key = `${gx}/${gy}`;
+    if (!groups.has(key)) groups.set(key, { w: workerFor(12, gx, gy), idx: [] });
+    groups.get(key)!.idx.push(i);
+  });
+  const out: (RunoutHit & { rel?: number } | null)[] = pts.map(() => null);
+  await Promise.all([...groups.values()].map(({ w, idx }) => new Promise<void>((res, rej) => {
+    const id = ++seq;
+    pending.set(id, { res: (d) => { (d as (RunoutHit | null)[]).forEach((h, k) => { out[idx[k]] = h; }); res(); }, rej });
+    w.postMessage({ type: 'runout-pts', id, pts: idx.map((i) => [pts[i].lat, pts[i].lon]), terrain: true });
+  })));
+  return out;
+}
 /** Are the points inside forest (OpenStreetMap landcover)? null entries: unknown (no map yet / data missing). */
 export async function forestAt(pts: { lat: number; lon: number }[]): Promise<(boolean | null)[]> {
   if (!protocolsReady || !pts.length) return pts.map(() => null);
@@ -167,6 +187,16 @@ function setupProtocols() {
       const zn = Number(z), zr = Math.min(zn, 12);
       workerFor(zr, Number(x) >> (zn - zr), Number(y) >> (zn - zr)).postMessage({ id, mode: 'risk', z: zn, x: Number(x), y: Number(y) });
     }));
+  });
+  // Avalanche terrain independent of the bulletin: avterrain://{z}/{x}/{y} (same worker as the z12 window)
+  maplibregl.addProtocol('avterrain', (params) => {
+    const [z, x, y] = params.url.replace('avterrain://', '').split('/').map(Number);
+    const id = ++seq;
+    return new Promise((res, rej) => {
+      pending.set(id, { res: (buf) => res({ data: buf as ArrayBuffer }), rej });
+      const zr = Math.min(z, 12);
+      workerFor(zr, x >> (z - zr), y >> (z - zr)).postMessage({ id, mode: 'terrain', z, x, y });
+    });
   });
   // Contour lines from the elevation model (maplibre-contour)
   try {

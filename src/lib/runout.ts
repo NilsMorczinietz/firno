@@ -28,6 +28,8 @@ export interface RunoutResult {
   src: Int32Array;
   slope: Float32Array;
   aspect: Float32Array;
+  /** Release class per cell as given by the classifier (0 = no release cell) */
+  release: Uint8Array;
 }
 
 const DX = [0, 1, 1, 1, 0, -1, -1, -1];
@@ -123,7 +125,9 @@ function spread(g: DemGrid, release: Uint8Array, minCode: number, alphaDeg: numb
   return { E, src };
 }
 
-export function computeRunout(g: DemGrid, classify: ReleaseClassifier): RunoutResult {
+/** `largeFrom`: lowest release class that also feeds the runout of large avalanches (α 22°) – 1 by default; the
+ *  bulletin-independent terrain map uses 2, so steep forest only shows as such and does not hatch whole valleys. */
+export function computeRunout(g: DemGrid, classify: ReleaseClassifier, largeFrom: 1 | 2 = 1): RunoutResult {
   const { h, W, H } = g;
   const N = W * H;
   const { slope, aspect } = slopeAspect(g);
@@ -143,7 +147,7 @@ export function computeRunout(g: DemGrid, classify: ReleaseClassifier): RunoutRe
   }
   const cls = new Uint8Array(N);
   const src = new Int32Array(N).fill(-1);
-  if (!any) return { cls, src, slope, aspect };
+  if (!any) return { cls, src, slope, aspect, release };
   const mark = (r: { E: Float64Array; src: Int32Array }, value: 1 | 2) => {
     for (let i = 0; i < N; i++) {
       if (cls[i] >= value || r.src[i] < 0) continue;
@@ -152,6 +156,6 @@ export function computeRunout(g: DemGrid, classify: ReleaseClassifier): RunoutRe
     }
   };
   if (any & 2) mark(spread(g, release, 2, ALPHA_LIKELY), 2);
-  mark(spread(g, release, 1, ALPHA_MAX), 1);
-  return { cls, src, slope, aspect };
+  mark(spread(g, release, largeFrom, ALPHA_MAX), 1);
+  return { cls, src, slope, aspect, release };
 }

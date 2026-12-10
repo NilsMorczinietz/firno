@@ -31,6 +31,7 @@ export const PRINT_LAYERS: { id: LayerId; label: string }[] = [
   { id: 'contours', label: 'Höhenlinien' },
   { id: 'slope', label: 'Hangneigung' },
   { id: 'risk', label: 'Lawinen-Check' },
+  { id: 'avTerrain', label: 'Lawinengelände' },
   { id: 'avalanche', label: 'Lawinenregionen' },
   { id: 'trails', label: 'Markierte Wanderwege' },
   { id: 'viaFerrata', label: 'Klettersteige & Alpinwege' },

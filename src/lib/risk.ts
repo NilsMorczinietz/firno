@@ -3,12 +3,16 @@
 // core zone of the avalanche problems. Pure functions – run in the worker and in the UI.
 
 import type { RegionBulletin } from '../services/avalanche';
+import { treelineFor } from './treeline';
 
 export const ASPECTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
 export const ASPECT_DE: Record<string, string> = { N: 'N', NE: 'NO', E: 'O', SE: 'SO', S: 'S', SW: 'SW', W: 'W', NW: 'NW' };
 
 /** Steepest permitted slope angle per danger level (degrees). Level 1: no general limit. */
 export const LIMIT = [90, 90, 40, 35, 30, 25];
+/** EAWS level 1 ("low"): releases are possible "in isolated cases on extremely steep slopes" – extremely steep means
+ *  steeper than 40°. The reduction method sets no limit, so these slopes are flagged as borderline, never as "avoid". */
+export const EXTREME = 40;
 
 /** Avalanche problems whose core zone tightens the limit (gliding snow/cornices hardly depend on slope angle). */
 const CORE_PROBLEMS = new Set(['new_snow', 'wind_slab', 'persistent_weak_layers', 'wet_snow']);
@@ -18,12 +22,10 @@ export interface RiskCore { mask: number; lo: number; hi: number; type: string }
 /** Compact, serialisable parameters of a region (for the worker). */
 export interface RiskParams { bands: RiskBand[]; core: RiskCore[]; maxLevel: number }
 
-/** Rough treeline per warning service (CAAML allows "treeline" instead of a value in metres):
- *  Bavarian Alps ~1700 m, Austrian Northern Alps ~1800 m, Central Alps/Switzerland/South Tyrol ~2000 m. */
-const TREELINE: Record<string, number> = { 'DE-BY': 1700, 'AT-03': 1700, 'AT-04': 1700, 'AT-06': 1800, 'AT-08': 1800, 'AT-05': 1850, CH: 2000, 'IT-32-BZ': 2000 };
-function bound(v: string | undefined, provider: string, fallback: number): number {
+/** Elevation bound of a bulletin entry in metres; "treeline" = local treeline of the region (src/lib/treeline.ts). */
+function bound(v: string | undefined, region: string, provider: string, fallback: number): number {
   if (v == null || v === '') return fallback;
-  if (v === 'treeline') return TREELINE[provider] ?? 1900;
+  if (v === 'treeline') return treelineFor(region, provider);
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
@@ -45,14 +47,14 @@ export function riskParams(b: RegionBulletin, period?: Period): RiskParams {
   const inPeriod = (x: { period?: string }) => !period || !x.period || x.period === 'all_day' || x.period === period;
   const ratings = b.ratings.filter((r) => r.level > 0 && inPeriod(r));
   const bands: RiskBand[] = (ratings.length ? ratings : b.ratings.filter((r) => r.level > 0)).map((r) => ({
-    level: r.level, lo: bound(r.elevation?.lower, b.provider, -1e4), hi: bound(r.elevation?.upper, b.provider, 1e4),
+    level: r.level, lo: bound(r.elevation?.lower, b.regionId, b.provider, -1e4), hi: bound(r.elevation?.upper, b.regionId, b.provider, 1e4),
   }));
   const maxLevel = period && ratings.length ? Math.max(...ratings.map((r) => r.level)) : b.maxLevel;
   const core: RiskCore[] = b.problems.filter((p) => CORE_PROBLEMS.has(p.type) && inPeriod(p)).map((p) => {
     let mask = 0;
     for (const a of p.aspects) { const i = ASPECTS.indexOf(a as (typeof ASPECTS)[number]); if (i >= 0) mask |= 1 << i; }
     if (!p.aspects.length) mask = 255;
-    return { mask, lo: bound(p.elevation?.lower, b.provider, -1e4), hi: bound(p.elevation?.upper, b.provider, 1e4), type: p.type };
+    return { mask, lo: bound(p.elevation?.lower, b.regionId, b.provider, -1e4), hi: bound(p.elevation?.upper, b.regionId, b.provider, 1e4), type: p.type };
   });
   return { bands, core, maxLevel };
 }
@@ -78,6 +80,7 @@ export function judge(p: RiskParams, slope: number, ele: number, aspect: number)
   const base = levelAt(p, ele);
   const core = slope >= 20 ? coreAt(p, ele, aspect) : null;
   const level = Math.min(5, base + (core ? 1 : 0));
+  if (level <= 1) return { level, core, limit: EXTREME, cls: level === 1 && slope >= EXTREME ? 1 : 0 };
   const limit = LIMIT[level] ?? 90;
   const cls = slope >= limit ? 2 : slope >= limit - 5 ? 1 : 0;
   return { level, core, limit, cls };
@@ -117,6 +120,8 @@ export function riskSpans(samples: RouteSample[], p: RiskParams | ((i: number) =
       prev = s;
       return;
     }
+    // level 1: extremely steep spots inside forest are not flagged (see the map)
+    if (v.level <= 1 && forest(i)) { if (cur && !tail) tail = { lat: s.lat, lon: s.lon }; if (cur && s.d - cur.to > gap) close(); prev = s; return; }
     const wood = v.cls === 2 && forest(i);
     const cls = (wood ? 1 : v.cls) as 1 | 2;
     if (cur && s.d - cur.to <= gap && (cur.cls === cls || cls === 2 || cur.cls === 2)) {
@@ -136,11 +141,11 @@ export function riskSpans(samples: RouteSample[], p: RiskParams | ((i: number) =
 }
 
 /** Route samples (slope ≥ `minSlope`) inside the aspects and elevations the bulletin names for an avalanche problem. */
-export function problemHits(samples: RouteSample[], prob: { aspects: string[]; elevation?: { lower?: string; upper?: string } }, provider: string, minSlope = 30): { n: number; first: number | null; maxSlope: number } {
+export function problemHits(samples: RouteSample[], prob: { aspects: string[]; elevation?: { lower?: string; upper?: string } }, provider: string, minSlope = 30, region = ''): { n: number; first: number | null; maxSlope: number } {
   let mask = 0;
   for (const a of prob.aspects) { const k = ASPECTS.indexOf(a as (typeof ASPECTS)[number]); if (k >= 0) mask |= 1 << k; }
   if (!prob.aspects.length) mask = 255;
-  const lo = bound(prob.elevation?.lower, provider, -1e4), hi = bound(prob.elevation?.upper, provider, 1e4);
+  const lo = bound(prob.elevation?.lower, region, provider, -1e4), hi = bound(prob.elevation?.upper, region, provider, 1e4);
   let n = 0, first: number | null = null, maxSlope = 0;
   for (const s of samples) {
     if (s.slope < minSlope || s.ele == null || s.ele < lo || s.ele >= hi || !(mask & (1 << aspectIndex(s.aspect)))) continue;

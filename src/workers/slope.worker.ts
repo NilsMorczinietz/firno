@@ -3,7 +3,9 @@
 //  - mode 'slope': slope angle classes 30/35/40/45°
 //  - mode 'risk':  avalanche check (reduction method with core zones from the avalanche bulletin)
 //                  + hatched runout zones of critical slopes (src/lib/runout.ts)
-//  - type 'runout-pts': runout assessment of individual points (route, tapped spot)
+//  - mode 'terrain': avalanche terrain independent of the bulletin – every open 30–60° slope as a potential release
+//                  area and its runout (α 28° / 22°), like an ATES-style terrain map
+//  - type 'runout-pts': runout assessment of individual points (route, tapped spot); with `terrain` the static terrain
 //  - type 'forest-pts': are points inside forest (OpenStreetMap landcover via OpenFreeMap)?
 // Forest (src/lib/forest.ts): too-steep slopes in forest are drawn paler, release areas in forest only feed the
 // runout of large avalanches. Slopes ≥ 60° hardly hold a snowpack (constant sluffing) and are drawn as rock.
@@ -34,15 +36,20 @@ const ROCK_COL: [number, number, number, number] = [96, 96, 108, 120];
 const ROCK = 60;
 // Runout zones: hatching (stripe, gap)
 const RUN_COL: [number, number, number, number, number][] = [[0, 0, 0, 0, 0], [245, 166, 35, 150, 26], [214, 32, 60, 165, 38]];
+// Avalanche terrain (bulletin-independent): release areas solid (paler in forest), runout hatched – one muted colour,
+// so the daily avalanche check (red/orange) stays the eye-catcher on top
+const TER: [number, number, number] = [52, 72, 150];
+const TER_REL = [0, 38, 125]; // alpha by release class: 1 = in forest (very faint – forest is everywhere in the Prealps), 2 = open
+const TER_RUN: [number, number][] = [[0, 0], [70, 0], [120, 24]]; // runout class → (stripe alpha, gap alpha)
 
 interface RiskRegion { bbox: [number, number, number, number]; geom: GeoJSON.Geometry; params: RiskParams }
 let regions: RiskRegion[] = [];
 
 type Msg =
   | { type: 'config'; regions: RiskRegion[] }
-  | { type: 'runout-pts'; id: number; pts: [number, number][]; params?: RiskParams; key?: string }
+  | { type: 'runout-pts'; id: number; pts: [number, number][]; params?: RiskParams; key?: string; terrain?: boolean }
   | { type: 'forest-pts'; id: number; pts: [number, number][] }
-  | { type?: 'tile'; id: number; mode?: 'slope' | 'risk'; z: number; x: number; y: number };
+  | { type?: 'tile'; id: number; mode?: 'slope' | 'risk' | 'terrain'; z: number; x: number; y: number };
 
 function regionAt(lon: number, lat: number): RiskRegion | null {
   for (const r of regions) {
@@ -117,25 +124,30 @@ async function forest(z: number, x: number, y: number, size = T): Promise<Uint8A
 const forestPts = new Map<string, Promise<Uint8Array>>();
 
 // ---------- Runout zones per window (tile at zoom zr + margin) ----------
-interface RunWin { zr: number; tx: number; ty: number; m: number; W: number; res: number; cls: Uint8Array; src: Int32Array; h: Float32Array; slope: Uint8Array; aspect: Uint8Array }
+interface RunWin { zr: number; tx: number; ty: number; m: number; W: number; res: number; cls: Uint8Array; src: Int32Array; h: Float32Array; slope: Uint8Array; aspect: Uint8Array; rel: Uint8Array }
 let runCache = new Map<string, Promise<RunWin | null>>();
-/** Can the avalanche check color any slopes in this region at all? (level ≥ 2 or core zones that add a level) */
-const canFlag = (p: RiskParams) => p.maxLevel >= 2 || p.core.length > 0;
+/** Bulletin-independent terrain windows (own cache, survives new bulletins) */
+const terCache = new Map<string, Promise<RunWin | null>>();
+/** Can the avalanche check color any slopes in this region at all? (from level 1: extremely steep slopes > 40°) */
+const canFlag = (p: RiskParams) => p.maxLevel >= 1;
 /** Can this bulletin produce an effective level ≥ 3 at all? */
 const canBe3 = (p: RiskParams) => p.maxLevel >= 3 || (p.maxLevel === 2 && p.core.length > 0);
 
-/** `ov`: fixed bulletin parameters for the whole window (route check for a planned day) instead of the configured regions. */
-function runoutWindow(zr: number, tx: number, ty: number, ov?: { key: string; params: RiskParams }): Promise<RunWin | null> {
+/** `ov`: fixed bulletin parameters for the whole window (route check for a planned day) instead of the configured regions.
+ *  `terrain`: bulletin-independent – every open 30–60° slope releases (class 2), in forest only large avalanches (1). */
+function runoutWindow(zr: number, tx: number, ty: number, ov?: { key: string; params: RiskParams }, terrain = false): Promise<RunWin | null> {
+  const cache = terrain ? terCache : runCache;
   const key = `${ov ? ov.key + '|' : ''}${zr}/${tx}/${ty}`;
-  let p = runCache.get(key);
-  if (p) { runCache.delete(key); runCache.set(key, p); return p; } // move most recently used to the back
+  let p = cache.get(key);
+  if (p) { cache.delete(key); cache.set(key, p); return p; } // move most recently used to the back
   p = (async (): Promise<RunWin | null> => {
     const n = 2 ** zr;
     const res = mPerPx(latOf(ty + 0.5, n), zr);
-    const m = Math.min(T - 1, Math.ceil(2500 / res)); // margin: reach of large avalanches
+    // margin: reach of large avalanches – a 1500 m face reaches ~3.7 km at α 22°
+    const m = Math.min(T - 1, Math.ceil(4000 / res));
     // Only compute if the window contains a region with a possible level ≥ 3
     const w0 = lonOf(tx - m / T, n), e0 = lonOf(tx + 1 + m / T, n), n0 = latOf(ty - m / T, n), s0 = latOf(ty + 1 + m / T, n);
-    if (ov ? !canBe3(ov.params) : !regions.some((r) => canBe3(r.params) && !(r.bbox[0] > e0 || r.bbox[2] < w0 || r.bbox[1] > n0 || r.bbox[3] < s0))) return null;
+    if (!terrain && (ov ? !canBe3(ov.params) : !regions.some((r) => canBe3(r.params) && !(r.bbox[0] > e0 || r.bbox[2] < w0 || r.bbox[1] > n0 || r.bbox[3] < s0)))) return null;
     const W = T + 2 * m;
     const h = new Float32Array(W * W);
     const near = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => [tx + dx, ty + dy]));
@@ -155,24 +167,24 @@ function runoutWindow(zr: number, tx: number, ty: number, ov?: { key: string; pa
     // Region per 16×16 block
     const B = 16, bw = Math.ceil(W / B);
     const blockRegion: (RiskRegion | null)[] = new Array(bw * bw);
-    for (let by = 0; by < bw && !ov; by++) {
+    for (let by = 0; by < bw && !ov && !terrain; by++) {
       const lat = latOf(ty + ((by + 0.5) * B - m) / T, n);
       for (let bx = 0; bx < bw; bx++) blockRegion[by * bw + bx] = regionAt(lonOf(tx + ((bx + 0.5) * B - m) / T, n), lat);
     }
-    const r = computeRunout({ h, W, H: W, res }, (s, ele, asp, i) => {
+    const r = computeRunout({ h, W, H: W, res }, terrain ? (_s, _e, _a, i) => (wood[i] ? 1 : 2) : (s, ele, asp, i) => {
       const params = ov ? ov.params : blockRegion[(((i / W) | 0) / B | 0) * bw + ((i % W) / B | 0)]?.params;
       if (!params) return 0;
       const v = judge(params, s, ele, asp);
       // released in forest: only large avalanches are expected (no regular slab release)
       return v.level >= 3 && v.cls ? (wood[i] ? 1 : (v.cls as 1 | 2)) : 0;
-    });
+    }, terrain ? 2 : 1);
     // store compactly: slope/aspect as integers only
     const slope = new Uint8Array(W * W), aspect = new Uint8Array(W * W);
     for (let i = 0; i < W * W; i++) { slope[i] = Math.round(r.slope[i]); aspect[i] = Math.round(r.aspect[i] / 2) % 180; }
-    return { zr, tx, ty, m, W, res, cls: r.cls, src: r.src, h, slope, aspect };
+    return { zr, tx, ty, m, W, res, cls: r.cls, src: r.src, h, slope, aspect, rel: r.release };
   })().catch(() => null);
-  runCache.set(key, p);
-  if (runCache.size > 4) runCache.delete(runCache.keys().next().value!);
+  cache.set(key, p);
+  if (cache.size > (terrain ? 3 : 4)) cache.delete(cache.keys().next().value!);
   return p;
 }
 
@@ -192,11 +204,12 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
       const gx = ((lon + 180) / 360) * n;
       const s = Math.sin((lat * Math.PI) / 180);
       const gy = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n;
-      const w = await runoutWindow(zr, Math.floor(gx), Math.floor(gy), m.params && m.key ? { key: m.key, params: m.params } : undefined);
+      const w = await runoutWindow(zr, Math.floor(gx), Math.floor(gy), m.params && m.key ? { key: m.key, params: m.params } : undefined, !!m.terrain);
       if (!w) return null;
       const px = Math.floor((gx - w.tx) * T) + w.m, py = Math.floor((gy - w.ty) * T) + w.m;
       const i = py * w.W + px;
       const c = w.cls[i];
+      if (m.terrain && w.rel[i]) return { cls: w.rel[i], rel: w.rel[i], slope: w.slope[i], aspect: w.aspect[i] * 2, ele: Math.round(w.h[i]), dist: 0, drop: 0 };
       if (!c) return null;
       const si = w.src[i], sx = si % w.W, sy = (si / w.W) | 0;
       // Release cell in geographic coordinates (inverse of the pixel lookup above)
@@ -229,10 +242,45 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
     const out0 = new OffscreenCanvas(T, T);
     // Avalanche check without a bulletin nearby: empty tile, no download
     let run: RunWin | null = null;
+    if (mode === 'terrain') {
+      const zr = runZoom(z), k = 2 ** (zr - z);
+      const w = await runoutWindow(zr, x >> (z - zr), y >> (z - zr), undefined, true);
+      const o = new Uint8ClampedArray(T * T * 4);
+      let any = false;
+      if (w) {
+        // bilinear share of a class in the window (smooth edges when magnified)
+        const share = (arr: Uint8Array, fx: number, fy: number, lvl: number) => {
+          const x0 = Math.max(0, Math.min(w.W - 2, Math.floor(fx))), y0 = Math.max(0, Math.min(w.W - 2, Math.floor(fy)));
+          const ax = Math.max(0, Math.min(1, fx - x0)), ay = Math.max(0, Math.min(1, fy - y0)), i = y0 * w.W + x0;
+          const v = (j: number) => (arr[j] >= lvl ? 1 : 0);
+          return v(i) * (1 - ax) * (1 - ay) + v(i + 1) * ax * (1 - ay) + v(i + w.W) * (1 - ax) * ay + v(i + w.W + 1) * ax * ay;
+        };
+        for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) {
+          const fx = ((x * T + px + 0.5) * k - w.tx * T) + w.m - 0.5, fy = ((y * T + py + 0.5) * k - w.ty * T) + w.m - 0.5;
+          const q = (py * T + px) * 4;
+          const rel = share(w.rel, fx, fy, 2) >= 0.5 ? 2 : share(w.rel, fx, fy, 1) >= 0.5 ? 1 : 0;
+          let a = TER_REL[rel];
+          if (!a) {
+            const c = share(w.cls, fx, fy, 2) >= 0.5 ? 2 : share(w.cls, fx, fy, 1) >= 0.5 ? 1 : 0;
+            if (c) a = ((x * T + px) + (y * T + py)) % (c === 2 ? 11 : 9) < (c === 2 ? 4 : 2) ? TER_RUN[c][0] : TER_RUN[c][1];
+          }
+          if (a) { o[q] = TER[0]; o[q + 1] = TER[1]; o[q + 2] = TER[2]; o[q + 3] = a; any = true; }
+        }
+      }
+      let buf: ArrayBuffer;
+      if (!any) buf = await emptyPng();
+      else {
+        const ctx = out0.getContext('2d')!;
+        ctx.putImageData(new ImageData(o, T, T), 0, 0);
+        buf = await (await out0.convertToBlob({ type: 'image/png' })).arrayBuffer();
+      }
+      (self as unknown as Worker).postMessage({ id, buf }, [buf]);
+      return;
+    }
     if (mode === 'risk') {
       const lon0 = lonOf(x, n), lon1 = lonOf(x + 1, n), lat0 = latOf(y + 1, n), lat1 = latOf(y, n);
       const pad = 0.04; // ~3 km: runout zones extend across the region boundary
-      // only regions where the check can color anything at all (level 1 without core zones: limit 90° → never)
+      // only regions with a bulletin
       if (!regions.some((r) => canFlag(r.params) && !(r.bbox[0] > lon1 + pad || r.bbox[2] < lon0 - pad || r.bbox[1] > lat1 + pad || r.bbox[3] < lat0 - pad))) {
         const buf = await emptyPng();
         (self as unknown as Worker).postMessage({ id, buf }, [buf]);
@@ -290,7 +338,8 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
               const deg = (Math.atan(s) * 180) / Math.PI;
               const asp = (Math.atan2(-dzdx, dzdy) * 180) / Math.PI;
               const v = judge(r.params, deg, h[py * W + px], asp);
-              if (v.cls) {
+              // level 1 (extremely steep > 40°): not in forest – steep gullies in dense forest would speckle whole ranges
+              if (v.cls && !(v.level <= 1 && wood?.[py * W + px])) {
                 const col = deg >= ROCK ? ROCK_COL : v.cls === 2 && wood?.[py * W + px] ? FOREST_COL : RISK_COL[v.cls];
                 o[q] = col[0]; o[q + 1] = col[1]; o[q + 2] = col[2]; o[q + 3] = col[3]; continue;
               }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { riskParams, judge, levelAt, riskSpans, runoutSpans, hasPeriods, periodAt, problemHits } from './risk';
+import { riskParams, judge, levelAt, levelParams, riskSpans, runoutSpans, hasPeriods, periodAt, problemHits } from './risk';
 import type { RegionBulletin } from '../services/avalanche';
 
 const bulletin = (over: Partial<RegionBulletin>): RegionBulletin => ({
@@ -41,6 +41,15 @@ describe('avalanche check (reduction method)', () => {
     expect(spans[0]).toMatchObject({ cls: 1, from: 50, to: 75 });
     expect(spans[1]).toMatchObject({ cls: 2, from: 200 });
     expect(spans[0].path.length).toBeGreaterThan(1);
+  });
+});
+
+describe('level 1: extremely steep slopes', () => {
+  it('flags > 40° as borderline, never as avoid', () => {
+    const p = levelParams(1);
+    expect(judge(p, 39, 1500, 0).cls).toBe(0);
+    expect(judge(p, 41, 1500, 0)).toMatchObject({ cls: 1, level: 1, limit: 40 });
+    expect(judge(p, 55, 1500, 0).cls).toBe(1);
   });
 });
 

@@ -3,6 +3,7 @@
 // (aws.slf.ch – German and ~70 KB instead of 4.5 MB English with embedded geometries on avalanche.report).
 
 import { getJSON, NetError } from '../lib/net';
+import { treelineFor } from '../lib/treeline';
 import { pointInGeometry } from '../lib/geo';
 
 export const DANGER = [
@@ -199,9 +200,9 @@ export function bulletinFor(report: AvalancheReport | null, id: string | null | 
   return null;
 }
 
-export function elevationText(e?: { lower?: string; upper?: string }): string {
+export function elevationText(e?: { lower?: string; upper?: string }, regionId?: string): string {
   if (!e) return 'alle Höhen';
-  const f = (v: string) => (v === 'treeline' ? 'Waldgrenze' : `${v} m`);
+  const f = (v: string) => (v === 'treeline' ? (regionId ? `Waldgrenze (≈ ${treelineFor(regionId)} m)` : 'Waldgrenze') : `${v} m`);
   if (e.lower && e.upper) return `${f(e.lower)} – ${f(e.upper)}`;
   if (e.lower) return `oberhalb ${f(e.lower)}`;
   if (e.upper) return `unterhalb ${f(e.upper)}`;
@@ -216,11 +217,11 @@ export function periodText(p: string): string {
 const sameRegion = (a: string, b: string) => a === b || a.startsWith(b + '-') || b.startsWith(a + '-');
 
 /** Danger level that counts for an elevation range: the highest rating whose band overlaps [lo, hi]. */
-export function levelForRange(b: { ratings: DangerRating[]; maxLevel: number; provider: string }, lo: number, hi: number): number {
+export function levelForRange(b: { ratings: DangerRating[]; maxLevel: number; provider: string; regionId?: string }, lo: number, hi: number): number {
   let lvl = 0;
   for (const r of b.ratings) {
     const lower = r.elevation?.lower, upper = r.elevation?.upper;
-    const tl = (v: string) => (v === 'treeline' ? (b.provider === 'CH' || b.provider === 'IT-32-BZ' ? 2000 : 1800) : Number(v));
+    const tl = (v: string) => (v === 'treeline' ? treelineFor(b.regionId, b.provider) : Number(v));
     const rl = lower ? tl(lower) : -1e4, ru = upper ? tl(upper) : 1e4;
     if (rl <= hi && ru >= lo && r.level > lvl) lvl = r.level;
   }
@@ -251,7 +252,8 @@ export async function dangerClimate(regionIds: string[], date: string, eleRange:
             if (!b.regions.some((r) => regionIds.some((id) => sameRegion(id, r.regionID)))) continue;
             const ratings: DangerRating[] = (b.dangerRatings ?? []).map((r) => ({ level: LEVEL[r.mainValue] ?? 0, elevation: r.elevation ? { lower: r.elevation.lowerBound, upper: r.elevation.upperBound } : undefined, period: 'all_day' }));
             const maxLevel = ratings.reduce((a, r) => Math.max(a, r.level), 0);
-            lvl = Math.max(lvl, levelForRange({ ratings, maxLevel, provider: prov }, eleRange[0], eleRange[1]));
+            const regionId = regionIds.find((id) => b.regions.some((r) => sameRegion(id, r.regionID)));
+            lvl = Math.max(lvl, levelForRange({ ratings, maxLevel, provider: prov, regionId }, eleRange[0], eleRange[1]));
           }
           return lvl;
         }).catch(() => -1))).then((ls) => Math.max(...ls)));
