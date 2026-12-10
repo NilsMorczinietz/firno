@@ -2,6 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 // Browser smoke tests against the production build (`npm run build` first).
 // WebGL runs on SwiftShader, so no GPU is needed (CI, WSL).
+// PW_PORT: use another port when 4173 is taken (reuseExistingServer would otherwise test whatever runs there).
+const port = Number(process.env.PW_PORT ?? 4173);
 const webgl = { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] };
 
 export default defineConfig({
@@ -13,7 +15,7 @@ export default defineConfig({
   workers: process.env.CI ? 2 : undefined,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
-    baseURL: 'http://localhost:4173',
+    baseURL: `http://localhost:${port}`,
     locale: 'de-DE',
     timezoneId: 'Europe/Berlin',
     trace: 'retain-on-failure',
@@ -24,8 +26,8 @@ export default defineConfig({
     { name: 'mobile', use: { ...devices['Pixel 7'], launchOptions: webgl } },
   ],
   webServer: {
-    command: 'npm run preview -- --port 4173 --strictPort',
-    url: 'http://localhost:4173',
+    command: `npm run preview -- --port ${port} --strictPort`,
+    url: `http://localhost:${port}`,
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
   },

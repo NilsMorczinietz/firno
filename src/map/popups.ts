@@ -2,6 +2,8 @@
 
 import { PROBLEMS } from '../services/avalanche';
 import { ASPECT_DE } from '../lib/risk';
+import { avText, avTitle, AV_LABEL, type AvKind } from '../lib/avalancheData';
+import { avSourceInfo } from '../services/avalancheData';
 import { SIZE_DE, TYPE_DE, TRIGGER_DE, ACTIVITY_DE, GRAIN_DE, hardnessIndex, isWeak, type Incident, type SnowProfile } from '../services/observations';
 
 function el(tag: string, cls?: string, text?: string) {
@@ -173,4 +175,20 @@ function dragScroll(node: HTMLElement) {
   const end = () => { on = false; node.classList.remove('dragging'); };
   node.addEventListener('pointerup', end);
   node.addEventListener('pointercancel', end);
+}
+
+/** Avalanche structure / known avalanche path (src/lib/avalancheData.ts). */
+export function avalanchePopup(pr: Record<string, string | number>, _at: { lat: number; lon: number }): HTMLElement {
+  const k = (String(pr.k) in AV_LABEL ? String(pr.k) : 'support') as AvKind;
+  const v = pr.v != null ? String(pr.v) : '';
+  const box = el('div', 'pop');
+  const src = avSourceInfo(String(pr.s ?? ''));
+  box.append(el('div', 'pop-kicker', k === 'path' || k === 'zone' || k === 'event' ? 'Bekanntes Lawinengelände' : 'Lawinenschutz'));
+  box.append(el('div', 'pop-title', pr.n ? `${pr.n}` : avTitle({ k, v })));
+  if (pr.n) box.append(el('div', 'pop-text', avTitle({ k, v })));
+  if (pr.x) box.append(el('div', 'pop-text', String(pr.x)));
+  box.append(el('div', 'pop-text', avText({ k, v })));
+  const note = el('div', 'pop-note', `Daten: ${src?.attribution.replace(/^[^:]*:\s*/, '') ?? 'unbekannt'}. Nicht vollständig – ${k === 'path' || k === 'zone' || k === 'event' ? 'auch außerhalb erfasster Lawinenstriche gehen Lawinen ab' : 'fehlt eine Verbauung auf der Karte, heißt das nicht, dass dort keine steht'}.`);
+  box.append(note);
+  return box;
 }

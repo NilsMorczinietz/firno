@@ -19,7 +19,9 @@
     "deploy": "npm run build && firebase deploy --project firno-de",
     "test:functions": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,functions --project demo-firno 'node tests/functions/emulator.test.mjs'",
     "data:contours": "node scripts/build-contours.mjs",
-    "data:via-ferrata": "node scripts/fetch-via-ferrata.mjs"
+    "data:via-ferrata": "node scripts/fetch-via-ferrata.mjs",
+    "data:avalanche-osm": "node scripts/fetch-avalanche-osm.mjs",
+    "data:avalanche-official": "node scripts/fetch-avalanche-official.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",
@@ -47,6 +49,7 @@
     "geojson-vt": "^5.0.4",
     "happy-dom": "^21.0.4",
     "pbf": "^5.2.1",
+    "proj4": "^2.23.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2",

@@ -73,6 +73,8 @@ const NAME: ExpressionSpecification = ['coalesce', ['get', 'name:de'], ['get', '
 
 type L = LayerSpecification & { metadata?: { g?: string; b?: string } };
 const g = (group: string) => ({ g: group });
+/** Kinds of the avalanche data set shown by the „known avalanche paths“ layer (the rest are structures). */
+const AV_PATH_KINDS = ['path', 'zone', 'event'];
 
 /** 1×1 transparent PNG as a placeholder for image sources. */
 export const BLANK_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
@@ -87,6 +89,10 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
   const vis = (on: boolean) => (on ? 'visible' : 'none') as 'visible' | 'none';
   const roads = (classes: string[]): FilterSpecification => ['all', ['==', ['geometry-type'], 'LineString'], ['in', ['get', 'class'], ['literal', classes]]];
   const halo = { 'text-halo-color': p.halo, 'text-halo-width': 1.4, 'text-halo-blur': 0.3 };
+  // Avalanche data: violet structures (distinct from the red/orange avalanche check), brown dams, grey galleries
+  const dark = theme === 'dark';
+  const avLine = ['match', ['get', 'k'], 'support', dark ? '#b197fc' : '#5f3dc4', 'dam', dark ? '#e0a96d' : '#8d5524', 'shed', dark ? '#ced4da' : '#495057', 'blast', dark ? '#f783ac' : '#c2255c', 'hazard', dark ? '#ffa94d' : '#d9480f', 'event', dark ? '#e599f7' : '#9c36b5', dark ? '#b197fc' : '#5f3dc4'] as unknown as string;
+  const avFill = ['match', ['get', 'k'], 'zone', ['match', ['get', 'v'], 'red', '#e03131', 'yellow', '#f2b705', 'blue', '#1c7ed6', '#e03131'], 'event', dark ? '#e599f7' : '#9c36b5', 'hazard', dark ? '#ffa94d' : '#d9480f', dark ? '#b197fc' : '#7048e8'] as unknown as string;
   // Waymarked hiking trails: long-distance trails stronger (raspberry), regional and local routes violet
   const trailColor: ExpressionSpecification = ['match', ['get', 'l'], 2, theme === 'dark' ? '#f472b6' : '#be185d', theme === 'dark' ? '#c084fc' : '#8b2fc9'];
   // Piste colors (piste map convention); black turns light on dark maps
@@ -206,6 +212,22 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
     { id: 'via-ferrata-label', type: 'symbol', source: 'via-ferrata', 'source-layer': 'via-ferrata', minzoom: 13.5, filter: ['!=', ['get', 'k'], 'alpine'], layout: { 'symbol-placement': 'line', 'symbol-spacing': 320, 'text-field': ['case', ['==', ['get', 'k'], 'vf'], ['concat', 'Klettersteig', ['case', ['has', 'g'], ['concat', ' ', ['get', 'g']], '']], 'gesichert'], 'text-font': FONT_B, 'text-size': 10.5, 'text-offset': [0, -0.9], 'text-optional': true }, paint: { 'text-color': theme === 'dark' ? '#f1f3f5' : '#16191c', ...halo }, metadata: g('viaFerrata') },
     { id: 'via-ferrata-hit', type: 'line', source: 'via-ferrata', 'source-layer': 'via-ferrata', minzoom: 12, paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 14 }, metadata: g('viaFerrata') },
 
+    // Avalanche structures and known avalanche terrain (src/lib/avalancheData.ts, loaded per view by the controller):
+    // official paths/zones as tinted areas, structures as violet lines (rows of snow bridges read as stripes),
+    // dams brown, galleries grey dashed, blasting installations and documented events as dots.
+    { id: 'av-zone-fill', type: 'fill', source: 'avdata', minzoom: 10, filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['in', ['get', 'k'], ['literal', AV_PATH_KINDS]]], paint: { 'fill-color': avFill, 'fill-opacity': ['match', ['get', 'k'], 'zone', 0.2, 'event', 0.18, 0.1] }, metadata: g('avPaths') },
+    { id: 'av-zone-line', type: 'line', source: 'avdata', minzoom: 10, filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['in', ['get', 'k'], ['literal', AV_PATH_KINDS]]], paint: { 'line-color': avFill, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.8, 15, 1.8], 'line-opacity': 0.8, 'line-dasharray': [3, 2] }, metadata: g('avPaths') },
+    { id: 'av-hazard-fill', type: 'fill', source: 'avdata', minzoom: 10, filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['!', ['in', ['get', 'k'], ['literal', AV_PATH_KINDS]]]], paint: { 'fill-color': avLine, 'fill-opacity': 0.12 }, metadata: g('avStructures') },
+    { id: 'av-hazard-line', type: 'line', source: 'avdata', minzoom: 10, filter: ['all', ['==', ['geometry-type'], 'Polygon'], ['!', ['in', ['get', 'k'], ['literal', AV_PATH_KINDS]]]], paint: { 'line-color': avLine, 'line-width': 1.4, 'line-dasharray': [2, 1.5] }, metadata: g('avStructures') },
+    { id: 'av-case', type: 'line', source: 'avdata', minzoom: 12, filter: ['all', ['in', ['geometry-type'], ['literal', ['LineString', 'MultiLineString']]], ['in', ['get', 'k'], ['literal', ['support', 'dam', 'shed']]]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': p.halo, 'line-opacity': 0.8, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 3, 16, 6.5] }, metadata: g('avStructures') },
+    { id: 'av-line', type: 'line', source: 'avdata', minzoom: 10, filter: ['all', ['in', ['geometry-type'], ['literal', ['LineString', 'MultiLineString']]], ['!', ['in', ['get', 'k'], ['literal', ['shed', ...AV_PATH_KINDS]]]]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': avLine, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, ['match', ['get', 'k'], 'dam', 1.6, 1], 13, ['match', ['get', 'k'], 'dam', 3, 1.8], 16, ['match', ['get', 'k'], 'dam', 5.5, 3.6]] }, metadata: g('avStructures') },
+    { id: 'av-shed', type: 'line', source: 'avdata', minzoom: 10, filter: ['all', ['in', ['geometry-type'], ['literal', ['LineString', 'MultiLineString']]], ['==', ['get', 'k'], 'shed']], paint: { 'line-color': avLine, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.6, 16, 6], 'line-dasharray': [1.2, 0.6] }, metadata: g('avStructures') },
+    { id: 'av-path-line', type: 'line', source: 'avdata', minzoom: 10, filter: ['all', ['in', ['geometry-type'], ['literal', ['LineString', 'MultiLineString']]], ['in', ['get', 'k'], ['literal', AV_PATH_KINDS]]], paint: { 'line-color': avFill, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.2, 16, 3], 'line-dasharray': [3, 2] }, metadata: g('avPaths') },
+    { id: 'av-points', type: 'circle', source: 'avdata', minzoom: 10, filter: ['all', ['==', ['geometry-type'], 'Point'], ['!', ['in', ['get', 'k'], ['literal', AV_PATH_KINDS]]]], paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 3, 15, 6.5], 'circle-color': avLine, 'circle-stroke-color': p.halo, 'circle-stroke-width': 1.6 }, metadata: g('avStructures') },
+    { id: 'av-events', type: 'circle', source: 'avdata', minzoom: 9, filter: ['all', ['==', ['geometry-type'], 'Point'], ['in', ['get', 'k'], ['literal', AV_PATH_KINDS]]], paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 2.5, 15, 6], 'circle-color': avFill, 'circle-stroke-color': p.halo, 'circle-stroke-width': 1.4, 'circle-opacity': 0.85 }, metadata: g('avPaths') },
+    { id: 'av-label', type: 'symbol', source: 'avdata', minzoom: 14, filter: ['all', ['==', ['geometry-type'], 'Point'], ['==', ['get', 'k'], 'blast']], layout: { 'text-field': 'Sprenganlage', 'text-font': FONT_B, 'text-size': 10.5, 'text-offset': [0, 1.1], 'text-anchor': 'top', 'text-optional': true }, paint: { 'text-color': avLine, ...halo }, metadata: g('avStructures') },
+    { id: 'av-hit-s', type: 'line', source: 'avdata', minzoom: 11, filter: ['all', ['!=', ['geometry-type'], 'Point'], ['!', ['in', ['get', 'k'], ['literal', AV_PATH_KINDS]]]], paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 14 }, metadata: g('avStructures') },
+
     // Own tours & planning
     { id: 'mytracks', type: 'line', source: 'mytracks', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': p.myTracks, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.5, 14, 3], 'line-opacity': 0.85 }, metadata: g('myTracks') },
     { id: 'mytracks-hit', type: 'line', source: 'mytracks', paint: { 'line-color': '#000', 'line-width': 14, 'line-opacity': 0 }, metadata: g('myTracks') },
@@ -288,6 +310,7 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
       'aerial-at': { type: 'raster', tiles: ['ortho://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/{z}/{y}/{x}.jpeg'], tileSize: 256, minzoom: 8, maxzoom: 19, bounds: [9.5, 46.35, 17.2, 49.05], attribution: 'Luftbild Österreich © <a href="https://basemap.at" target="_blank" rel="noopener">basemap.at</a> (CC BY 4.0)' },
       'aerial-ch': { type: 'raster', tiles: ['https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg'], tileSize: 256, minzoom: 8, maxzoom: 19, bounds: [5.8, 45.75, 10.6, 47.9], attribution: 'Luftbild Schweiz © <a href="https://www.swisstopo.admin.ch" target="_blank" rel="noopener">swisstopo</a>' },
       trails: { type: 'vector', tiles: [`${location.origin}/data/trails/{z}/{x}/{y}.pbf`], minzoom: 8, maxzoom: 13, bounds: CORE_BOUNDS, attribution: 'Wanderwege: © OpenStreetMap-Mitwirkende' },
+      avdata: { ...empty, attribution: 'Lawinendaten: © OpenStreetMap-Mitwirkende, WLV/BMLUK, LfU Bayern, Prov. Bozen, © swisstopo' },
       'via-ferrata': { type: 'vector', tiles: [`${location.origin}/data/via-ferrata/{z}/{x}/{y}.pbf`], minzoom: 11, maxzoom: 13, bounds: CORE_BOUNDS, attribution: 'Klettersteige: © OpenStreetMap-Mitwirkende' },
       'trails-ext': { type: 'raster', tiles: ['ext://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png'], tileSize: 256, minzoom: 8, maxzoom: 17, attribution: 'Wanderwege außerhalb des Allgäus: <a href="https://hiking.waymarkedtrails.org" target="_blank" rel="noopener">Waymarked Trails</a> (CC BY-SA)' },
       'pistes-ext': { type: 'raster', tiles: ['ext://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png'], tileSize: 256, minzoom: 9, maxzoom: 18, attribution: 'Pisten außerhalb des Allgäus: <a href="https://www.opensnowmap.org" target="_blank" rel="noopener">OpenSnowMap</a> (CC BY-SA)' },

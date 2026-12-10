@@ -3,14 +3,16 @@
 // Used by the planner (editable, with actions) and by the read-only detail view of a saved plan.
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Footprints, CloudRain, Sun, Sunrise, Sunset, Moon, ShieldAlert, TriangleAlert, CircleCheck, Wind, CloudSnow, Snowflake, MapPin, Trees, Clock } from 'lucide-react';
+import { Footprints, Fence, CloudRain, Sun, Sunrise, Sunset, Moon, ShieldAlert, TriangleAlert, CircleCheck, Wind, CloudSnow, Snowflake, MapPin, Trees, Clock } from 'lucide-react';
 import { useApp, toast } from '../store/app';
 import type { Analysis } from '../lib/analysis';
 import { timeAtDistance, CONDITIONS, type Condition, type Prediction } from '../lib/model';
 import { haversine } from '../lib/geo';
 import { sunTimes } from '../lib/sun';
 import { covers, hourIndex, driftBefore, snowBefore, nightBefore, meltFreeze, softAlong, firnWindows, tempAt, nearestHorizon, type FirnWindow } from '../lib/snow';
-import { slopeAlong, horizonsAlong, type SlopeStats, type Horizon } from '../lib/dem';
+import { slopeAlong, horizonsAlong, elevationsFor, type SlopeStats, type Horizon } from '../lib/dem';
+import { avalancheAlong, relativeHeight, avTitle, type AvHit } from '../lib/avalancheData';
+import { avFeaturesAlong } from '../services/avalancheData';
 import { dur, clock, meters, temp, num, dateLong } from '../lib/format';
 import { regionAt, levelForRange, DANGER, PROBLEMS, type RegionBulletin } from '../services/avalanche';
 import { useTourBulletin, useDangerClimate } from './tourBulletin';
@@ -155,6 +157,25 @@ export function useSafetyCheck(i: SafetyInput) {
     let alive = true;
     const timeout = new Promise<null>((r) => setTimeout(() => r(null), 15000));
     Promise.race([forestAt(slopes.samples), timeout]).then((f) => alive && setForest(f ?? [])).catch(() => alive && setForest([]));
+    return () => { alive = false; };
+  }, [slopes, i.condition]);
+
+  // Avalanche structures and known avalanche paths along the route (static data, loaded for the route itself – not
+  // only what the map shows). dz = structure elevation minus route elevation at the closest point.
+  const [avHits, setAvHits] = useState<(AvHit & { dz: number | null })[] | null>(null);
+  const [avFailed, setAvFailed] = useState(false);
+  useEffect(() => {
+    setAvHits(null); setAvFailed(false);
+    if (!slopes || i.condition === 'schneefrei') return;
+    let alive = true;
+    const smp = slopes.samples;
+    avFeaturesAlong(smp).then(async (r) => {
+      const hits = avalancheAlong(smp, r.features);
+      const eles = hits.length ? await elevationsFor(hits.map((h) => h.at)).catch(() => hits.map(() => null)) : [];
+      if (!alive) return;
+      setAvHits(hits.map((h, k) => ({ ...h, dz: eles[k] != null && h.near.ele != null ? eles[k]! - h.near.ele : null })));
+      setAvFailed(r.failed > 0);
+    }).catch(() => { if (alive) { setAvHits([]); setAvFailed(true); } });
     return () => { alive = false; };
   }, [slopes, i.condition]);
 
@@ -365,6 +386,57 @@ export function useSafetyCheck(i: SafetyInput) {
     if (bad.length) checks.push({ kind: 'danger', icon: <TriangleAlert size={16} />, text: `Lawinen-Auslauf: ${bad.length === 1 ? '1 Abschnitt' : `${bad.length} Abschnitte`}`, more: `${list(bad)}. Lawinen aus dem Hang können den Weg erreichen – ${lage} meiden oder zügig einzeln queren. Rot gestrichelt auf der Karte.`, action: avoidAction(bad), action2: mark(bad.map((x) => ({ ...x, note: `Lawinen-Auslauf (${x.worst.slope}° ${aspectDe(x.worst.aspect)}-Hang) – zügig queren` }))) });
     if (edge.length) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: 'Auslauf großer Lawinen möglich', more: `${list(edge)}. Abstand halten, nicht im Auslauf rasten.`, action: mark(edge.map((x) => ({ ...x, note: `Auslauf großer Lawinen (${x.worst.slope}° ${aspectDe(x.worst.aspect)}-Hang)` }))) });
   } else if (params && slopes && !runHits) checks.push({ kind: 'ok', pin: true, icon: <Spinner size={16} />, text: 'Auslaufbereiche werden geprüft …' });
+  if (avHits && i.condition !== 'schneefrei') {
+    // Danger level that applies (bulletin, else the usual one around this date) – structures matter more from level 3
+    const lvlNow = bulletin?.maxLevel ?? usual ?? 0;
+    const km = (h: AvHit) => `km ${num(h.from / 1000, 1)}${h.to - h.from >= 150 ? `–${num(h.to / 1000, 1)}` : ''}`;
+    const named = (h: AvHit) => (h.n ? ` („${h.n}“)` : '');
+    const list = (l: AvHit[], f: (h: AvHit & { dz: number | null }) => string = (h) => `${km(h)}${named(h)}`) => l.slice(0, 3).map((h) => f(h as AvHit & { dz: number | null })).join(' · ') + (l.length > 3 ? ` · +${l.length - 3}` : '');
+    const note = (l: AvHit[], text: string) => l.map((h) => ({ ...h, note: text }));
+    const sup = avHits.filter((h) => h.k === 'support');
+    const supOn = sup.filter((h) => h.on), supNear = sup.filter((h) => !h.on);
+    // swisstopo does not tell avalanche from rockfall barriers – say so instead of claiming an avalanche path
+    const word = (l: AvHit[]) => (l.every((h) => h.v === 'protect') ? 'Schutzverbauung' : 'Lawinenverbauung');
+    const maybeRock = (l: AvHit[]) => (l.some((h) => h.v === 'protect') ? ' (Schweiz: Lawinen- oder Steinschlagschutz, die Landesvermessung unterscheidet nicht – hoch in steilen Hängen meist Lawinenverbau)' : '');
+    if (supOn.length) checks.push({ kind: 'danger', icon: <Fence size={16} />, text: supOn.length === 1 ? `Route führt durch eine ${word(supOn)}` : `Route führt durch ${supOn.length} ${word(supOn)}en`,
+      more: `${list(supOn, (h) => `${km(h)}: ${avTitle(h)}${named(h)}`)}. Verbauung steht im Anrissgebiet einer bekannten Lawine${maybeRock(supOn)} – das ist Lawinengelände, egal wie die Lage ist. Sie schützt das Tal, nicht dich; dazu Absturzgefahr an eingeschneiten Trägern und Netzen. Umgehen.`,
+      action: avoidAction(supOn), action2: mark(note(supOn, 'Lawinenverbauung – Anrissgebiet einer bekannten Lawine')) });
+    const above = supNear.filter((h) => relativeHeight(h.dz) === 'above'), below = supNear.filter((h) => relativeHeight(h.dz) === 'below'), beside = supNear.filter((h) => relativeHeight(h.dz) !== 'above' && relativeHeight(h.dz) !== 'below');
+    if (above.length) checks.push({ kind: lvlNow >= 3 ? 'danger' : 'warn', icon: <Fence size={16} />, text: `Route unterhalb von ${word(above)}en`,
+      more: `${list(above, (h) => `${km(h)}: ${meters(h.dist)} entfernt, ca. ${meters(h.dz)} höher`)}${maybeRock(above)}. Darüber liegt das Anrissgebiet einer bekannten Lawine – du bist in ihrer möglichen Sturzbahn.${lvlNow >= 3 ? ` Bei Stufe ${lvlNow} meiden.` : ' Bei erhöhter Gefahr meiden, sonst zügig einzeln queren und nicht rasten.'}`,
+      action: lvlNow >= 3 ? avoidAction(above) : undefined, action2: mark(note(above, 'Unter Lawinenverbauung – Sturzbahn einer bekannten Lawine')) });
+    if (below.length) checks.push({ kind: 'warn', icon: <Fence size={16} />, text: `${word(below)} unterhalb der Route`,
+      more: `${list(below, (h) => `${km(h)}: ${meters(h.dist)} entfernt, ca. ${meters(-h.dz!)} tiefer`)}${maybeRock(below)}. Der Hang darunter ist ein bekanntes Anrissgebiet – oft reicht es bis zur Route herauf. Nicht in die Verbauung abfahren.`,
+      action2: mark(note(below, 'Lawinenverbauung unterhalb – bekanntes Anrissgebiet')) });
+    if (beside.length) checks.push({ kind: 'warn', icon: <Fence size={16} />, text: `${word(beside)} neben der Route`,
+      more: `${list(beside, (h) => `${km(h)}: ${meters(h.dist)} entfernt`)}${maybeRock(beside)}. Bekanntes Lawinengelände in der Nähe – Hangneigung und Abstand vor Ort prüfen.` });
+    const dam = avHits.filter((h) => h.k === 'dam');
+    if (dam.length) checks.push({ kind: 'warn', icon: <Fence size={16} />, text: 'Route im Bereich eines Lawinendamms',
+      more: `${list(dam, (h) => `${km(h)}${named(h)}: ${meters(h.dist)} entfernt`)}. Dämme stehen in Sturzbahn oder Auslauf bekannter Lawinen – Lawinen kommen bis hierher. Nicht rasten.`, action2: mark(note(dam, 'Lawinendamm – Auslauf einer bekannten Lawine')) });
+    const shed = avHits.filter((h) => h.k === 'shed');
+    if (shed.length) checks.push({ kind: 'warn', icon: <Fence size={16} />, text: 'Lawinengalerie an der Route',
+      more: `${list(shed)}. Hier erreichen Lawinen die Straße – außerhalb der Galerie und am Hang darüber ist Lawinengelände.` });
+    const blast = avHits.filter((h) => h.k === 'blast');
+    if (blast.length) checks.push({ kind: blast.some((h) => h.on) && lvlNow >= 3 ? 'danger' : 'warn', icon: <Fence size={16} />, text: 'Lawinensprenganlage in der Nähe',
+      more: `${list(blast, (h) => `${km(h)}: ${meters(h.dist)} entfernt`)}. Hier werden Lawinen künstlich ausgelöst, meist frühmorgens nach Neuschnee. Sperren und Warnleuchten beachten, nicht unterhalb aufhalten.` });
+    const haz = avHits.filter((h) => h.k === 'hazard');
+    if (haz.length) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: 'Eingetragene Lawinengefahrenstelle',
+      more: `${list(haz, (h) => `${km(h)}${named(h)}`)}. In OpenStreetMap als Lawinengefahrenstelle markiert.` });
+    const paths = avHits.filter((h) => h.k === 'path');
+    if (paths.length) checks.push({ kind: lvlNow >= 3 ? 'danger' : 'warn', icon: <Fence size={16} />, text: paths.length === 1 ? 'Route quert einen bekannten Lawinenstrich' : `Route quert ${paths.length} bekannte Lawinenstriche`,
+      more: `${list(paths)}. Amtlich erfasste Lawinenbahn – hier gehen erfahrungsgemäß Lawinen ab, die bis ins Tal reichen.${lvlNow >= 3 ? ` Bei Stufe ${lvlNow} meiden.` : ' Zügig einzeln queren, nicht rasten.'}`,
+      action: lvlNow >= 3 ? avoidAction(paths) : undefined, action2: mark(note(paths, 'Bekannter Lawinenstrich')) });
+    const red = avHits.filter((h) => h.k === 'zone' && h.v === 'red'), yellow = avHits.filter((h) => h.k === 'zone' && h.v !== 'red');
+    if (red.length) checks.push({ kind: 'danger', icon: <Fence size={16} />, text: 'Route in roter Lawinen-Gefahrenzone',
+      more: `${list(red)}. Hier können Lawinen Gebäude zerstören – also sicher auch Menschen erreichen. Bekannte Lawinenbahn.`, action: avoidAction(red), action2: mark(note(red, 'Rote Lawinen-Gefahrenzone')) });
+    if (yellow.length) checks.push({ kind: 'warn', icon: <Fence size={16} />, text: 'Route in gelber Lawinen-Gefahrenzone',
+      more: `${list(yellow)}. Auslaufbereich bekannter Lawinen. Nicht rasten.` });
+    const ev = avHits.filter((h) => h.k === 'event');
+    if (ev.length) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: ev.length === 1 ? 'Dokumentierte Lawine an der Route' : `${ev.length} dokumentierte Lawinen an der Route`,
+      more: `${list(ev, (h) => `${km(h)}${h.v ? ` (${h.v})` : ''}${named(h)}`)}. Lawinen gehen oft immer wieder an denselben Stellen ab.` });
+    if (!avHits.length) checks.push({ kind: 'info', icon: <Fence size={16} />, text: avFailed ? 'Lawinenverbauungen nicht vollständig geladen' : 'Keine erfassten Lawinenverbauungen an der Route',
+      more: avFailed ? 'Ein Teil der Daten fehlt (Verbindung?). Später erneut prüfen.' : 'Verbauungen und Lawinenstriche sind nicht überall erfasst – fehlt etwas, heißt das nicht sicher.' });
+  } else if (!avHits && slopes && i.condition !== 'schneefrei') checks.push({ kind: 'ok', pin: true, icon: <Spinner size={16} />, text: 'Lawinenverbauungen werden geprüft …' });
   if (slopes) {
     if (slopes.over30 > 0.005) checks.push({ kind: slopes.over35 > 0.01 ? 'danger' : 'warn', icon: <TriangleAlert size={16} />, text: `${Math.round(slopes.over30 * 100)} % der Route ≥ 30° steil (max. ${Math.round(slopes.max)}°)`, more: `${slopes.over35 > 0.005 ? `Davon ${Math.round(slopes.over35 * 100)} % ≥ 35°. ` : ''}Gemessen am steilsten Hang im Umkreis von 20 m. Auch kleine Hänge ab ca. 20 m Höhe können verschütten – vor allem über Gräben und Bachbetten.` });
     else if (slopes.max >= 27) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: `Steilste Stelle ca. ${Math.round(slopes.max)}°`, more: 'Knapp unter 30°. Das Höhenmodell glättet Steilstufen – vor Ort prüfen.' });

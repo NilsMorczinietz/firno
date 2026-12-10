@@ -40,6 +40,11 @@ Windy Webcams and Mapillary (API key), social media images (no open interfaces, 
 | Avalanche regions | EAWS regions (bundled) | `public/data/avalanche-regions.geojson` (DE-BY, all of AT, CH, IT-32-BZ; 332 regions) | CC0; source without CORS → stored in the project (`npm run data:emergency -- regions`) |
 | National borders | Natural Earth 10m (simplified) | `public/data/countries.geojson` (`… -- countries`) | public domain; emergency numbers outside the avalanche regions |
 | Emergency locations | OpenStreetMap via Overpass (bundled) | `public/data/emergency.geojson`, script `scripts/fetch-emergency.mjs` | ODbL; mountain rescue, emergency departments, helipads across the Alps in DE/AT/CH; fire brigade, police, AED in the core area only |
+| Avalanche structures | OpenStreetMap via Overpass: `man_made=avalanche_protection`/`snow_net`, `barrier=avalanche_protection`, `avalanche_protection=*`, `man_made=gazex`, `tunnel=avalanche_protector`, `hazard=avalanche` | `public/data/avalanche/osm/`, `npm run data:avalanche-osm` (48 chunks of 1°, cached 7 days) | ODbL |
+| Avalanche paths, hazard zones, events AT | WLV / BMLUK open data (GeoPackage): avalanche catchments (`EZG_LA`), hazard zone plans (`WLV_GZP_SZ_LA`, red/yellow), events (`^Lawine`) | `public/data/avalanche/wlv/`, `npm run data:avalanche-official -- wlv`; EPSG:31287 → WGS84 with BEV datum shift (proj4), checked against the WLV API (median 0 m) | data.gv.at, attribution |
+| Avalanche cadastre Bavaria | LfU Bayern: monitored and unmonitored avalanche paths | `public/data/avalanche/lfu/` (`-- lfu`) | CC BY 4.0 |
+| Avalanche structures & cadastre South Tyrol | Agentur für Bevölkerungsschutz Bozen (WFS): structures by type, avalanche areas, events | `public/data/avalanche/bz/` (`-- bz`) | CC0 |
+| Protective structures Switzerland | swisstopo swissTLM3D `TLM_VERBAUUNG`, `OBJEKTART = Schutzverbauung` (avalanche **and** rockfall, not separable) | `public/data/avalanche/tlm/` (`-- tlm`); only the two layer files are range-read from the ZIP64 archive | OGD, attribution |
 | Place search | Photon (Komoot) | `photon.komoot.io/api` | ODbL |
 | Routing | BRouter | `brouter.de/brouter` (profiles `hiking-mountain`, `shortest`; winter: custom profile via POST `/brouter/profile`, generated with `scripts/make_winter_profile.py`) | MIT |
 
@@ -62,5 +67,10 @@ Windy Webcams and Mapillary (API key), social media images (no open interfaces, 
   without compute time on the device; ~100–150 KB per screen instead of ~800 KB of elevation data. From zoom 14 and outside the
   area the app still computes the lines itself from the elevation model (maplibre-contour, in the worker).
   The script downloads ~150 MB of elevation tiles once (cache `node_modules/.cache/firno-dem`).
+- **Avalanche structures & paths:** static cells of 0.25° (`public/data/avalanche/{source}/{x}_{y}.json` + `index.json`; the client only
+  requests listed cells because the SPA rewrite would answer missing files with index.html). Classification, distances and
+  route matching in `src/lib/avalancheData.ts` (tested, also used by the scripts). Route check: structures within 40–400 m
+  depending on kind, relative height from the elevation model (above/below/level); paths and zones by intersection.
+  These data **only add warnings** – they never lower a slope's rating.
 - **Sun times/position:** SunCalc.
 - **Walking time:** DIN 33466 (4 km/h, 300 m/h ascent, 500 m/h descent) per 100 m segment, personal factors per gradient class.

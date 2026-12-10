@@ -7,6 +7,8 @@ import { forecastAt, weatherLabel, windDirName, type Forecast } from '../service
 import { regionAt, bulletinFor, DANGER, PROBLEMS } from '../services/avalanche';
 import { riskParams, judge, coreText, ASPECTS, ASPECT_DE, aspectIndex, type RunoutInfo } from '../lib/risk';
 import { runoutAt, forestAt } from '../map/controller';
+import { avalancheAlong, avTitle, avText, type AvHit } from '../lib/avalancheData';
+import { avFeaturesAlong } from '../services/avalancheData';
 import { sunTimes } from '../lib/sun';
 import { formatCoord, toUTM } from '../lib/geo';
 import { clock, temp, num, meters, weekday } from '../lib/format';
@@ -82,6 +84,14 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
     forestAt([p]).then(([f]) => alive && setWood(f)).catch(() => {});
     return () => { alive = false; };
   }, [p, tooSteep]);
+  // Known avalanche terrain at the spot (structures, avalanche paths, zones, documented avalanches – static data)
+  const [known, setKnown] = useState<AvHit[] | null>(null);
+  useEffect(() => {
+    setKnown(null);
+    let alive = true;
+    avFeaturesAlong([p], 300).then((r) => alive && setKnown(avalancheAlong([{ lat: p.lat, lon: p.lon, d: 0 }], r.features))).catch(() => alive && setKnown([]));
+    return () => { alive = false; };
+  }, [p]);
   const runText = run && `${run.cls === 2 ? 'Lawinen' : 'Große Lawinen'} aus einem ${run.slope}° steilen ${ASPECT_DE[ASPECTS[aspectIndex(run.aspect)]]}-Hang (${meters(run.ele)}, ${meters(run.dist)} entfernt, ${meters(run.drop)} höher) können diese Stelle erreichen.`;
   // A plan is being drawn: add this place as its next point; otherwise start a new route here
   const appendable = useApp((s) => s.plan.waypoints.length > 0 && !s.plan.imported);
@@ -141,6 +151,22 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
             <InfoTip label="Wie wird der Auslaufbereich berechnet?"><p>firno sucht Hänge mit 30–60°, die laut Lawinenbericht heute kritisch sind (ab wirksamer Stufe 3), und verfolgt die Lawinenbahn hangabwärts mit dem Pauschalgefälle: rot = Reichweite typischer Schneebretter (α 28°), orange = große Lawinen (α 22°). Anrissgebiete im Wald zählen nur für große Lawinen; Bremswirkung des Waldes, Schneemenge und Lawinengröße sind nicht modelliert – eine Orientierung, keine Gefahrenkarte.</p></InfoTip>
           </Alert>
         )}
+
+        {known && known.length > 0 && (() => {
+          // most telling first: inside a path/zone, then structures on the spot, then the rest by distance
+          const rank = (h: AvHit) => (h.k === 'zone' && h.v === 'red' ? 0 : h.k === 'path' ? 1 : h.on && h.k === 'support' ? 2 : h.k === 'zone' ? 3 : h.on ? 4 : 5);
+          const list = [...known].sort((x, y) => rank(x) - rank(y) || x.dist - y.dist);
+          const top = list[0];
+          const severe = list.some((h) => (h.k === 'zone' && h.v === 'red') || h.k === 'path' || (h.k === 'support' && h.on && h.v !== 'protect'));
+          const where = (h: AvHit) => (h.dist < 1 ? (h.k === 'path' || h.k === 'zone' ? 'hier' : 'direkt hier') : `${meters(h.dist)} entfernt`);
+          return (
+            <Alert kind={severe ? 'danger' : 'warn'}>
+              <b>Bekanntes Lawinengelände</b>: {avTitle(top)}{top.n ? ` „${top.n}“` : ''} {where(top)}.
+              {list.length > 1 && <> Außerdem: {list.slice(1, 4).map((h) => `${avTitle(h)} (${where(h)})`).join(', ')}.</>}
+              <br /><span className="small">{avText(top)}{top.x ? ` ${top.x}.` : ''}</span>
+            </Alert>
+          );
+        })()}
 
         {b && (
           <button type="button" className="card" style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer', textAlign: 'left', width: '100%', padding: 10 }} onClick={() => openDialog({ type: 'avalanche', regionId: b.regionId })}>

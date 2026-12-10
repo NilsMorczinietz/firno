@@ -13,7 +13,8 @@ import { riskParams, type RiskParams } from '../lib/risk';
 import { SAT_MODES, satTiles, satDates, bestDate } from '../services/satellite';
 import { wxCaps, wxImageUrl, defaultTime, type WxLayer } from '../services/dwdmaps';
 import { loadIncidents, loadProfiles, type Incident, type SnowProfile } from '../services/observations';
-import { incidentPopup, profilePopup, webcamPopup } from './popups';
+import { incidentPopup, profilePopup, webcamPopup, avalanchePopup } from './popups';
+import { avFeaturesIn } from '../services/avalancheData';
 import { emergencyData, EMERGENCY_KINDS, type EmergencyKind } from '../services/places';
 import { snowStations } from '../services/weather';
 import { MARKER_TYPES } from '../services/db';
@@ -293,6 +294,32 @@ function applyTerrain() {
 }
 
 // ---------- Lazy data for layers ----------
+// Avalanche structures / known avalanche paths: static cells (0.25°), loaded for the current view from zoom 10.
+// Loaded cells stay in memory (services/avalancheData), so panning back and forth costs nothing.
+const AV_MINZOOM = 10;
+let avSeq = 0, avShown = '';
+async function syncAvData() {
+  if (!map) return;
+  const s = useApp.getState();
+  if (!(s.layers.avStructures || s.layers.avPaths) || map.getZoom() < AV_MINZOOM - 0.5) return;
+  const b = map.getBounds();
+  const key = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map((v) => Math.floor(v * 2)).join(',');
+  if (key === avShown) return;
+  const seq = ++avSeq;
+  busy(['avStructures', 'avPaths'], true);
+  try {
+    const r = await avFeaturesIn(b.getWest(), b.getSouth(), b.getEast(), b.getNorth());
+    if (seq !== avSeq) return;
+    setData('avdata', { type: 'FeatureCollection', features: r.features as unknown as GeoJSON.Feature[] });
+    avShown = r.failed ? '' : key; // incomplete → try again on the next move
+    if (r.failed) toast({ kind: 'warn', text: 'Lawinenverbauungen: nicht alle Daten geladen.' });
+  } catch (e) {
+    if (seq === avSeq) toast({ kind: 'error', text: friendlyError(e, 'Lawinenverbauungen konnten nicht geladen werden.') });
+  } finally {
+    if (seq === avSeq) busy(['avStructures', 'avPaths'], false);
+  }
+}
+
 let emergencyLoaded = false, stationsLoaded = false, pistesLoaded = false, incidentsLoaded = false, profilesLoaded = false, webcamsLoaded = false;
 const incidents = new Map<string, Incident>();
 const profiles = new Map<string, SnowProfile>();
@@ -301,6 +328,7 @@ const shortDay = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { da
 const SIZE_IDX: Record<string, number> = { small: 0.85, medium: 1, large: 1.15, very_large: 1.3, extreme: 1.4 };
 async function ensureLayerData() {
   const s = useApp.getState();
+  void syncAvData();
   if (s.layers.pistes && !pistesLoaded) {
     pistesLoaded = true; busy(['pistes'], true);
     try {
@@ -761,7 +789,7 @@ function syncInspect() {
 }
 
 // ---------- Interaction ----------
-const INTERACTIVE = ['routerisk-src', 'routerisk', 'routerisk-run', 'emergency', 'aed', 'mytracks-hit', 'stations', 'obs-incidents', 'obs-profiles', 'webcams', 'sel-markers', 'via-ferrata-hit', 'plan-hit'];
+const INTERACTIVE = ['routerisk-src', 'routerisk', 'routerisk-run', 'emergency', 'aed', 'mytracks-hit', 'stations', 'obs-incidents', 'obs-profiles', 'webcams', 'sel-markers', 'via-ferrata-hit', 'plan-hit', 'av-hit-s', 'av-points', 'av-zone-fill', 'av-path-line', 'av-events'];
 
 function el(tag: string, cls?: string, text?: string) {
   const e = document.createElement(tag);
@@ -830,6 +858,7 @@ function onClick(e: MapMouseEvent) {
     if (lp === 'mytracks-hit') { s.select(String(pr.id)); return; }
     if (lp === 'plan-hit') { if (s.tab === 'plan' && !s.plan.imported && pr.i != null) showPopup([e.lngLat.lng, e.lngLat.lat], legPopup(Number(pr.i), ll)); return; }
     if (lp === 'via-ferrata-hit') { showPopup([e.lngLat.lng, e.lngLat.lat], viaFerrataPopup(pr)); return; }
+    if (lp.startsWith('av-')) { showPopup([e.lngLat.lng, e.lngLat.lat], avalanchePopup(pr, { lat: e.lngLat.lat, lon: e.lngLat.lng })); return; }
     const c = (f.geometry as GeoJSON.Point).coordinates as [number, number];
     if (lp === 'emergency' || lp === 'aed') {
       const k = pr.k as EmergencyKind;
@@ -1052,6 +1081,7 @@ export function initMap(container: HTMLElement): MLMap {
       if (useApp.getState().layers.sunshade) applyVisibility();
       void probeSat();
       void syncWx('radar'); void syncWx('snowFc');
+      void syncAvData();
     }, 250);
   });
   for (const l of INTERACTIVE) {

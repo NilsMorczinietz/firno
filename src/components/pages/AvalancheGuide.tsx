@@ -213,6 +213,9 @@ const SOURCES: [string, string, string][] = [
   ['Deutscher Alpenverein (DAV)', 'https://www.alpenverein.de/', 'Sicherheitsforschung, Kurse, Ausbildung'],
   ['Österreichischer Alpenverein (ÖAV)', 'https://www.alpenverein.at/', '„Stop or Go“, Lawinen-Ausbildung'],
   ['bergundsteigen', 'https://www.bergundsteigen.com/', 'Fachzeitschrift für Risikomanagement im Bergsport'],
+  ['Wildbach- und Lawinenverbauung (WLV)', 'https://www.wildbach.at/', 'Lawineneinzugsgebiete, Gefahrenzonenpläne und Ereignisse in Österreich'],
+  ['Lawinenkataster Bayern (LfU)', 'https://www.lfu.bayern.de/', 'Lawinenstriche in den Bayerischen Alpen'],
+  ['Agentur für Bevölkerungsschutz Südtirol', 'https://data.civis.bz.it/', 'Lawinenkataster und Verbauungen (Open Data)'],
   ['LAWIS', 'https://lawis.at/', 'Lawinenereignisse und Schneeprofile in Österreich'],
   ['Skitourenguru', 'https://www.skitourenguru.ch/', 'Automatische Risikobewertung von Skitouren'],
   ['D’Amboise et al. (2022): Flow-Py', 'https://gmd.copernicus.org/articles/15/2423/2022/', 'Auslaufmodell mit Pauschalgefälle (Grundlage auch für AutoATES)'],
@@ -281,6 +284,16 @@ export const AVALANCHE_SECTIONS: [string, string, ReactNode][] = [
     <AlphaDiagram />
     <p>firno berechnet den Auslauf ab wirksamer Stufe 3 von jedem kritischen Hang (30–60°) talwärts entlang des Geländes: rot schraffiert bis α 28°, orange bis 22°. Rücken und Gegenhänge bremsen die Bahn. Nicht modelliert sind die Bremswirkung des Waldes, die Schneemenge und die tatsächliche Lawinengröße.</p>
   </>],
+  ['Verbauungen und bekannte Lawinenstriche', 'verbauung lawinenverbauung stützverbau schneenetz lawinengalerie damm sprenganlage gazex lawinenstrich lawinenkataster gefahrenzonen roter gelber bereich', <>
+    <p><b>Stützverbauungen</b> (Schneebrücken und -rechen aus Stahl oder Holz, Schneenetze) stehen fast immer genau dort, wo Lawinen <b>anreißen</b> – sie wurden gebaut, weil dort schon Lawinen abgegangen sind. Sie halten die Schneedecke im verbauten Feld, aber <b>nicht</b> darüber, daneben oder bei großen Schneemengen. Im Verbau selbst drohen Absturz über die Werke, Aufspießen und Verschütten zwischen den Reihen.</p>
+    <ul>
+      <li><b>Dämme, Keile, Galerien</b> stehen im Sturz- oder Auslaufbereich: Wo sie sind, kommen Lawinen an.</li>
+      <li><b>Sprenganlagen</b> (z. B. Gazex) lösen Lawinen künstlich aus – auch ohne Ankündigung für Tourengeher. Bereiche darunter meiden.</li>
+      <li><b>Verwehungsverbau</b> (Schneezäune auf Graten) zeigt, dass dort viel Triebschnee abgelagert wird.</li>
+      <li><b>Lawinenstriche und Gefahrenzonen</b> aus den amtlichen Katastern (Wildbach- und Lawinenverbauung Österreich, LfU Bayern, Provinz Bozen) zeigen Bahnen, in denen Lawinen dokumentiert sind. Rote Zone: Lawinen mit großer Wucht; gelbe Zone: Lawinen geringerer Wirkung.</li>
+    </ul>
+    <p>firno zeigt diese Daten als Kartenebenen (Winter → „Lawinenverbauungen“, „Bekannte Lawinenstriche“) und prüft Routen dagegen. Sie <b>machen einen Hang nie sicherer</b>: firno senkt keine Bewertung wegen einer Verbauung, sondern warnt nur zusätzlich. Die Daten sind <b>unvollständig</b> – Kataster erfassen vor allem Lawinen, die Siedlungen, Straßen oder Bahnen bedrohen, OpenStreetMap ist lückenhaft, und die Schweizer Daten (swissTLM3D) trennen nicht zwischen Lawinen- und Steinschlagschutz. Fehlt auf der Karte etwas, heißt das nicht, dass es dort keine Lawinen gibt.</p>
+  </>],
   ['Alarmzeichen vor Ort', 'alarmzeichen wumm risse frische lawinen gefahrenzeichen', <>
     <p>Jedes dieser Zeichen bedeutet: Die Schneedecke ist gerade instabil – Steilhänge meiden, umkehren ist keine Schande.</p>
     <ul>
@@ -313,6 +326,7 @@ export const AVALANCHE_SECTIONS: [string, string, ReactNode][] = [
           <tr><td>Fels über 60°</td><td>grau, keine Schneebrett-Anrissgebiete</td></tr>
           <tr><td>Neuschnee, Wind, Regen</td><td>Wettermodell der 72 h vor dem Start: kritische Neuschneemenge, Triebschnee im Lee, Regen auf Schnee, erster schöner Tag</td></tr>
           <tr><td>Sonne, Wärme</td><td>Energiebilanz je Hang mit Horizont: Firn- und Nassschneezeiten, späteste Startzeit</td></tr>
+          <tr><td>Verbauungen, Lawinenstriche</td><td>OpenStreetMap und amtliche Kataster (AT, Bayern, Südtirol, Schweiz): nur zusätzliche Warnungen, nie Entwarnung</td></tr>
           <tr><td><b>Nicht</b> erfasst</td><td>Aufbau der Schneedecke vor Ort, kleinräumige Triebschneepakete, Geländeformen unter ca. 20 m, Waldart und -dichte, Gruppe und menschliche Faktoren</td></tr>
         </tbody>
       </table>

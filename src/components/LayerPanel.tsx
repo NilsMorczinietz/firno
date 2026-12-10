@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useIsMobile } from '../hooks';
-import { ChevronDown, Mountain, Spline, Sun, TriangleAlert, Snowflake, CableCar, ShieldAlert, Signpost, Footprints, Map as MapIcon, Navigation, MountainSnow, House, Waves, Globe, Thermometer, Gauge, LifeBuoy, HeartPulse, Route, Satellite, CloudRain, CloudSnow, Play, Pause, Camera, Droplet, Trees, CloudDownload } from 'lucide-react';
+import { ChevronDown, Mountain, Spline, Sun, TriangleAlert, Snowflake, CableCar, ShieldAlert, Signpost, Footprints, Map as MapIcon, Navigation, MountainSnow, House, Waves, Globe, Thermometer, Gauge, LifeBuoy, HeartPulse, Route, Satellite, CloudRain, CloudSnow, Play, Pause, Camera, Droplet, Trees, CloudDownload, Fence } from 'lucide-react';
 import { useApp, type LayerId } from '../store/app';
 import { InfoTip, DangerBadge, Spinner, Seg } from './ui';
 import { layerMinZoom, zoomToAtLeast } from '../map/controller';
@@ -69,6 +69,25 @@ function ViaFerrataLegend() {
       <span><svg width="26" height="10" viewBox="0 0 26 10"><path d="M1 5h24" stroke="var(--ink)" strokeWidth="1.6" /><path d="M6 2.5l5 5M11 2.5l-5 5M17 2.5l5 5M22 2.5l-5 5" stroke="var(--ink)" strokeWidth="1.4" /></svg>Klettersteig</span>
       <span><svg width="26" height="10" viewBox="0 0 26 10"><path d="M1 5h24" stroke="var(--ink)" strokeWidth="1.6" /><path d="M8 2v6M18 2v6" stroke="var(--ink)" strokeWidth="1.4" /></svg>gesichert (Drahtseil)</span>
       <span><svg width="26" height="10" viewBox="0 0 26 10"><path d="M1 5h24" stroke="#1971c2" strokeWidth="1.6" strokeDasharray="4 2.5" /></svg>Alpinweg T4–T6</span>
+    </div>
+  );
+}
+
+function AvLegend({ kind }: { kind: 'structures' | 'paths' }) {
+  if (kind === 'paths') return (
+    <div className="vf-legend" aria-hidden="true">
+      <span><svg width="22" height="12" viewBox="0 0 22 12"><rect x="1" y="1" width="20" height="10" fill="rgba(112,72,232,.15)" stroke="#7048e8" strokeWidth="1.2" strokeDasharray="3 2" /></svg>Lawinenstrich</span>
+      <span><svg width="22" height="12" viewBox="0 0 22 12"><rect x="1" y="1" width="20" height="10" fill="rgba(224,49,49,.22)" stroke="#e03131" strokeWidth="1.2" strokeDasharray="3 2" /></svg>rote Zone</span>
+      <span><svg width="22" height="12" viewBox="0 0 22 12"><rect x="1" y="1" width="20" height="10" fill="rgba(242,183,5,.25)" stroke="#f2b705" strokeWidth="1.2" strokeDasharray="3 2" /></svg>gelbe Zone</span>
+      <span><svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="#9c36b5" stroke="#fff" strokeWidth="1.2" /></svg>dokumentierte Lawine</span>
+    </div>
+  );
+  return (
+    <div className="vf-legend" aria-hidden="true">
+      <span><svg width="26" height="12" viewBox="0 0 26 12"><path d="M2 3h9M14 3h10M2 9h9M14 9h10" stroke="#5f3dc4" strokeWidth="1.8" strokeLinecap="round" /></svg>Stützverbau (Schneebrücken, Rechen, Netze)</span>
+      <span><svg width="26" height="10" viewBox="0 0 26 10"><path d="M1 5h24" stroke="#8d5524" strokeWidth="3" strokeLinecap="round" /></svg>Damm</span>
+      <span><svg width="26" height="10" viewBox="0 0 26 10"><path d="M1 5h24" stroke="#495057" strokeWidth="3" strokeDasharray="4 2" /></svg>Galerie</span>
+      <span><svg width="12" height="12" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.5" fill="#c2255c" stroke="#fff" strokeWidth="1.2" /></svg>Sprenganlage</span>
     </div>
   );
 }
@@ -261,6 +280,10 @@ export function LayerPanel() {
           extra: avErr ? <span className="err-text">{avErr}</span> : report ? <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5 }}>{DANGER.slice(1).map((d) => <span key={d.level} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><DangerBadge level={d.level} size={20} />{d.label}</span>)}</div> : <span className="muted small">Wird geladen …</span> },
         { id: 'risk', label: 'Lawinen-Check (Hänge)', icon: <TriangleAlert size={18} />, extra: <RiskLegend />,
           help: <><p>Verbindet Hangneigung und Exposition aus dem Geländemodell mit dem <b>heutigen Lawinenbericht</b> – nach der <b>Elementaren Reduktionsmethode</b>: bei Stufe 2 Hänge ab 40° meiden, bei Stufe 3 ab 35°, bei Stufe 4 ab 30°.</p><p>In den Expositionen und Höhenlagen, die der Bericht für Neuschnee-, Triebschnee-, Altschnee- oder Nassschneeprobleme nennt, gilt eine Stufe strenger. Höhenabhängige Stufen werden berücksichtigt, Vor- und Nachmittag auf der Karte konservativ zusammengefasst (der Routen-Check nimmt die Stufe zur Durchgangszeit).</p><p><b>Wald und Fels:</b> Zu steile Hänge im Wald (OpenStreetMap) sind blasser – dichter Wald verankert die Schneedecke, lichter Wald und Schneisen aber nicht. Über 60° hält sich kaum eine Schneedecke (grau); von dort kommen eher Rutsche und Eisschlag.</p><p><b>Auslaufbereiche (schraffiert):</b> Ab wirksamer Stufe 3 zählt laut Reduktionsmethode nicht nur die Spur, sondern der ganze Hang samt Umgebung. firno verfolgt deshalb von jedem kritischen Hang die mögliche Lawinenbahn talwärts – mit dem Pauschalgefälle (α-Winkel): rot bis 28° (typische Schneebretter), orange bis 22° (große Lawinen). So werden auch flache Wege unter steilen Hängen markiert. Rücken und Gegenhänge bremsen die Bahn; Anrissgebiete im Wald zählen nur für große Lawinen.</p><p>Mehr dazu unter Hilfe → Lawinen.</p><p>Überall, wo ein Lawinenbericht vorliegt (Bayern, Österreich, Schweiz, Südtirol), ab Zoom 11. Das Geländemodell glättet – Steilstufen können steiler sein. <b>Orientierungshilfe für die Planung, ersetzt nicht die Beurteilung vor Ort.</b></p></> },
+        { id: 'avStructures', label: 'Lawinenverbauungen', icon: <Fence size={18} />, extra: <AvLegend kind="structures" />,
+          help: <><p><b>Stützverbau</b> (Schneebrücken, Holzrechen, Schneenetze) steht im <b>Anrissgebiet bekannter Lawinen</b>. Er schützt Orte und Straßen darunter – nicht dich am Hang. Bei viel Schnee füllt er sich, zwischen, neben und über den Werken kann es weiter anbrechen, und eingeschneite Träger und Netze sind eine Absturz- und Verletzungsfalle. <b>Verbautes Gelände heißt: hier gehen Lawinen ab.</b></p><p><b>Dämme</b> liegen in Sturzbahn und Auslauf, <b>Galerien</b> zeigen, wo Lawinen Straßen erreichen, an <b>Sprenganlagen</b> (Gazex u. a.) werden Lawinen künstlich ausgelöst.</p><p>Aus OpenStreetMap und amtlichen Daten (Südtirol, Schweiz: swissTLM3D – dort auch Steinschlagschutz), ab Zoom 10 – nicht überall vollständig erfasst. Führt eine Route durch oder unter Verbauungen, warnt der Sicherheits-Check.</p></> },
+        { id: 'avPaths', label: 'Bekannte Lawinenstriche', icon: <Mountain size={18} />, extra: <AvLegend kind="paths" />,
+          help: <><p>Amtlich erfasste Lawinenbahnen, Gefahrenzonen und dokumentierte Lawinen. Lawinen gehen oft immer wieder an denselben Stellen ab – liegt deine Route darin, warnt der Sicherheits-Check.</p><p>Gefahrenzonen sind für Siedlungen gemacht (rot: Gebäude können zerstört werden, gelb: beschädigt) und reichen deshalb nur dort, wo Häuser oder Straßen sind. Außerhalb heißt nicht sicher.</p></> },
         { id: 'incidents', label: 'Lawinenabgänge', icon: <Mountain size={18} />, extra: <ObsLegend kind="incidents" />,
           help: <><p>Von den Lawinenwarndiensten Tirol und Kärnten erfasste Lawinen dieser Saison (andere Dienste veröffentlichen ihre Abgänge nicht als offene Daten) – mit Ort, Exposition, Höhe, Hangneigung, Auslösung und Lawinenproblem. Antippen für Details.</p><p>Frische Abgänge sind kräftig, ältere blasser dargestellt. Achte auf Muster: In welchen Expositionen und Höhen gehen gerade Lawinen ab?</p></> },
         { id: 'profiles', label: 'Schneeprofile', icon: <Snowflake size={18} />, extra: <ObsLegend kind="profiles" />,
