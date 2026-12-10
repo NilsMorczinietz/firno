@@ -212,3 +212,4 @@ export const syncShareGeometry = onDocumentWritten({ document: 'users/{uid}/trac
 
 // ---------- 5) Preview of shared routes (hosting rewrite /s/**) ----------
 export { sharePage } from './share-page.js';
+export { alertsCH } from './alerts-ch.js';

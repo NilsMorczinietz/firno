@@ -114,15 +114,16 @@ export function useSafetyCheck(i: SafetyInput) {
   const [fc, setFc] = useState<Forecast | null>(null);
   const [alerts, setAlerts] = useState<WxAlert[] | null>(null);
   const [alertSrc, setAlertSrc] = useState<AlertSource | null>(null);
+  const [alertFail, setAlertFail] = useState(false);
   const [extraErr, setExtraErr] = useState<string | null>(null);
   useEffect(() => {
-    setSlopes(null); setRegion(null); setFc(null); setAlerts(null); setExtraErr(null);
+    setSlopes(null); setRegion(null); setFc(null); setAlerts(null); setAlertFail(false); setExtraErr(null);
     if (!a || a.points.length < 2) return;
     let alive = true;
     const t = setTimeout(async () => {
       const first = a.points[0];
       regionAt(first.lat, first.lon).then((r) => alive && setRegion(r)).catch(() => {});
-      alertsAt(first.lat, first.lon).then((r) => { if (alive) { setAlerts(r.alerts); setAlertSrc(r.source); } }).catch(() => { if (alive) { setAlerts(null); setAlertSrc(null); } });
+      alertsAt(first.lat, first.lon).then((r) => { if (alive) { setAlerts(r.alerts); setAlertSrc(r.source); } }).catch(() => { if (alive) { setAlerts(null); setAlertSrc(null); setAlertFail(true); } });
       if (top) forecastAt(top.lat, top.lon, top.ele).then((f) => alive && setFc(f)).catch((e) => alive && setExtraErr(friendlyError(e)));
       slopeAlong(a.points, a.cum).then((r) => alive && setSlopes(r)).catch(() => {});
     }, 600);
@@ -599,6 +600,7 @@ export function useSafetyCheck(i: SafetyInput) {
   const tourAlerts = (alerts ?? []).filter((x) => { const on = Date.parse(x.onset), off = x.expires ? Date.parse(x.expires) : Infinity; return (!Number.isFinite(on) || on <= tourEnd) && off >= start; });
   if (tourAlerts.length) checks.push({ kind: tourAlerts[0].level >= 3 ? 'danger' : 'warn', icon: <TriangleAlert size={16} />, text: tourAlerts[0].headline, more: `${alertSrc?.name ?? 'Amtliche Warnung'}${tourAlerts.length > 1 ? `, +${tourAlerts.length - 1} weitere: ${tourAlerts.slice(1, 4).map((x) => x.headline).join(' · ')}` : ''}` });
   else if (alertSrc && !alertSrc.supported && tb.daysAhead <= 2) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: 'Wetterwarnungen selbst prüfen', more: `Für diese Region bei ${alertSrc.name} – firno kann sie hier nicht abrufen.` });
+  else if (alertFail && tb.daysAhead <= 2) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: 'Wetterwarnungen selbst prüfen', more: 'Die amtlichen Wetterwarnungen konnten gerade nicht geladen werden – beim Wetterdienst des Landes nachsehen.' });
   if (wx) {
     // Tour hours at the highest point
     if (wx.gust >= 60) checks.push({ kind: wx.gust >= 80 ? 'danger' : 'warn', icon: <Wind size={16} />, text: `${wx.gust >= 80 ? 'Sturm' : 'Starke Böen'}: bis ${num(wx.gust)} km/h`, more: `Am höchsten Punkt während der Tour.${wx.gust >= 80 ? ' Auf Graten gefährlich – verschieben oder Ziel ändern.' : ' Auf Graten anstrengend und kalt.'}` });

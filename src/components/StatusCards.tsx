@@ -16,6 +16,7 @@ function eventTitle(e: string) {
 }
 
 const SEV_LABEL = ['', 'Wetterwarnung', 'Markante Wetterwarnung', 'Unwetterwarnung', 'Extreme Unwetterwarnung'];
+const MA_COLOR = ['', 'gelb', 'orange', 'rot'];
 
 export function useFocusInfo() {
   const focus = useApp((s) => s.focus);
@@ -41,14 +42,17 @@ export function AlertsModal({ alerts, place, source, onClose }: { alerts: WxAler
     <Modal title={`Wetterwarnungen${place ? ` · ${place}` : ''}`} onClose={onClose} footer={<a className="btn" href={source.url} target="_blank" rel="noopener noreferrer">Zu {source.short} <ExternalLink size={16} /></a>}>
       {alerts.map((a) => (
         <div key={a.id} className="card" style={{ display: 'grid', gap: 6, borderLeft: `5px solid ${SEV_COLOR[a.level]}` }}>
-          <div className="small muted">{SEV_LABEL[a.level]} · Stufe {a.level}/4</div>
+          <div className="small muted">{source.via ? `Warnstufe ${MA_COLOR[a.level] ?? a.level} (MeteoAlarm)` : `${SEV_LABEL[a.level]} · Stufe ${a.level}/4`}</div>
           <h3 style={{ fontSize: 16 }}>{a.headline}</h3>
           <div className="small"><b>{new Date(a.onset).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b>{a.expires ? <> bis <b>{new Date(a.expires).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b></> : null}</div>
           <p style={{ margin: 0, whiteSpace: 'pre-line' }}>{a.description}</p>
           {a.instruction && <p className="small" style={{ margin: 0, whiteSpace: 'pre-line' }}><b>Empfehlung:</b> {a.instruction}</p>}
+          {a.issued && <div className="small muted">Ausgegeben von {source.name}: {new Date(a.issued).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>}
         </div>
       ))}
-      <p className="small muted" style={{ margin: 0 }}>Amtliche Warnungen: {source.short === 'DWD' ? 'Deutscher Wetterdienst über Bright Sky, für den Landkreis in der Kartenmitte' : `${source.name}, für die Gemeinde in der Kartenmitte`}.</p>
+      {source.via ? (
+        <p className="small muted" style={{ margin: 0 }}>Amtliche Warnungen von {source.name} über <a href="https://www.meteoalarm.org" target="_blank" rel="noopener noreferrer">EUMETNET – MeteoAlarm</a>, für die Warnregion in der Kartenmitte. Zeitliche Verzögerungen gegenüber meteoalarm.org sind möglich – die aktuellsten Warnungen der Wetterdienste stehen auf <a href="https://www.meteoalarm.org" target="_blank" rel="noopener noreferrer">www.meteoalarm.org</a>.</p>
+      ) : <p className="small muted" style={{ margin: 0 }}>Amtliche Warnungen: {source.short === 'DWD' ? 'Deutscher Wetterdienst über Bright Sky, für den Landkreis in der Kartenmitte' : `${source.name}, für die Gemeinde in der Kartenmitte`}.</p>}
     </Modal>
   );
 }
@@ -89,7 +93,7 @@ export function StatusCards() {
     <button type="button" className="scard" onClick={() => setShowAlerts(true)} aria-label={`Amtliche Wetterwarnung: ${top.event}. Details anzeigen`}>
       <span className="ring" style={{ borderColor: SEV_COLOR[top.level] }}><TriangleAlert size={20} color={SEV_COLOR[top.level]} /></span>
       <h4>{top.event ? eventTitle(top.event) : 'Wetterwarnung'}</h4>
-      <p>Amtliche Warnung{alerts!.list.length > 1 ? ` · +${alerts!.list.length - 1} weitere` : ''}</p>
+      <p>{alerts!.source.via ? alerts!.source.name : 'Amtliche Warnung'}{alerts!.list.length > 1 ? ` · +${alerts!.list.length - 1} weitere` : ''}</p>
     </button>
   ) : alerts && !alerts.source.supported ? (
     <a className="scard" href={alerts.source.url} target="_blank" rel="noopener noreferrer" aria-label={`Wetterwarnungen bei ${alerts.source.name} prüfen (öffnet neue Seite)`}>

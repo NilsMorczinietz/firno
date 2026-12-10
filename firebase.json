@@ -9,6 +9,13 @@
     "cleanUrls": true,
     "rewrites": [
       {
+        "source": "/api/alerts-ch",
+        "function": {
+          "functionId": "alertsCH",
+          "region": "europe-west1"
+        }
+      },
+      {
         "source": "/s/**",
         "function": {
           "functionId": "sharePage",

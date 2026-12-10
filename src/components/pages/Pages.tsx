@@ -263,6 +263,7 @@ const SOURCES: [string, string, string, string][] = [
   ['Wetter (Ersatzdienst)', 'MET Norway (Locationforecast)', 'CC BY 4.0', 'https://api.met.no'],
   ['Wetterwarnungen Deutschland', 'Deutscher Wetterdienst via Bright Sky', 'DWD-Nutzungsbedingungen', 'https://brightsky.dev'],
   ['Wetterwarnungen Österreich', 'GeoSphere Austria', 'CC BY 4.0', 'https://warnungen.zamg.at'],
+  ['Wetterwarnungen Schweiz/Liechtenstein', 'MeteoSchweiz via EUMETNET – MeteoAlarm', 'CC BY 4.0 (MeteoAlarm-Bedingungen)', 'https://www.meteoalarm.org'],
   ['Lawinenlageberichte', 'Lawinenwarndienste Bayern, Österreich, Südtirol (EAWS) · avalanche.report', 'CC BY 4.0', 'https://avalanche.report'],
   ['Lawinenbulletin Schweiz', 'WSL-Institut für Schnee- und Lawinenforschung SLF', 'frei, Quellenangabe', 'https://www.slf.ch'],
   ['Schneestationen', 'Lawinenwarndienst Tirol', 'CC BY 4.0', 'https://lawinen.report'],
@@ -293,6 +294,7 @@ export function SourcesPage() {
         </table>
       </div>
       <p className="small muted">Gehzeit-Grundformel nach DIN 33466 / DAV. Hangneigung und Höhe aus dem Mapterhorn-Höhenmodell (großteils Laserscan-Daten der Länder), für Karte und Tourencheck einheitlich auf einem Raster von ca. 13 m berechnet (in der Übersicht bis Zoom 12 auf gröberem Raster, kalibriert). Lawinen-Check nach der Reduktionsmethode (W. Munter, 3×3 Lawinen), Stop or Go (ÖAV) und den Empfehlungen des SLF („Achtung Lawinen!“): die Gefahrenstufe gilt in den Kernzonen des Lawinenberichts, außerhalb davon eine Stufe weniger; Auslaufbereiche mit einem Pauschalgefälle-Modell wie AutoATES/Flow-Py; Wald aus der Baumhöhenkarte von Meta &amp; World Resources Institute (Global Canopy Height Map v2, CC BY 4.0), außerhalb davon aus OpenStreetMap (OpenFreeMap-Vektorkacheln). Kritische Neuschneemenge nach Munter/SLF. Firn- und Nassschneezeiten aus einer vereinfachten Energiebilanz (Sonnenstand, direkte und diffuse Strahlung, Bewölkung, Temperatur) in Anlehnung an Mitterer &amp; Schweizer (SLF). Lawinenstufen früherer Winter aus dem Archiv von avalanche.report, Wetter-Rückblick aus dem Open-Meteo-Archiv.</p>
+      <p className="small muted">Wetterwarnungen für die Schweiz und Liechtenstein: MeteoSchweiz über <a href="https://www.meteoalarm.org" target="_blank" rel="noopener noreferrer">EUMETNET – MeteoAlarm</a>, höchstens wenige Minuten verzögert, Texte unverändert. Hinweis von MeteoAlarm: <i lang="en">„Time delays between this website and the www.meteoalarm.org website are possible. For the most up-to-date awareness information as published by the participating National Meteorological and Hydrological Services, please refer to www.meteoalarm.org.“</i></p>
     </Page>
   );
 }

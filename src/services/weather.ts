@@ -207,6 +207,8 @@ export async function historicDay(lat: number, lon: number, date: string, elevat
 export interface Alert {
   id: string; headline: string; event: string; description: string; instruction: string;
   severity: 'minor' | 'moderate' | 'severe' | 'extreme'; onset: string; expires: string | null; level: number;
+  /** Time of issue (shown where the source requires it – MeteoAlarm) */
+  issued?: string;
 }
 
 /** DWD headlines come half in capitals („Amtliche WARNUNG vor STRENGEM FROST“) → normal casing, same wording.
@@ -231,22 +233,24 @@ export function tidyInstruction(t: string): string {
 /** Mountain-relevant events first among warnings of the same level (frost or slippery roads matter less on a tour). */
 const MINOR_EVENT = /FROST|GLÄTTE|GLATTEIS|NEBEL|HITZE|UV-/i;
 
-/** Source of the warnings. `supported = false`: no freely accessible source exists for this country → link only. */
-export interface AlertSource { name: string; short: string; url: string; supported: boolean }
+/** Source of the warnings. `supported = false`: no freely accessible source exists for this country → link only.
+ *  `via`: distributed through MeteoAlarm (their terms: name the service, time of issue, link, delay disclaimer). */
+export interface AlertSource { name: string; short: string; url: string; supported: boolean; via?: 'meteoalarm' }
 const ALERT_SOURCES: Record<string, AlertSource> = {
   DE: { name: 'Deutscher Wetterdienst', short: 'DWD', url: 'https://www.dwd.de/DE/wetter/warnungen/warnWetter_node.html', supported: true },
   AT: { name: 'GeoSphere Austria', short: 'GeoSphere', url: 'https://warnungen.zamg.at/', supported: true },
-  CH: { name: 'MeteoSchweiz', short: 'MeteoSchweiz', url: 'https://www.meteoschweiz.admin.ch/wetter/gefahren.html', supported: false },
-  LI: { name: 'MeteoSchweiz', short: 'MeteoSchweiz', url: 'https://www.meteoschweiz.admin.ch/wetter/gefahren.html', supported: false },
+  CH: { name: 'MeteoSchweiz', short: 'MeteoSchweiz', url: 'https://www.meteoschweiz.admin.ch/wetter/gefahren.html', supported: true, via: 'meteoalarm' },
+  LI: { name: 'MeteoSchweiz', short: 'MeteoSchweiz', url: 'https://www.meteoschweiz.admin.ch/wetter/gefahren.html', supported: true, via: 'meteoalarm' },
   OTHER: { name: 'MeteoAlarm', short: 'MeteoAlarm', url: 'https://www.meteoalarm.org/de/live/', supported: false },
 };
 
-/** Official weather warnings at a point: Germany (DWD via Bright Sky), Austria (GeoSphere Austria).
- *  Switzerland and other countries: no freely usable API with browser access → empty list, supported = false. */
+/** Official weather warnings at a point: Germany (DWD via Bright Sky), Austria (GeoSphere Austria), Switzerland and
+ *  Liechtenstein (MeteoSwiss via MeteoAlarm, through the function alertsCH). Other countries: link only (supported = false). */
 export async function alertsAt(lat: number, lon: number, signal?: AbortSignal): Promise<{ alerts: Alert[]; place: string | null; source: AlertSource }> {
   const c = await countryAt(lat, lon);
   const source = ALERT_SOURCES[c] ?? ALERT_SOURCES.OTHER;
   if (c === 'AT') return { ...(await geosphereAlerts(lat, lon, signal)), source };
+  if (c === 'CH' || c === 'LI') return { ...(await meteoAlarmCH(lat, lon, signal)), source };
   if (c !== 'DE') return { alerts: [], place: null, source };
   const r = await getJSON<{ alerts: Record<string, string | null>[]; location: { name?: string; district?: string } | null }>(
     `https://api.brightsky.dev/alerts?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}`,
@@ -265,6 +269,20 @@ export async function alertsAt(lat: number, lon: number, signal?: AbortSignal): 
     level: level[(a.severity ?? 'minor') as keyof typeof level] ?? 1,
   })).sort((a, b) => b.level - a.level || Number(MINOR_EVENT.test(a.event)) - Number(MINOR_EVENT.test(b.event)));
   return { alerts, place: r.location?.district ?? r.location?.name ?? null, source };
+}
+
+/** MeteoSwiss warnings (via MeteoAlarm) from our function – the feed has no CORS. Short cache: MeteoAlarm requires
+ *  redistribution within 10 min (function ≤ 2 min + CDN 1 min + here 1 min). Texts unchanged (also a MeteoAlarm term). */
+async function meteoAlarmCH(lat: number, lon: number, signal?: AbortSignal): Promise<{ alerts: Alert[]; place: string | null }> {
+  type W = { id: string; sent: string; onset: string; expires: string | null; level: number; severity: string; headline: string; event: string; description: string; instruction: string; area: string };
+  const base = import.meta.env.DEV ? 'https://firno-de.web.app' : '';
+  const r = await getJSON<{ warnings: W[] }>(`${base}/api/alerts-ch?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}`, { ttl: 60_000, signal, source: 'MeteoSchweiz (Warnungen)' });
+  const sev = (x: string): Alert['severity'] => (x === 'extreme' || x === 'severe' || x === 'moderate' ? x : 'minor');
+  const alerts = r.warnings.map((w) => ({
+    id: `ch-${w.id}`, headline: w.headline, event: w.event, description: w.description, instruction: w.instruction,
+    severity: sev(w.severity), onset: w.onset, expires: w.expires, level: w.level, issued: w.sent,
+  })).sort((a, b) => b.level - a.level || Number(MINOR_EVENT.test(a.event)) - Number(MINOR_EVENT.test(b.event)));
+  return { alerts, place: r.warnings[0]?.area ?? null };
 }
 
 /** GeoSphere Austria (formerly ZAMG): warnings for the municipality at the point. Levels yellow/orange/red → 1/2/3 as with the DWD. */
