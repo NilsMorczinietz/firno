@@ -69,7 +69,10 @@ Windy Webcams and Mapillary (API key), social media images (no open interfaces, 
   get index.html from the SPA rewrite), listed in `index.json`. Only class 3 counts as forest for the avalanche check;
   open forest, gaps, clearings and dwarf pine count as open terrain (the gullies through forest – often avalanche paths –
   are visible as such). The worker cuts the z11 tile to the display/runout grid (`cutCover`: shrinking takes the lower
-  quartile, so a block is only dense if ≥ ¾ of it is). Outside the tiles: OpenStreetMap forest as before.
+  quartile, so a block is only dense if ≥ ¾ of it is). Outside the tiles: OpenStreetMap forest as before. Canopy pixels
+  without data (255, rectangular gaps in the source) are filled with OpenStreetMap forest at build time. The map layer
+  uses the files up to z11; above that the worker magnifies the z11 tile (Catmull-Rom weight per class, largest wins) for
+  crisp, smooth edges instead of blurred 13 m pixels.
 - **Surface / gliding snow:** worker message `ground-pts` → `groundAt` (`src/lib/forest.ts`): OpenMapTiles landcover at z14,
   point-in-polygon, more specific surfaces win on overlaps (glacier > rock > scree > scrub > wetland > meadow). Route check:
   if a bulletin of the route names gliding snow, points ≥ 28° on meadow or bare rock without trees/dwarf pine (canopy map)

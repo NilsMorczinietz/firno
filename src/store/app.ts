@@ -86,7 +86,7 @@ export const DEFAULT_THEME: Theme = 'light';
 export const DEFAULT_LAYERS: Record<LayerId, boolean> = {
   terrain3d: false, hillshade: true, contours: true, slope: false, sunshade: false, forest: false,
   trails: false, viaFerrata: true, paths: true, roads: true, transit: false,
-  pistes: false, lifts: true, avalanche: false, risk: true, incidents: false, profiles: false, wildlife: false, avStructures: true, avPaths: true, avTerrain: true,
+  pistes: false, lifts: true, avalanche: false, risk: true, incidents: false, profiles: false, wildlife: false, avStructures: true, avPaths: true, avTerrain: false,
   peaks: true, huts: true, water: false, lakes: true, places: true,
   weatherSpots: true, stations: false,
   satNow: false, radar: false, snowFc: false, webcams: false,

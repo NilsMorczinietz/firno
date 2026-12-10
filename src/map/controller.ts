@@ -279,10 +279,18 @@ async function extProtocol(params: { url: string }, abort: AbortController) {
 }
 
 /** Forest density tiles (public/data/forest, scripts/build-forest.mjs): cover://{z}/{x}/{y}. Only files listed in the
- *  index (z11) and their overview parents (z9, z10) are requested – a missing file would be answered with index.html. */
+ *  index (z11) and their overview parents (z9, z10) are requested – a missing file would be answered with index.html.
+ *  Above z11 the worker magnifies the z11 class tile with crisp edges (same worker per z11 tile, so its cache is hit). */
 let coverTiles: Promise<Set<string>> | null = null;
 async function coverProtocol(params: { url: string }, abort: AbortController) {
   const [z, x, y] = params.url.slice('cover://'.length).split('/').map(Number);
+  if (z > 11) {
+    const id = ++seq;
+    return new Promise<{ data: ArrayBuffer }>((res, rej) => {
+      pending.set(id, { res: (buf) => res({ data: buf as ArrayBuffer }), rej });
+      workerFor(11, x >> (z - 11), y >> (z - 11)).postMessage({ id, mode: 'cover', z, x, y });
+    });
+  }
   coverTiles ??= fetch('/data/forest/index.json').then((r) => (r.ok ? r.json() : null)).then((j: { zoom: number; tiles: string[] } | null) => {
     const set = new Set<string>();
     for (const t of j?.tiles ?? []) {

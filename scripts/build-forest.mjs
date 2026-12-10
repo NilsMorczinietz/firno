@@ -10,6 +10,8 @@
 //   2 open forest      ≥ 25 % trees ≥ 5 m – gaps, clearings, larch/sparse stands: no protection, treated as open terrain
 //   1 low woody plants ≥ 50 % ≥ 2 m (dwarf pine "Latschen", green alder, young growth) – buried in winter, no protection
 //   0 open
+// Canopy pixels without data (value 255: rectangular gaps in the source, e.g. cloud masks) are filled from OpenStreetMap
+// forest (z13 vector tiles, same pixel grid) – otherwise they would show up as forest edges along straight lines.
 // Output: palette PNG (2 bit, exact colours, no colour management chunks), z11 for the worker, z10/z9 overviews (majority)
 // for the map layer, plus index.json (list of z11 tiles; the worker falls back to OpenStreetMap forest elsewhere).
 //
@@ -23,7 +25,9 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fromFile } from 'geotiff';
 import { pointInGeometry } from '../src/lib/geo.ts';
-import { COVER_PALETTE as PALETTE, COVER_Z, COVER_SIZE } from '../src/lib/forest.ts';
+import { COVER_PALETTE as PALETTE, COVER_Z, COVER_SIZE, forestMask } from '../src/lib/forest.ts';
+import { VectorTile } from '@mapbox/vector-tile';
+import { PbfReader } from 'pbf';
 
 const CHM_URL = 'https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3_10m_mean/chm/{q}.tif';
 const CACHE = new URL('../node_modules/.cache/firno-chm/', import.meta.url);
@@ -94,9 +98,11 @@ function canopyFile(qx, qy) {
   })());
   return files.get(key);
 }
-/** Canopy heights (m, 0 for no data) of the global canopy-pixel window [gx0, gx0 + w) × [gy0, gy0 + h). */
+/** Canopy heights (m) of the global canopy-pixel window [gx0, gx0 + w) × [gy0, gy0 + h). The canopy map has
+ *  rectangular gaps without data (255, e.g. up to 10 % around the Inn valley at Brannenburg): there OpenStreetMap forest
+ *  fills in (forest → OSM_TREE, else 0), as in the app outside the tiles – otherwise the gaps show as straight-edged holes. */
 async function canopy(gx0, gy0, w, h) {
-  const out = new Uint8Array(w * h);
+  const out = new Uint8Array(w * h).fill(NODATA);
   const qx0 = Math.floor(gx0 / NQ), qx1 = Math.floor((gx0 + w - 1) / NQ), qy0 = Math.floor(gy0 / NQ), qy1 = Math.floor((gy0 + h - 1) / NQ);
   for (let qy = qy0; qy <= qy1; qy++) for (let qx = qx0; qx <= qx1; qx++) {
     const im = await canopyFile(qx, qy);
@@ -106,10 +112,49 @@ async function canopy(gx0, gy0, w, h) {
     const ww = x1 - x0;
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
       const v = d[(y - y0) * ww + x - x0];
-      out[(y - gy0) * w + x - gx0] = v === 255 ? 0 : v;
+      out[(y - gy0) * w + x - gx0] = v;
+    }
+  }
+  let gaps = 0;
+  for (let i = 0; i < out.length; i++) if (out[i] === NODATA) gaps++;
+  if (gaps) {
+    nodata += gaps;
+    // canopy pixels are z13 pixels at 512 px per tile → OpenStreetMap forest of the z13 vector tiles, rasterised 1:1
+    const vx0 = Math.floor(gx0 / 512), vx1 = Math.floor((gx0 + w - 1) / 512), vy0 = Math.floor(gy0 / 512), vy1 = Math.floor((gy0 + h - 1) / 512);
+    for (let vy = vy0; vy <= vy1; vy++) for (let vx = vx0; vx <= vx1; vx++) {
+      const x0 = Math.max(gx0, vx * 512), x1 = Math.min(gx0 + w, (vx + 1) * 512), y0 = Math.max(gy0, vy * 512), y1 = Math.min(gy0 + h, (vy + 1) * 512);
+      let need = false;
+      for (let y = y0; y < y1 && !need; y++) for (let x = x0; x < x1; x++) if (out[(y - gy0) * w + x - gx0] === NODATA) { need = true; break; }
+      if (!need) continue;
+      const mask = forestMask(await landcover(vx, vy), 512, 13, vx, vy, 13, vx, vy);
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+        const i = (y - gy0) * w + x - gx0;
+        if (out[i] === NODATA) out[i] = mask[(y - vy * 512) * 512 + x - vx * 512] ? OSM_TREE : 0;
+      }
     }
   }
   return out;
+}
+
+// OpenStreetMap landcover (z13 vector tiles, shared cache with build-treeline.mjs)
+const NODATA = 255;
+/** Marker "tree from OpenStreetMap" (counts as a tree ≥ 5 m; such pixels are capped at the treeline itself, see capByTreeline). */
+const OSM_TREE = 254;
+let nodata = 0, ofmTpl = null;
+const VT_CACHE = new URL('../node_modules/.cache/firno-treeline/', import.meta.url);
+mkdirSync(VT_CACHE, { recursive: true });
+async function landcover(x, y) {
+  const file = new URL(`13-${x}-${y}.pbf`, VT_CACHE);
+  let buf = existsSync(file) ? readFileSync(file) : null;
+  for (let t = 1; !buf; t++) {
+    ofmTpl ??= (await (await fetch('https://tiles.openfreemap.org/planet')).json()).tiles[0];
+    const r = await fetch(ofmTpl.replace('{z}', 13).replace('{x}', x).replace('{y}', y)).catch(() => null);
+    if (r?.ok) { buf = Buffer.from(await r.arrayBuffer()); writeFileSync(file, buf); }
+    else if (r?.status === 404) { buf = Buffer.alloc(0); writeFileSync(file, buf); }
+    else if (t >= 6) throw new Error(`landcover 13/${x}/${y}: ${r?.status}`);
+    else await new Promise((res) => setTimeout(res, 3000 * t));
+  }
+  return buf.length ? new VectorTile(new PbfReader(new Uint8Array(buf))).layers.landcover : undefined;
 }
 
 // ---------- elevation caps ----------
@@ -142,7 +187,7 @@ async function demTile(x, y) {
 }
 let capped = 0;
 /** Applies the elevation caps to the classes of the z11 tile x/y in place. */
-async function capByTreeline(cls, x, y) {
+async function capByTreeline(cls, osm, x, y) {
   const h = await demTile(x, y);
   if (!h) return;
   const n = 2 ** Z, B = 16, nb = 512 / B; // treeline per 16 × 16 elevation pixels (≈ 400 m)
@@ -160,7 +205,9 @@ async function capByTreeline(cls, x, y) {
     const i = py * S + px, c = cls[i];
     if (!c) continue;
     const hx = (px / k) | 0, hy = (py / k) | 0, t = tl[((hy / B) | 0) * nb + ((hx / B) | 0)] || fallback, above = h[hy * 512 + hx] - t;
-    const nc = above > CAP_LOW ? 0 : above > CAP_TREES ? (c === 1 ? 1 : 0) : above > CAP_DENSE && c === 3 ? 2 : c;
+    // OpenStreetMap forest polygons are coarse and often drawn far uphill: no forest from them above the treeline (keeps the
+    // treeline estimate of build-treeline.mjs, which reads these tiles, a fixed point of the measured canopy)
+    const nc = osm[i] && above > 0 ? 0 : above > CAP_LOW ? 0 : above > CAP_TREES ? (c === 1 ? 1 : 0) : above > CAP_DENSE && c === 3 ? 2 : c;
     if (nc !== c) { cls[i] = nc; capped++; }
   }
 }
@@ -183,14 +230,16 @@ async function classify(x, y) {
     }
   }
   const sum = (a, i0, j0) => a[(j0 + WIN) * (W + 1) + i0 + WIN] - a[j0 * (W + 1) + i0 + WIN] - a[(j0 + WIN) * (W + 1) + i0] + a[j0 * (W + 1) + i0];
-  const cls = new Uint8Array(S * S), A = WIN * WIN;
+  const cls = new Uint8Array(S * S), osm = new Uint8Array(S * S), A = WIN * WIN;
   for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
     const i0 = px * F, j0 = py * F; // window starts r pixels before the output pixel (border offset already in h)
     const t = sum(tree, i0, j0) / A;
     const c = t >= DENSE ? 3 : t >= OPEN ? 2 : sum(low, i0, j0) / A >= LOWSHARE ? 1 : 0;
     cls[py * S + px] = c;
+    // own pixel (F × F canopy pixels in the middle of the window) filled from OpenStreetMap forest?
+    for (let j = 0; j < F && c; j++) for (let i = 0; i < F; i++) if (h[(j0 + r + j) * W + i0 + r + i] === OSM_TREE) osm[py * S + px] = 1;
   }
-  await capByTreeline(cls, x, y);
+  await capByTreeline(cls, osm, x, y);
   return cls;
 }
 /** Majority of 2 × 2 children (ties → denser class), for the overview zooms. */
@@ -249,7 +298,7 @@ for (const [x, y] of tiles) {
   k++;
   // every tile is written, also all-open ones (glaciers): a missing file would be answered with index.html (SPA rewrite)
   write(Z, x, y, cls, S); done.set(`${x}/${y}`, cls); bytes += statSync(new URL(`${Z}/${x}/${y}.png`, OUT)).size;
-  if (k % 25 === 0 || k === tiles.length) console.log(`  ${k}/${tiles.length} · ${Math.round(bytes / 1e6)} MB · ${(capped / 1e6).toFixed(2)} M px capped · ${Math.round((Date.now() - t0) / 1000)} s`);
+  if (k % 25 === 0 || k === tiles.length) console.log(`  ${k}/${tiles.length} · ${Math.round(bytes / 1e6)} MB · ${(capped / 1e6).toFixed(2)} M px capped · ${(nodata / 1e6).toFixed(1)} M canopy px without data (OSM) · ${Math.round((Date.now() - t0) / 1000)} s`);
 }
 if (!only) {
   // overviews for the map layer

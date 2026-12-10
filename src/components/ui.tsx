@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import { CircleHelp, X, EllipsisVertical, ChevronDown, Sun, Moon, CloudSun, Cloud, CloudFog, CloudDrizzle, CloudRain, CloudSnow, CloudLightning, TriangleAlert, Info, CircleCheck, LoaderCircle, CircleX, Eye } from 'lucide-react';
 import { LOOK_LINKS, type LookTarget } from '../lib/lookAt';
 import { weatherIcon, windDirName } from '../services/weather';
@@ -56,7 +57,7 @@ export function InfoTip({ children, label = 'Erklärung anzeigen', size = 16 }: 
   const btn = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   const id = useId();
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
 
   useLayoutEffect(() => {
     if (!open || !btn.current) return;
@@ -64,9 +65,13 @@ export function InfoTip({ children, label = 'Erklärung anzeigen', size = 16 }: 
     const w = Math.min(300, window.innerWidth - 32);
     let left = r.left + r.width / 2 - w / 2;
     left = Math.max(16, Math.min(window.innerWidth - w - 16, left));
-    const h = pop.current?.offsetHeight ?? 120;
-    const top = r.bottom + 8 + h > window.innerHeight - 8 ? r.top - h - 8 : r.bottom + 8;
-    setPos({ left, top: Math.max(8, top) });
+    const h = pop.current?.scrollHeight ?? 120;
+    // Below the button if it fits, else on the roomier side; long texts scroll inside the popover.
+    const below = window.innerHeight - r.bottom - 16, above = r.top - 16;
+    const down = h <= below || below >= above;
+    const maxHeight = Math.max(80, down ? below : above);
+    const top = down ? r.bottom + 8 : r.top - 8 - Math.min(h, maxHeight);
+    setPos({ left, top: Math.max(8, top), maxHeight });
   }, [open]);
 
   useEffect(() => {
@@ -76,7 +81,7 @@ export function InfoTip({ children, label = 'Erklärung anzeigen', size = 16 }: 
       if (e instanceof MouseEvent && (btn.current?.contains(e.target as Node) || pop.current?.contains(e.target as Node))) return;
       setOpen(false);
     };
-    const onScroll = () => setOpen(false);
+    const onScroll = (e: Event) => { if (e.type === 'scroll' && pop.current?.contains(e.target as Node)) return; setOpen(false); };
     document.addEventListener('mousedown', close);
     document.addEventListener('keydown', close);
     window.addEventListener('resize', onScroll);
@@ -89,10 +94,12 @@ export function InfoTip({ children, label = 'Erklärung anzeigen', size = 16 }: 
       <button ref={btn} type="button" className="tip-btn" aria-label={label} aria-expanded={open} aria-controls={id} onClick={(e) => { e.stopPropagation(); e.preventDefault(); setOpen((v) => !v); }}>
         <CircleHelp size={size} />
       </button>
-      {open && (
-        <div ref={pop} id={id} role="tooltip" className="tip-pop" style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden', left: 0, top: 0 }}>
+      {/* in a portal: above the map controls and sidebars, whatever stacking context the button sits in */}
+      {open && createPortal(
+        <div ref={pop} id={id} role="tooltip" className="tip-pop" style={pos ? { left: pos.left, top: pos.top, maxHeight: pos.maxHeight } : { visibility: 'hidden', left: 0, top: 0 }}>
           {children}
-        </div>
+        </div>,
+        document.body,
       )}
     </span>
   );

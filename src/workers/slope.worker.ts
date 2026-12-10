@@ -14,7 +14,7 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { judge, type RiskParams } from '../lib/risk';
 import { computeRunout } from '../lib/runout';
-import { forestMask, decodeCover, cutCover, groundAt, COVER_DENSE, COVER_Z, COVER_SIZE, type LandcoverLayer } from '../lib/forest';
+import { forestMask, decodeCover, cutCover, groundAt, COVER_DENSE, COVER_Z, COVER_SIZE, COVER_PALETTE, type LandcoverLayer } from '../lib/forest';
 import { pointInGeometry } from '../lib/geo';
 import { SLOPE_Z, slopeBias } from '../lib/slopeGrid';
 
@@ -51,7 +51,7 @@ type Msg =
   | { type: 'runout-pts'; id: number; pts: [number, number][]; params?: RiskParams; key?: string; terrain?: boolean }
   | { type: 'forest-pts'; id: number; pts: [number, number][] }
   | { type: 'ground-pts'; id: number; pts: [number, number][] }
-  | { type?: 'tile'; id: number; mode?: 'slope' | 'risk' | 'terrain'; z: number; x: number; y: number };
+  | { type?: 'tile'; id: number; mode?: 'slope' | 'risk' | 'terrain' | 'cover'; z: number; x: number; y: number };
 
 function regionAt(lon: number, lat: number): RiskRegion | null {
   for (const r of regions) {
@@ -257,6 +257,44 @@ async function forest(z: number, x: number, y: number, size = T): Promise<Uint8A
   for (let i = 0; i < m.length; i++) m[i] = c[i] === COVER_DENSE ? 1 : 0;
   return m;
 }
+/** Catmull-Rom weights of the 4 neighbours (−1, 0, 1, 2) at fraction t. */
+function crWeights(t: number, w: Float32Array) {
+  const t2 = t * t, t3 = t2 * t;
+  w[0] = (-t3 + 2 * t2 - t) / 2; w[1] = (3 * t3 - 5 * t2 + 2) / 2; w[2] = (-3 * t3 + 4 * t2 + t) / 2; w[3] = (t3 - t2) / 2;
+}
+/** Forest display tile for z > COVER_Z: the z11 class tile magnified with a Catmull-Rom weight per class (each output pixel
+ *  takes the class with the largest weight) – smooth, crisp edges instead of blurred 13 m pixels; the curve passes through
+ *  the pixel centres, so single pixels (small clearings, lone stands) stay. Edges of the class tile clamp. */
+async function coverImage(z: number, x: number, y: number, canvas: OffscreenCanvas): Promise<ArrayBuffer> {
+  const k = 2 ** (z - COVER_Z), cx = Math.floor(x / k), cy = Math.floor(y / k);
+  const t = z > COVER_Z ? await coverTile(cx, cy) : null;
+  if (!t) return emptyPng();
+  const S = COVER_SIZE, s = S / k / T, ox = (x - cx * k) * (S / k), oy = (y - cy * k) * (S / k);
+  const o = new Uint8ClampedArray(T * T * 4), wt = [0, 0, 0, 0], wx = new Float32Array(4), wy = new Float32Array(4);
+  const cl = (v: number) => (v < 0 ? 0 : v > S - 1 ? S - 1 : v);
+  let any = false;
+  for (let py = 0; py < T; py++) {
+    const fy = oy + (py + 0.5) * s - 0.5, y0 = Math.floor(fy);
+    crWeights(fy - y0, wy);
+    const rows = [cl(y0 - 1) * S, cl(y0) * S, cl(y0 + 1) * S, cl(y0 + 2) * S];
+    for (let px = 0; px < T; px++) {
+      const fx = ox + (px + 0.5) * s - 0.5, x0 = Math.floor(fx);
+      crWeights(fx - x0, wx);
+      const cols = [cl(x0 - 1), cl(x0), cl(x0 + 1), cl(x0 + 2)];
+      wt[0] = wt[1] = wt[2] = wt[3] = 0;
+      for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) wt[t[rows[j] + cols[i]]] += wy[j] * wx[i];
+      let c = 0;
+      for (let j = 1; j < 4; j++) if (wt[j] > wt[c]) c = j;
+      if (!c) continue;
+      const q = (py * T + px) * 4, col = COVER_PALETTE[c];
+      o[q] = col[0]; o[q + 1] = col[1]; o[q + 2] = col[2]; o[q + 3] = col[3];
+      any = true;
+    }
+  }
+  if (!any) return emptyPng();
+  canvas.getContext('2d')!.putImageData(new ImageData(o, T, T), 0, 0);
+  return (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer();
+}
 const forestPts = new Map<string, Promise<{ cls: Uint8Array | null; osm: Uint8Array | null }>>();
 
 // ---------- Runout zones per window (tile at zoom zr + margin) ----------
@@ -416,6 +454,11 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
     const out0 = new OffscreenCanvas(T, T);
     // Avalanche check without a bulletin nearby: empty tile, no download
     let run: RunWin | null = null;
+    if (mode === 'cover') {
+      const buf = await coverImage(z, x, y, out0);
+      (self as unknown as Worker).postMessage({ id, buf }, [buf]);
+      return;
+    }
     if (mode === 'terrain') {
       const zr = runZoom(z), k = 2 ** (zr - z);
       const w = await runoutWindow(zr, x >> (z - zr), y >> (z - zr), undefined, true);
