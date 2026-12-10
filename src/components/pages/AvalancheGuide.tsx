@@ -29,7 +29,7 @@ function ReductionChart() {
     { l: 5, lim: 25, t: 'keine Touren' },
   ];
   return (
-    <Figure h={210} label="Reduktionsmethode: Grenzneigung je Gefahrenstufe" caption={<>Elementare Reduktionsmethode (W. Munter): rot = laut Methode meiden, orange = Grenzbereich (5° darunter – Höhenmodelle glätten Steilstufen). In den Kernzonen des Berichts gilt die nächsthöhere Zeile.</>}>
+    <Figure h={210} label="Reduktionsmethode: Grenzneigung je Gefahrenstufe" caption={<>Elementare Reduktionsmethode (W. Munter): rot = laut Methode meiden, orange = Grenzbereich (5° darunter – Höhenmodelle glätten Steilstufen). Die Stufe des Berichts gilt in seinen Kernzonen; außerhalb davon die Zeile darunter.</>}>
       {[25, 30, 35, 40, 45, 50].map((d) => <g key={d}><line x1={x(d)} x2={x(d)} y1={14} y2={182} stroke="var(--line-2)" strokeDasharray="2 3" /><text x={x(d)} y={198} textAnchor="middle" style={muted}>{d}°</text></g>)}
       {rows.map((r, k) => {
         const y = 18 + k * 33;
@@ -96,7 +96,7 @@ function WindDiagram() {
       <text x={20} y={34} style={{ ...txt, fill: 'var(--accent)' }}>Wind</text>
       <text x={335} y={30} style={txt}>Wechte</text>
       <text x={400} y={86} style={{ ...txt, fill: '#d6203c', fontWeight: 650 }}>Lee: Triebschnee</text>
-      <text x={400} y={100} style={muted}>Kernzone, eine Stufe strenger</text>
+      <text x={400} y={100} style={muted}>Kernzone: hier gilt die Stufe</text>
     </Figure>
   );
 }
@@ -108,7 +108,7 @@ function AspectRose() {
   const cx = 110, cy = 100, r = 80;
   const pt = (deg: number, rr: number) => `${cx + rr * Math.sin((deg * Math.PI) / 180)},${cy - rr * Math.cos((deg * Math.PI) / 180)}`;
   return (
-    <Figure h={200} label="Expositionsrose mit Kernzone Nord bis Ost" caption={<>Die Exposition ist die Himmelsrichtung, in die ein Hang abfällt. Der Bericht nennt für jedes Lawinenproblem <b>Expositionen und Höhen</b> – dort liegt die Kernzone. Laut SLF ist das Risiko dort rund sechsmal höher; die Reduktionsmethode rechnet deshalb eine Stufe strenger.</>}>
+    <Figure h={200} label="Expositionsrose mit Kernzone Nord bis Ost" caption={<>Die Exposition ist die Himmelsrichtung, in die ein Hang abfällt. Der Bericht nennt für jedes Lawinenproblem <b>Expositionen und Höhen</b> – dort liegt die Kernzone. Die Gefahrenstufe beschreibt genau diese Hänge – laut SLF ist das Risiko dort rund sechsmal höher als in den übrigen. Außerhalb kann man in der Regel von der nächst tieferen Stufe ausgehen.</>}>
       {names.map((n, k) => (
         <g key={n}>
           <path d={`M${cx},${cy} L${pt(k * 45 - 22.5, r)} A${r},${r} 0 0 1 ${pt(k * 45 + 22.5, r)} Z`} fill={core.has(k) ? '#d6203c' : 'var(--bg-2)'} opacity={core.has(k) ? 0.75 : 1} stroke="var(--line-2)" />
@@ -118,8 +118,8 @@ function AspectRose() {
       <circle cx={cx} cy={cy} r={r * 0.45} fill="none" stroke="var(--line-2)" strokeDasharray="3 3" />
       <text x={240} y={60} style={{ ...txt, fontWeight: 650 }}>Beispiel aus einem Bericht:</text>
       <text x={240} y={80} style={txt}>Triebschnee · N, NO, O · oberhalb 2000 m</text>
-      <text x={240} y={110} style={muted}>Bericht Stufe 3 → in der Kernzone wie Stufe 4:</text>
-      <text x={240} y={126} style={muted}>dort Hänge ab 30° statt ab 35° meiden.</text>
+      <text x={240} y={110} style={muted}>Bericht Stufe 3: in der Kernzone ab 35° meiden,</text>
+      <text x={240} y={126} style={muted}>in S- und W-Hängen wie Stufe 2 (ab 40°).</text>
       <text x={240} y={156} style={muted}>Altschnee: meist Schattenhänge (N), wo die</text>
       <text x={240} y={172} style={muted}>Schneedecke kalt bleibt und sich langsam festigt.</text>
     </Figure>
@@ -246,7 +246,7 @@ export const AVALANCHE_SECTIONS: [string, string, ReactNode][] = [
   </>],
   ['Exposition, Höhe und Kernzonen', 'exposition kernzone himmelsrichtung höhe schattenhang', <>
     <AspectRose />
-    <p>Lawinenprobleme betreffen selten alle Hänge gleich: Triebschnee liegt im Lee, Altschnee oft in kalten Schattenhängen, Nassschnee zuerst in sonnigen, tiefen Lagen. Der Lawinen-Check auf der Karte und der Routen-Check verschärfen die Grenze nur dort, wo Exposition <b>und</b> Höhe zur Kernzone passen.</p>
+    <p>Lawinenprobleme betreffen selten alle Hänge gleich: Triebschnee liegt im Lee, Altschnee oft in kalten Schattenhängen, Nassschnee zuerst in sonnigen, tiefen Lagen. Die Stufe im Bericht gilt dort, wo Exposition <b>und</b> Höhe zu einem genannten Lawinenproblem passen (Kernzone). Für Hänge außerhalb rechnen der Lawinen-Check und der Routen-Check – wie die Grafische Reduktionsmethode des SLF – mit einer Stufe weniger. Nennt der Bericht für eine Höhenlage gar kein Problem, gilt seine Stufe dort unverändert. Nicht vergessen: Auch außerhalb der Kernzone ist man nicht sicher, nur weniger gefährdet.</p>
   </>],
   ['Wie entsteht ein Schneebrett?', 'schneebrett schwachschicht entstehung auslöser bruch', <>
     <SlabDiagram />
@@ -320,11 +320,11 @@ export const AVALANCHE_SECTIONS: [string, string, ReactNode][] = [
         <thead><tr><th>Faktor</th><th>So berücksichtigt</th></tr></thead>
         <tbody>
           <tr><td>Gefahrenstufe</td><td>Bericht für den Tourtag, nach Höhenstufen; Vor-/Nachmittag zur Durchgangszeit</td></tr>
-          <tr><td>Hangneigung, Exposition</td><td>Höhenmodell (ca. 10–30 m), steilster Punkt im Umkreis von 20 m</td></tr>
+          <tr><td>Hangneigung, Exposition</td><td>Höhenmodell, einheitliches Raster von ca. 13 m für Karte und Tourencheck; steilster Punkt im Umkreis von 20 m</td></tr>
           <tr><td>Stufe 1</td><td>keine Grenzneigung; Hänge über 40° (extrem steil laut EAWS) außerhalb des Waldes als Grenzbereich</td></tr>
           <tr><td>Waldgrenze</td><td>je Warnregion aus Wald und Höhenmodell bestimmt (Voralpen ca. 1550–1800 m, Zentralalpen bis 2300 m)</td></tr>
           <tr><td>Lawinengelände</td><td>unabhängig vom Bericht: offene Hänge 30–60° als mögliche Anrissgebiete, Sturzbahn und Auslauf mit α 28°/22°</td></tr>
-          <tr><td>Kernzonen</td><td>Expositionen und Höhen der Lawinenprobleme: eine Stufe strenger</td></tr>
+          <tr><td>Kernzonen</td><td>Stufe des Berichts in den Expositionen und Höhen der Lawinenprobleme, außerhalb eine Stufe weniger (SLF)</td></tr>
           <tr><td>Auslauf</td><td>Pauschalgefälle α 28°/22° ab wirksamer Stufe 3</td></tr>
           <tr><td>Wald</td><td>OpenStreetMap: zu steil im Wald blasser und getrennt gemeldet; Anriss im Wald nur große Lawinen</td></tr>
           <tr><td>Fels über 60°</td><td>grau, keine Schneebrett-Anrissgebiete</td></tr>

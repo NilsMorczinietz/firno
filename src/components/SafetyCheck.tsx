@@ -14,7 +14,7 @@ import { slopeAlong, horizonsAlong, elevationsFor, type SlopeStats, type Horizon
 import { avalancheAlong, relativeHeight, avTitle, type AvHit } from '../lib/avalancheData';
 import { avFeaturesAlong } from '../services/avalancheData';
 import { dur, clock, meters, temp, num, dateLong } from '../lib/format';
-import { regionAt, levelForRange, DANGER, PROBLEMS, type RegionBulletin } from '../services/avalanche';
+import { regionAt, regionsAt, levelForRange, DANGER, PROBLEMS, type RegionBulletin } from '../services/avalanche';
 import { useTourBulletin, useDangerClimate } from './tourBulletin';
 import { treelineFor } from '../lib/treeline';
 import { riskParams, riskSpans, runoutSpans, judge, suitableLevel, EXTREME, hasPeriods, periodAt, problemHits, ASPECTS, ASPECT_DE, aspectIndex, type RunoutInfo, type RiskParams } from '../lib/risk';
@@ -128,23 +128,24 @@ export function useSafetyCheck(i: SafetyInput) {
     return () => { alive = false; clearTimeout(t); };
   }, [a, top]);
 
-  // Warning regions and protected areas along the whole route (not just at the start)
+  // Warning region of every route sample (each section is judged with the bulletin of its own region) and protected
+  // areas along the whole route
+  const [sampleRegions, setSampleRegions] = useState<(string | null)[] | null>(null);
   const [routeRegions, setRouteRegions] = useState<{ id: string; name: string }[]>([]);
   const [protectedHits, setProtectedHits] = useState<{ name: string; from: number; to: number }[]>([]);
   const [vfHits, setVfHits] = useState<ReturnType<typeof viaFerrataAlong>>([]);
   useEffect(() => {
-    setRouteRegions([]); setProtectedHits([]); setVfHits([]);
+    setSampleRegions(null); setRouteRegions([]); setProtectedHits([]); setVfHits([]);
     if (!slopes) return;
     let alive = true;
     const smp = slopes.samples;
-    const step = Math.max(1, Math.floor(smp.length / 40));
-    const pick = smp.filter((_, i) => i % step === 0 || i === smp.length - 1);
-    Promise.all(pick.map((q) => regionAt(q.lat, q.lon).catch(() => null))).then((rs) => {
+    regionsAt(smp).then((rs) => {
       if (!alive) return;
       const seen = new Map<string, { id: string; name: string }>();
       for (const r of rs) if (r && !seen.has(r.id)) seen.set(r.id, r);
+      setSampleRegions(rs.map((r) => r?.id ?? null));
       setRouteRegions([...seen.values()]);
-    });
+    }).catch(() => {});
     setProtectedHits(protectedAreasAlong(smp));
     setVfHits(viaFerrataAlong(smp));
     return () => { alive = false; };
@@ -201,32 +202,62 @@ export function useSafetyCheck(i: SafetyInput) {
   const usual = !bulletin && climate ? dangerOutlook(climate).typical : null;
   const params = useMemo(() => (bulletin && bulletin.maxLevel > 0 ? riskParams(bulletin)
     : usual ? { bands: [{ level: usual, lo: -1e4, hi: 1e4 }], core: [], maxLevel: usual } : null), [bulletin, usual]);
+  // Bulletin per route sample: the one of the sample's warning region; samples outside all regions (or whose region
+  // has no bulletin) use the highest-rated bulletin of the route.
+  const sampleBulletins = useMemo(() => {
+    if (!slopes || !bulletin) return null;
+    return slopes.samples.map((_, k) => {
+      const id = sampleRegions?.[k];
+      const b = id ? tb.byRegion.get(id) : undefined;
+      return b && b.maxLevel > 0 ? b : bulletin;
+    });
+  }, [slopes, bulletin, sampleRegions, tb.byRegion]);
   // Morning/afternoon: many bulletins (esp. in spring) rate the afternoon higher. Each slope is judged with the part
   // of the day in which the route passes it (walking time forecast).
   const periods = useMemo(() => {
-    if (!bulletin || bulletin.maxLevel === 0 || !hasPeriods(bulletin) || !pred || !slopes) return null;
-    const am = riskParams(bulletin, 'earlier'), pm = riskParams(bulletin, 'later');
-    const per = slopes.samples.map((q) => periodAt(start + timeAtDistance(pred, q.d) * 1000));
-    return { am, pm, per, pAt: (k: number): RiskParams => (per[k] === 'earlier' ? am : pm) };
-  }, [bulletin, pred, slopes, start]);
-  const pAt = useMemo(() => (periods ? periods.pAt : params ? () => params : null), [periods, params]);
+    if (!sampleBulletins || !sampleBulletins.some(hasPeriods) || !pred || !slopes) return null;
+    return { per: slopes.samples.map((q) => periodAt(start + timeAtDistance(pred, q.d) * 1000)) };
+  }, [sampleBulletins, pred, slopes, start]);
+  // Parameters per bulletin and part of the day (computed once per bulletin, not per sample)
+  const paramsOf = useMemo(() => {
+    const cache = new Map<RegionBulletin, { all: RiskParams; earlier: RiskParams; later: RiskParams; split: boolean }>();
+    return (b: RegionBulletin) => {
+      let c = cache.get(b);
+      if (!c) { const split = hasPeriods(b); c = { all: riskParams(b), earlier: split ? riskParams(b, 'earlier') : riskParams(b), later: split ? riskParams(b, 'later') : riskParams(b), split }; cache.set(b, c); }
+      return c;
+    };
+  }, []);
+  /** Parameters for sample k and a stable key for grouping (bulletin region + part of the day). */
+  const pKey = useMemo(() => {
+    if (sampleBulletins) return (k: number): { p: RiskParams; key: string } => {
+      const b = sampleBulletins[k], c = paramsOf(b);
+      const part = periods && c.split ? periods.per[k] : 'all';
+      return { p: part === 'all' ? c.all : c[part], key: `${b.regionId}|${b.validFrom}|${part}` };
+    };
+    return params ? () => ({ p: params, key: 'usual' }) : null;
+  }, [sampleBulletins, paramsOf, periods, params]);
+  const pAt = useMemo(() => (pKey ? (k: number) => pKey(k).p : null), [pKey]);
   const inForest = useMemo(() => (forest ? (k: number) => forest[k] === true : () => false), [forest]);
   const spans = useMemo(() => (pAt && slopes ? riskSpans(slopes.samples, pAt, 60, inForest) : []), [pAt, slopes, inForest]);
-  // Runout zones: does the route lie below a slope that is critical today? (computed in the worker, ~1 s)
+  // Runout zones: does the route lie below a slope that is critical today? (computed in the worker, ~1 s) – grouped by
+  // bulletin and part of the day, each group with its own parameters
   const [runHits, setRunHits] = useState<(RunoutInfo | null)[] | null>(null);
   useEffect(() => {
     setRunHits(null);
-    if (!params || !slopes) return;
+    if (!pKey || !slopes) return;
     let alive = true;
     const smp = slopes.samples;
+    const groups = new Map<string, { p: RiskParams; idx: number[] }>();
+    smp.forEach((_, k) => { const { p, key } = pKey(k); const g = groups.get(key); if (g) g.idx.push(k); else groups.set(key, { p, idx: [k] }); });
     const timeout = new Promise<null>((r) => setTimeout(() => r(null), 25000));
-    // with a morning/afternoon split: both runout fields, each point with the one valid when it is passed
-    const calc = periods
-      ? Promise.all([runoutAt(smp, periods.am), runoutAt(smp, periods.pm)]).then(([am, pm]) => smp.map((_, k) => (periods.per[k] === 'earlier' ? am[k] : pm[k])))
-      : runoutAt(smp, params);
+    const calc = Promise.all([...groups.values()].map((g) => runoutAt(g.idx.map((k) => smp[k]), g.p).then((h) => ({ g, h })))).then((res) => {
+      const out: (RunoutInfo | null)[] = smp.map(() => null);
+      for (const { g, h } of res) g.idx.forEach((k, j) => { out[k] = h[j]; });
+      return out;
+    });
     Promise.race([calc, timeout]).then((h) => alive && setRunHits(h ?? smp.map(() => null))).catch(() => alive && setRunHits(smp.map(() => null)));
     return () => { alive = false; };
-  }, [params, periods, slopes]);
+  }, [pKey, slopes]);
   const runSpans = useMemo(() => {
     if (!pAt || !slopes || !runHits) return [];
     const smp = slopes.samples;
@@ -241,10 +272,10 @@ export function useSafetyCheck(i: SafetyInput) {
       kind: 'slope' as const, cls: x.cls, path: x.path, d: x.from, at: mid(x.path), look: { ...mid(x.path), ele: x.ele as number | null, heading: facing(x.aspect) },
       title: `${Math.round(x.maxSlope)}° ${asp(x.aspect)}-Hang · km ${num(x.from / 1000, 1)}`,
       why: x.cls === 2
-        ? `Auf ${meters(x.ele)} steiler als ${x.limit}° – die Grenze bei Stufe ${x.level}${usual ? ' (üblich um dieses Datum)' : ''}.${x.core ? ' Kernzone: Exposition und Höhe des Lawinenproblems, daher eine Stufe mehr.' : ''}`
+        ? `Auf ${meters(x.ele)} steiler als ${x.limit}° – die Grenze bei Stufe ${x.level}${usual ? ' (üblich um dieses Datum)' : ''}.${x.core ? ' In der Kernzone des Lawinenproblems.' : x.outside ? ` Außerhalb der Kernzone, daher eine Stufe weniger als im Bericht (${x.base}).` : ''}`
         : x.forest ? `Auf ${meters(x.ele)} steiler als ${x.limit}° (Stufe ${x.level}), laut OpenStreetMap aber im Wald. Dichter Wald hält die Schneedecke – lichter Wald, Schneisen und Lichtungen nicht. Vor Ort prüfen.`
         : x.level <= 1 ? `Auf ${meters(x.ele)} extrem steil (über ${x.limit}°). Bei Stufe 1 sind Lawinen dort vereinzelt möglich – meist kleine Rutsche, die aber mitreißen und abstürzen lassen können.`
-        : `Auf ${meters(x.ele)} knapp unter der Grenze von ${x.limit}° bei Stufe ${x.level}${usual ? ' (üblich um dieses Datum)' : ''}${x.core ? ', Kernzone' : ''} – Steilstufen vor Ort prüfen.`,
+        : `Auf ${meters(x.ele)} knapp unter der Grenze von ${x.limit}° bei Stufe ${x.level}${usual ? ' (üblich um dieses Datum)' : ''}${x.core ? ', Kernzone' : x.outside ? `, außerhalb der Kernzone (Bericht ${x.base})` : ''} – Steilstufen vor Ort prüfen.`,
     }));
     const run = runSpans.map((x) => ({
       kind: 'run' as const, cls: x.cls, path: x.path, d: x.from, at: mid(x.path), src: x.worst.lat != null && x.worst.lon != null ? { lat: x.worst.lat, lon: x.worst.lon } : null,
@@ -343,9 +374,17 @@ export function useSafetyCheck(i: SafetyInput) {
       const trend = bulletin.trend === 'decreasing' ? ' Tendenz: abnehmend.' : bulletin.trend === 'increasing' ? ' Tendenz: zunehmend.' : bulletin.trend === 'steady' ? ' Tendenz: gleichbleibend.' : '';
       checks.push({ kind: 'warn', icon: <ShieldAlert size={16} />, text: `Noch kein Bericht – vorläufig Stufe ${rl}`, more: `Der Bericht für ${tourDay} erscheint am Vorabend gegen 17 Uhr. Bis dahin gilt der aktuelle als Orientierung. ${details.join(' ')}${trend}` });
     }
-    if (slopes && i.condition !== 'schneefrei') { const c = problemCheck(bulletin, slopes.samples, periods?.per ?? null); if (c) checks.push(c); }
-    if (periods) {
-      const am = periods.am.maxLevel, pm = periods.pm.maxLevel;
+    if (slopes && i.condition !== 'schneefrei') {
+      // each bulletin only for the route sections in its region
+      for (const b of routeBulletins.length ? routeBulletins : [bulletin]) {
+        const idx = slopes.samples.map((_, k) => k).filter((k) => !sampleBulletins || sampleBulletins[k] === b);
+        if (!idx.length) continue;
+        const c = problemCheck(b, idx.map((k) => slopes.samples[k]), periods ? idx.map((k) => periods.per[k]) : null, routeBulletins.length > 1);
+        if (c) checks.push(c);
+      }
+    }
+    if (periods && hasPeriods(bulletin)) {
+      const am = paramsOf(bulletin).earlier.maxLevel, pm = paramsOf(bulletin).later.maxLevel;
       const pmOnRoute = periods.per.some((x) => x === 'later'), amOnRoute = periods.per.some((x) => x === 'earlier');
       if (am !== pm) checks.push({
         kind: pm > am && pmOnRoute ? 'warn' : 'info', icon: <Clock size={16} />,
@@ -354,12 +393,12 @@ export function useSafetyCheck(i: SafetyInput) {
       });
     }
     const levels = new Set(routeBulletins.map((b) => b.maxLevel));
-    if (routeBulletins.length > 1 && levels.size > 1) checks.push({ kind: 'warn', icon: <ShieldAlert size={16} />, text: 'Mehrere Warnregionen mit unterschiedlicher Stufe', more: `${routeBulletins.map((b) => `${b.regionName}: Stufe ${b.maxLevel}`).join(', ')}. Der Check rechnet mit der höchsten.` });
+    if (routeBulletins.length > 1 && levels.size > 1) checks.push({ kind: 'warn', icon: <ShieldAlert size={16} />, text: 'Mehrere Warnregionen mit unterschiedlicher Stufe', more: `${routeBulletins.map((b) => `${b.regionName}: Stufe ${b.maxLevel}`).join(', ')}. Jeder Abschnitt wird mit dem Bericht seiner Region bewertet; die Übersicht oben nennt die höchste Stufe.` });
   } else if (slopes && tb.daysAhead > 0) {
     // Planned further ahead: which level does the route suit, and which level was usual at this time of year?
     const fit = suitableLevel(slopes.samples);
     checks.push({ kind: fit.level >= 3 ? 'ok' : 'warn', pin: true, icon: <ShieldAlert size={16} />, text: fit.level >= 4 ? 'Route passt bis Stufe 4' : `Route passt bis Stufe ${fit.level} (${DANGER[fit.level].label})`,
-      more: `Noch kein Lawinenbericht für ${tourDay}. Nach der Reduktionsmethode${fit.level < 4 ? ` ist ab Stufe ${fit.level + 1} die steilste Stelle (${Math.round(fit.steepest)}°) zu steil` : ' bleibt die Route unter 30°; Auslaufbereiche oberhalb beachten'}. In Kernzonen des Berichts gilt eine Stufe weniger.` });
+      more: `Noch kein Lawinenbericht für ${tourDay}. Nach der Reduktionsmethode${fit.level < 4 ? ` ist ab Stufe ${fit.level + 1} die steilste Stelle (${Math.round(fit.steepest)}°) zu steil` : ' bleibt die Route unter 30°; Auslaufbereiche oberhalb beachten'}. Das gilt für die Kernzonen des Berichts; außerhalb ist es meist eine Stufe günstiger.` });
     if (climate) {
       const o = dangerOutlook(climate);
       const years = climate.from === climate.to ? `${climate.from}` : `${climate.from}–${climate.to}`;
@@ -373,7 +412,7 @@ export function useSafetyCheck(i: SafetyInput) {
   } else if (region && report && !tb.loading) checks.push({ kind: 'warn', icon: <ShieldAlert size={16} />, text: `Kein Lawinenbericht für ${tourDay}`, more: region.name });
   if (spans.length || (bulletin && slopes && bulletin.maxLevel > 0)) {
     const bad = spans.filter((x) => x.cls === 2), edge = spans.filter((x) => x.cls === 1 && !x.forest), wood = spans.filter((x) => x.cls === 1 && x.forest);
-    const where = (list: typeof spans) => list.slice(0, 4).map((x) => `km ${num(x.from / 1000, 1)}: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}, ${meters(x.ele)}${x.core ? ', Kernzone' : ''}`).join(' · ') + (list.length > 4 ? ` · +${list.length - 4}` : '');
+    const where = (list: typeof spans) => list.slice(0, 4).map((x) => `km ${num(x.from / 1000, 1)}: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}, ${meters(x.ele)}${x.core ? ', Kernzone' : x.outside ? `, außerhalb der Kernzone: Stufe ${x.level} statt ${x.base}` : ''}`).join(' · ') + (list.length > 4 ? ` · +${list.length - 4}` : '');
     const n = (l: unknown[]) => (l.length === 1 ? '1 Stelle' : `${l.length} Stellen`);
     if (bad.length) checks.push({ kind: 'danger', icon: <TriangleAlert size={16} />, text: usual ? `${n(bad)} zu steil bei Stufe ${usual}` : `${n(bad)} zu steil für die Lawinenlage`, more: `${where(bad)}.${usual ? ` Stufe ${usual} ist um dieses Datum üblich – der Bericht am Vorabend entscheidet.` : ''} Nach der Reduktionsmethode ${lage} meiden. Rot auf der Karte.`, action: avoidAction(bad), action2: mark(bad.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang – zu steil bei Stufe ${x.level}` }))) });
     else if (edge.length && edge.every((x) => x.level <= 1)) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: `${n(edge)} extrem steil (über ${EXTREME}°)`, more: `${where(edge)}. Bei Stufe 1 gibt es keine Neigungsgrenze, laut EAWS sind Lawinen aber vereinzelt im extremen Steilgelände möglich – meist kleine Rutsche, die mitreißen können. Einzeln gehen, Absturzgefahr. Orange auf der Karte.`, action: mark(edge.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang – extrem steil` }))) });
@@ -567,7 +606,7 @@ function eleText(e?: { lower?: string; upper?: string }, regionId?: string): str
 }
 
 /** Avalanche problems of the bulletin and where the route crosses their aspects and elevations (≥ 30°). */
-function problemCheck(b: RegionBulletin, samples: SlopeStats['samples'], per: ('earlier' | 'later')[] | null): Check | null {
+function problemCheck(b: RegionBulletin, samples: SlopeStats['samples'], per: ('earlier' | 'later')[] | null, named = false): Check | null {
   const probs = b.problems.filter((p) => PROBLEM_ADVICE[p.type]);
   if (!probs.length) return null;
   const label = (t: string) => PROBLEMS[t]?.label ?? t;
@@ -587,7 +626,7 @@ function problemCheck(b: RegionBulletin, samples: SlopeStats['samples'], per: ('
   const pl = names.length > 1 ? 'e' : '';
   return {
     kind: serious ? 'warn' : 'info', icon: <ShieldAlert size={16} />,
-    text: hits.length ? `Lawinenproblem${pl} auf der Route: ${names.join(', ')}` : `Lawinenproblem${pl}: ${names.join(', ')} – Route quert die Kernzone nicht`,
+    text: (hits.length ? `Lawinenproblem${pl} auf der Route: ${names.join(', ')}` : `Lawinenproblem${pl}: ${names.join(', ')} – Route quert die Kernzone nicht`) + (named ? ` (${b.regionName})` : ''),
     more: lines.map((x) => x.text).join('\n\n'),
   };
 }

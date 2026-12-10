@@ -16,6 +16,7 @@ import { judge, type RiskParams } from '../lib/risk';
 import { computeRunout } from '../lib/runout';
 import { forestMask, type LandcoverLayer } from '../lib/forest';
 import { pointInGeometry } from '../lib/geo';
+import { SLOPE_Z, slopeBias } from '../lib/slopeGrid';
 
 const DEM_URL = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';
 const T = 512;
@@ -65,30 +66,139 @@ const latOf = (gy: number, n: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 
 const mPerPx = (lat: number, z: number) => (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (T * 2 ** z);
 
 // ---------- Elevation model tiles (cached) ----------
-const demCache = new Map<string, Promise<Float32Array | null>>();
-function dem(z: number, x: number, y: number): Promise<Float32Array | null> {
+// Stored as 0.1 m steps above −1000 m in a Uint16Array (half the memory of Float32; ±0.05 m is far below the model's
+// accuracy), so more tiles fit – the z13 slope grid needs neighbour tiles for seamless edges.
+const demCache = new Map<string, Promise<Uint16Array | null>>();
+const DEM_CACHE = 48;
+function demRaw(z: number, x: number, y: number): Promise<Uint16Array | null> {
   const n = 2 ** z;
   if (y < 0 || y >= n) return Promise.resolve(null);
   x = ((x % n) + n) % n;
   const key = `${z}/${x}/${y}`;
   let p = demCache.get(key);
-  if (!p) {
-    p = (async () => {
-      const res = await fetch(DEM_URL.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)));
-      if (!res.ok) return null;
-      const bmp = await createImageBitmap(await res.blob());
-      const c = new OffscreenCanvas(bmp.width, bmp.height);
-      const ctx = c.getContext('2d', { willReadFrequently: true })!;
-      ctx.drawImage(bmp, 0, 0);
-      const src = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
-      const h = new Float32Array(bmp.width * bmp.height);
-      for (let i = 0; i < h.length; i++) h[i] = src[i * 4] * 256 + src[i * 4 + 1] + src[i * 4 + 2] / 256 - 32768;
-      return h;
-    })().catch(() => null);
-    demCache.set(key, p);
-    if (demCache.size > 24) demCache.delete(demCache.keys().next().value!);
-  }
+  if (p) { demCache.delete(key); demCache.set(key, p); return p; }
+  p = (async () => {
+    const res = await fetch(DEM_URL.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)));
+    if (!res.ok) return null;
+    const bmp = await createImageBitmap(await res.blob());
+    const c = new OffscreenCanvas(bmp.width, bmp.height);
+    const ctx = c.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(bmp, 0, 0);
+    const src = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+    const h = new Uint16Array(bmp.width * bmp.height);
+    for (let i = 0; i < h.length; i++) h[i] = Math.max(0, Math.min(65535, Math.round((src[i * 4] * 256 + src[i * 4 + 1] + src[i * 4 + 2] / 256 - 32768 + 1000) * 10)));
+    return h;
+  })().catch(() => null);
+  demCache.set(key, p);
+  if (demCache.size > DEM_CACHE) demCache.delete(demCache.keys().next().value!);
   return p;
+}
+const deci = (v: number) => v / 10 - 1000;
+/** Elevation tile in metres. */
+async function dem(z: number, x: number, y: number): Promise<Float32Array | null> {
+  const r = await demRaw(z, x, y);
+  if (!r) return null;
+  const h = new Float32Array(r.length);
+  for (let i = 0; i < r.length; i++) h[i] = deci(r[i]);
+  return h;
+}
+
+/** Elevations (m) of the global pixel window [gx0, gx0 + w) × [gy0, gy0 + h) at zoom z, across tile borders. The outer
+ *  `border` pixels may come from missing tiles (edge of the data) and are then replicated from the inside; if a tile of
+ *  the inner part is missing, null. */
+async function demWindow(z: number, gx0: number, gy0: number, w: number, h: number, border: number): Promise<Float32Array | null> {
+  const tx0 = Math.floor(gx0 / T), tx1 = Math.floor((gx0 + w - 1) / T), ty0 = Math.floor(gy0 / T), ty1 = Math.floor((gy0 + h - 1) / T);
+  const nx = tx1 - tx0 + 1;
+  const tiles = await Promise.all(Array.from({ length: nx * (ty1 - ty0 + 1) }, (_, k) => demRaw(z, tx0 + (k % nx), ty0 + Math.floor(k / nx))));
+  const ix0 = gx0 + border, ix1 = gx0 + w - 1 - border, iy0 = gy0 + border, iy1 = gy0 + h - 1 - border;
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let gx = gx0 + x, gy = gy0 + y;
+      let t = tiles[(Math.floor(gy / T) - ty0) * nx + Math.floor(gx / T) - tx0];
+      if (!t) {
+        gx = Math.max(ix0, Math.min(ix1, gx)); gy = Math.max(iy0, Math.min(iy1, gy));
+        t = tiles[(Math.floor(gy / T) - ty0) * nx + Math.floor(gx / T) - tx0];
+        if (!t) return null;
+      }
+      out[y * w + x] = deci(t[(gy - Math.floor(gy / T) * T) * T + gx - Math.floor(gx / T) * T]);
+    }
+  }
+  return out;
+}
+
+/** Horn gradient (dz/dx east, dz/dy south) of the interior of a w × h window → (w − 2) × (h − 2). */
+function hornGrid(win: Float32Array, w: number, h: number, res: number): { gx: Float32Array; gy: Float32Array } {
+  const W = w - 2, H = h - 2, r8 = 8 * res;
+  const gx = new Float32Array(W * H), gy = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    const a0 = y * w, a1 = (y + 1) * w, a2 = (y + 2) * w;
+    for (let x = 0; x < W; x++) {
+      const a = win[a0 + x], b = win[a0 + x + 1], c = win[a0 + x + 2], d = win[a1 + x], f = win[a1 + x + 2], g = win[a2 + x], hh = win[a2 + x + 1], i = win[a2 + x + 2];
+      gx[y * W + x] = (c + 2 * f + i - (a + 2 * d + g)) / r8;
+      gy[y * W + x] = (g + 2 * hh + i - (a + 2 * b + c)) / r8;
+    }
+  }
+  return { gx, gy };
+}
+
+const DEG = 180 / Math.PI;
+/** Slope (°, z13-equivalent), aspect (°, 0 = north) and elevation (m) for every pixel of the display tile z/x/y.
+ *  Zoom 12–14 are computed on the z13 reference grid (src/lib/slopeGrid.ts), the same as the route check:
+ *  z14 interpolates it, z12 averages 2 × 2 cells (keeps the area per slope class). Zoom ≤ 11 uses its own grid plus
+ *  the calibrated offset. Neighbour tiles are read, so there are no seams at tile edges. */
+interface Field { s: Float32Array; asp: Float32Array; h: Float32Array }
+async function slopeField(z: number, x: number, y: number): Promise<Field | null> {
+  const s = new Float32Array(T * T), asp = new Float32Array(T * T), hh = new Float32Array(T * T);
+  const put = (i: number, dzdx: number, dzdy: number, e: number, bias: number) => {
+    const sl = Math.atan(Math.hypot(dzdx, dzdy)) * DEG;
+    s[i] = sl > 5 ? sl + bias : sl; asp[i] = (Math.atan2(-dzdx, dzdy) * DEG + 360) % 360; hh[i] = e;
+  };
+  if (z >= SLOPE_Z + 1) {
+    // magnified: z13 gradient interpolated bilinearly (smooth class borders)
+    const k = 2 ** (z - SLOPE_Z), n = T / k;
+    const zx = Math.floor(x / k), zy = Math.floor(y / k), ox = (x - zx * k) * n, oy = (y - zy * k) * n;
+    const gx0 = zx * T + ox, gy0 = zy * T + oy;
+    const res = mPerPx(latOf(zy + 0.5, 2 ** SLOPE_Z), SLOPE_Z);
+    const W = n + 4, win = await demWindow(SLOPE_Z, gx0 - 2, gy0 - 2, W, W, 2);
+    if (!win) return null;
+    const g = hornGrid(win, W, W, res), G = W - 2; // gradient grid covers gx0 − 1 … gx0 + n
+    for (let py = 0; py < T; py++) {
+      const v = (py + 0.5) / k - 0.5 + 1, y0 = Math.max(0, Math.min(G - 2, Math.floor(v))), ay = Math.max(0, Math.min(1, v - y0));
+      for (let px = 0; px < T; px++) {
+        const u = (px + 0.5) / k - 0.5 + 1, x0 = Math.max(0, Math.min(G - 2, Math.floor(u))), ax = Math.max(0, Math.min(1, u - x0));
+        const i = y0 * G + x0;
+        const bl = (a: Float32Array, j: number, stride: number) => a[j] * (1 - ax) * (1 - ay) + a[j + 1] * ax * (1 - ay) + a[j + stride] * (1 - ax) * ay + a[j + stride + 1] * ax * ay;
+        // elevation from the window (offset 1 more than the gradient grid)
+        const e = bl(win, (y0 + 1) * W + x0 + 1, W);
+        put(py * T + px, bl(g.gx, i, G), bl(g.gy, i, G), e, 0);
+      }
+    }
+  } else if (z === SLOPE_Z - 1) {
+    // overview: z13 slopes averaged per 2 × 2 cells
+    const res = mPerPx(latOf(2 * y + 1, 2 ** SLOPE_Z), SLOPE_Z);
+    const N = 2 * T, W = N + 2, win = await demWindow(SLOPE_Z, 2 * x * T - 1, 2 * y * T - 1, W, W, 1);
+    if (!win) return null;
+    const g = hornGrid(win, W, W, res);
+    for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) {
+      let sl = 0, sx = 0, sy = 0, e = 0;
+      for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+        const q = (2 * py + j) * N + 2 * px + i;
+        sl += Math.atan(Math.hypot(g.gx[q], g.gy[q])) * DEG; sx += g.gx[q]; sy += g.gy[q];
+        e += win[(2 * py + j + 1) * W + 2 * px + i + 1];
+      }
+      const o = py * T + px;
+      s[o] = sl / 4; asp[o] = (Math.atan2(-sx, sy) * DEG + 360) % 360; hh[o] = e / 4;
+    }
+  } else {
+    // z13 itself (bias 0) or coarser overview grids (calibrated bias)
+    const res = mPerPx(latOf(y + 0.5, 2 ** z), z), bias = slopeBias(z);
+    const W = T + 2, win = await demWindow(z, x * T - 1, y * T - 1, W, W, 1);
+    if (!win) return null;
+    const g = hornGrid(win, W, W, res);
+    for (let i = 0; i < T * T; i++) put(i, g.gx[i], g.gy[i], win[(((i / T) | 0) + 1) * W + (i % T) + 1], bias);
+  }
+  return { s, asp, h: hh };
 }
 
 // ---------- Forest from the OpenFreeMap vector tiles (cached) ----------
@@ -131,7 +241,7 @@ const terCache = new Map<string, Promise<RunWin | null>>();
 /** Can the avalanche check color any slopes in this region at all? (from level 1: extremely steep slopes > 40°) */
 const canFlag = (p: RiskParams) => p.maxLevel >= 1;
 /** Can this bulletin produce an effective level ≥ 3 at all? */
-const canBe3 = (p: RiskParams) => p.maxLevel >= 3 || (p.maxLevel === 2 && p.core.length > 0);
+const canBe3 = (p: RiskParams) => p.maxLevel >= 3;
 
 /** `ov`: fixed bulletin parameters for the whole window (route check for a planned day) instead of the configured regions.
  *  `terrain`: bulletin-independent – every open 30–60° slope releases (class 2), in forest only large avalanches (1). */
@@ -177,7 +287,7 @@ function runoutWindow(zr: number, tx: number, ty: number, ov?: { key: string; pa
       const v = judge(params, s, ele, asp);
       // released in forest: only large avalanches are expected (no regular slab release)
       return v.level >= 3 && v.cls ? (wood[i] ? 1 : (v.cls as 1 | 2)) : 0;
-    }, terrain ? 2 : 1);
+    }, terrain ? 2 : 1, slopeBias(zr));
     // store compactly: slope/aspect as integers only
     const slope = new Uint8Array(W * W), aspect = new Uint8Array(W * W);
     for (let i = 0; i < W * W; i++) { slope[i] = Math.round(r.slope[i]); aspect[i] = Math.round(r.aspect[i] / 2) % 180; }
@@ -289,16 +399,12 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
       const zr = runZoom(z);
       run = await runoutWindow(zr, x >> (z - zr), y >> (z - zr));
     }
-    const [h, wood] = await Promise.all([dem(z, x, y), mode === 'risk' ? forest(z, x, y) : null]);
-    if (!h) throw new Error('Elevation data missing');
+    const [fld, wood] = await Promise.all([slopeField(z, x, y), mode === 'risk' ? forest(z, x, y) : null]);
+    if (!fld) throw new Error('Elevation data missing');
     const W = T, H = T;
     const ctx = out0.getContext('2d')!;
-    const lat = latOf(y + 0.5, n);
-    const res8 = 8 * mPerPx(lat, z);
     const out = ctx.createImageData(W, H);
     const o = out.data;
-    const tan = CLASSES.map(([deg]) => Math.tan((deg * Math.PI) / 180));
-    const tan20 = Math.tan((20 * Math.PI) / 180);
     // Region per 8×8 block (direct slope assessment)
     const BLOCK = 8, bw = Math.ceil(W / BLOCK);
     let blockRegion: (RiskRegion | null)[] = [];
@@ -321,26 +427,17 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
       return v(i) * (1 - ax) * (1 - ay) + v(i + 1) * ax * (1 - ay) + v(i + w.W) * (1 - ax) * ay + v(i + w.W + 1) * ax * ay;
     };
     for (let py = 0; py < H; py++) {
-      const y0 = py > 0 ? py - 1 : py, y2 = py < H - 1 ? py + 1 : py;
       for (let px = 0; px < W; px++) {
-        const x0 = px > 0 ? px - 1 : px, x2 = px < W - 1 ? px + 1 : px;
-        const a = h[y0 * W + x0], b = h[y0 * W + px], cc = h[y0 * W + x2];
-        const d = h[py * W + x0], f = h[py * W + x2];
-        const g = h[y2 * W + x0], hh = h[y2 * W + px], ii = h[y2 * W + x2];
-        const dzdx = (cc + 2 * f + ii - (a + 2 * d + g)) / res8;
-        const dzdy = (g + 2 * hh + ii - (a + 2 * b + cc)) / res8;
-        const s = Math.hypot(dzdx, dzdy);
-        const q = (py * W + px) * 4;
+        const i = py * W + px, deg = fld.s[i];
+        const q = i * 4;
         if (mode === 'risk') {
-          if (s >= tan20) {
+          if (deg >= 20) {
             const r = blockRegion[((py / BLOCK) | 0) * bw + ((px / BLOCK) | 0)];
             if (r) {
-              const deg = (Math.atan(s) * 180) / Math.PI;
-              const asp = (Math.atan2(-dzdx, dzdy) * 180) / Math.PI;
-              const v = judge(r.params, deg, h[py * W + px], asp);
+              const v = judge(r.params, deg, fld.h[i], fld.asp[i]);
               // level 1 (extremely steep > 40°): not in forest – steep gullies in dense forest would speckle whole ranges
-              if (v.cls && !(v.level <= 1 && wood?.[py * W + px])) {
-                const col = deg >= ROCK ? ROCK_COL : v.cls === 2 && wood?.[py * W + px] ? FOREST_COL : RISK_COL[v.cls];
+              if (v.cls && !(v.level <= 1 && wood?.[i])) {
+                const col = deg >= ROCK ? ROCK_COL : v.cls === 2 && wood?.[i] ? FOREST_COL : RISK_COL[v.cls];
                 o[q] = col[0]; o[q + 1] = col[1]; o[q + 2] = col[2]; o[q + 3] = col[3]; continue;
               }
             }
@@ -356,7 +453,7 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
           continue;
         }
         for (let ci = 0; ci < CLASSES.length; ci++) {
-          if (s >= tan[ci]) {
+          if (deg >= CLASSES[ci][0]) {
             const col = CLASSES[ci][1];
             o[q] = col[0]; o[q + 1] = col[1]; o[q + 2] = col[2]; o[q + 3] = col[3];
             break;

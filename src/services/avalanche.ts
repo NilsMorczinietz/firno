@@ -180,10 +180,36 @@ export async function loadAvalancheReport(date?: string, providers: string[] = O
 }
 
 /** Region (micro-region) at a coordinate. */
+type RegionIndex = { id: string; name: string; bbox: [number, number, number, number]; geom: GeoJSON.Geometry }[];
+let regionIndex: Promise<RegionIndex> | null = null;
+/** Regions with bounding boxes – the point-in-polygon test only runs for the few boxes that contain the point. */
+function regionsIndexed(): Promise<RegionIndex> {
+  regionIndex ??= avalancheRegions().then((fc) => fc.features.map((f) => {
+    let w = 180, s = 90, e = -180, n = -90;
+    const walk = (c: unknown): void => {
+      if (typeof (c as number[])[0] === 'number') { const [x, y] = c as number[]; if (x < w) w = x; if (x > e) e = x; if (y < s) s = y; if (y > n) n = y; }
+      else for (const cc of c as unknown[]) walk(cc);
+    };
+    walk((f.geometry as GeoJSON.Polygon | GeoJSON.MultiPolygon).coordinates);
+    return { id: String(f.properties!.id), name: String(f.properties!.name), bbox: [w, s, e, n] as [number, number, number, number], geom: f.geometry };
+  })).catch((e) => { regionIndex = null; throw e; });
+  return regionIndex;
+}
+
 export async function regionAt(lat: number, lon: number): Promise<{ id: string; name: string } | null> {
-  const fc = await avalancheRegions();
-  for (const f of fc.features) if (pointInGeometry(lon, lat, f.geometry)) return { id: String(f.properties!.id), name: String(f.properties!.name) };
-  return null;
+  return (await regionsAt([{ lat, lon }]))[0];
+}
+
+/** Warning region for many points at once (route samples). */
+export async function regionsAt(pts: { lat: number; lon: number }[]): Promise<({ id: string; name: string } | null)[]> {
+  const idx = await regionsIndexed();
+  let last: RegionIndex[number] | null = null; // consecutive route points are usually in the same region
+  return pts.map(({ lat, lon }) => {
+    const inBox = (r: RegionIndex[number]) => lon >= r.bbox[0] && lon <= r.bbox[2] && lat >= r.bbox[1] && lat <= r.bbox[3];
+    if (last && inBox(last) && pointInGeometry(lon, lat, last.geom)) return { id: last.id, name: last.name };
+    for (const r of idx) if (inBox(r) && pointInGeometry(lon, lat, r.geom)) { last = r; return { id: r.id, name: r.name }; }
+    return null;
+  });
 }
 
 /** Bulletin for a micro-region – sub-regions (AT-07-14-01) inherit from the parent entry if needed. */

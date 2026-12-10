@@ -1,5 +1,6 @@
 // Elevation model (Mapterhorn, Terrarium encoding, 512 px tiles) – query elevations and slope angle.
 
+import { SLOPE_Z } from './slopeGrid';
 import type { LatLon } from './geo';
 
 export const DEM_URL = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';
@@ -84,7 +85,7 @@ export async function slopeAround(lat: number, lon: number, r = 20): Promise<{ s
   const dLat = r / 111_320, dLon = r / (111_320 * Math.cos((lat * Math.PI) / 180));
   const pts: [number, number][] = [[lat, lon]];
   for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; pts.push([lat + Math.cos(a) * dLat, lon + Math.sin(a) * dLon]); }
-  const res = await Promise.all(pts.map(([la, lo]) => slopeAt(la, lo, 13)));
+  const res = await Promise.all(pts.map(([la, lo]) => slopeAt(la, lo, SLOPE_Z)));
   // Rock faces above ~60° hold little snow and are not release slopes (cf. runout.ts: release 30–60°) – the
   // steepest snow slope counts; only if everything around is rock, the point itself.
   let best: { slope: number; aspect: number } | null = null;

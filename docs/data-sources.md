@@ -50,10 +50,15 @@ Windy Webcams and Mapillary (API key), social media images (no open interfaces, 
 
 ## Local computations
 
-- **Slope angle:** web worker, Horn's method on Mapterhorn tiles, classes 30/35/40/45°.
+- **Slope angle:** web worker, Horn's method on Mapterhorn tiles, classes 30/35/40/45°. Reference grid = z13 (≈ 13 m baseline,
+  matching the "20 × 20 m" of the reduction method; `src/lib/slopeGrid.ts`), used by map and route check alike. Display zoom 14+
+  interpolates the z13 gradient bilinearly, z12 averages 2 × 2 z13 cells, z ≤ 11 uses its own grid plus a calibrated offset
+  (z12 +1°, z11 +2°; calibrated against z13 at Nordkette, Buchstein, Arlberg, Davos). Windows read neighbour tiles, so tile
+  edges have no seams. The DEM cache stores 0.1 m steps in a Uint16Array.
 - **Avalanche check:** same worker (`risk://`), per pixel slope, aspect (8 sectors) and elevation; region per 8×8 block via point-in-polygon.
-  Critical slope angle according to the elementary reduction method (level 2 → 40°, 3 → 35°, 4 → 30°, 5 → 25°), one level stricter in the core zones of the
-  new snow/wind slab/persistent weak layer/wet snow problems (aspect + elevation band from the bulletin); morning/afternoon = maximum.
+  Critical slope angle according to the elementary reduction method (level 2 → 40°, 3 → 35°, 4 → 30°, 5 → 25°). The published level
+  applies in the core zones (aspect + elevation of the bulletin's avalanche problems); outside them one level lower (SLF GRM folder 2022,
+  "Günstige Hanglagen"), but only in elevation bands for which the bulletin names problems at all; morning/afternoon = maximum.
   Level 1: no limit, but slopes > 40° (EAWS "extremely steep") are borderline, except inside forest.
   "treeline" = local treeline per warning region (`src/lib/treeline.json`, 1300–2300 m), generated with `npm run data:treeline`
   (`scripts/build-treeline.mjs`): OpenStreetMap forest on the elevation model (z11/z13), first 50 m band above the
@@ -61,7 +66,8 @@ Windy Webcams and Mapillary (API key), social media images (no open interfaces, 
 - **Avalanche terrain (bulletin-independent):** same worker (`avterrain://`), runout window at z12 with every open 30–60°
   cell as release (≥ 3 steep neighbours), α 28°/22°; steep forest is only drawn very faintly and does not feed runout.
   Runout windows (both modes) use a 4 km margin, so large faces are not cut off.
-- **Runout zones:** `src/lib/runout.ts` (tested). Window = tile z12 (≈ 13 m) or z11 + 2.5 km margin from 3×3 elevation tiles.
+- **Runout zones:** `src/lib/runout.ts` (tested). Window = tile z12 (≈ 13 m px) or z11 + 4 km margin from 3×3 elevation tiles;
+  the slope offset of the grid (`slopeBias`) is added before release cells are chosen.
   Release cells: 30–60°, at least 3 steep neighbors, effective level ≥ 3 according to the bulletin and `judge().cls ≥ 1`. Propagation of the
   energy line (alpha angle) via max-heap: downhill in all directions, flat/uphill only ±45° to the flow direction,
   stops when the line intersects the terrain; < 15 m drop height ignored. α 28° → class 2 (only sources „meiden“ (avoid)),

@@ -1,3 +1,4 @@
+import { SLOPE_Z } from '../lib/slopeGrid';
 import { useEffect, useState } from 'react';
 import { X, Copy, Route, Phone, Wind, Snowflake, Thermometer, Mountain, MapPinPlus } from 'lucide-react';
 import { useApp, toast, type Inspect } from '../store/app';
@@ -48,7 +49,7 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
       const e = await elevationAt(p.lat, p.lon).catch(() => null);
       if (!alive) return;
       setEle(e);
-      slopeAt(p.lat, p.lon).then((s) => alive && setSlope(s)).catch(() => {});
+      slopeAt(p.lat, p.lon, SLOPE_Z).then((s) => alive && setSlope(s)).catch(() => {});
       regionAt(p.lat, p.lon).then((r) => alive && setRegion(r)).catch(() => {});
       forecastAt(p.lat, p.lon, p.ele ?? e, ctrl.signal).then((f) => alive && setFc(f)).catch((er) => alive && setErr(friendlyError(er)));
     })();
@@ -147,7 +148,7 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
         {slope && verdict && slope.slope >= 20 ? (
           // Below the limit is a neutral fact (info), not a green all-clear
           <Alert kind={verdict.cls === 2 && !wood && slope.slope < 60 ? 'danger' : verdict.cls ? 'warn' : 'info'}>
-            <b>Lawinen-Check: {slope.slope >= 60 ? 'Fels, zu steil für eine Schneedecke' : verdict.cls === 2 ? (wood ? 'zu steil, aber im Wald' : 'meiden') : verdict.cls === 1 ? (verdict.level <= 1 ? 'extrem steil' : 'Grenzbereich') : 'unter der Neigungsgrenze'}</b> – Hang {Math.round(slope.slope)}°, {verdict.level <= 1 ? `bei Stufe 1 keine Neigungsgrenze, ab ${EXTREME}° extrem steil` : `Grenze ${verdict.limit}° bei Stufe ${verdict.level}`}{verdict.core ? ` (Bericht: Stufe ${verdict.level - 1}, in der Kernzone eine Stufe strenger)` : ''}.
+            <b>Lawinen-Check: {slope.slope >= 60 ? 'Fels, zu steil für eine Schneedecke' : verdict.cls === 2 ? (wood ? 'zu steil, aber im Wald' : 'meiden') : verdict.cls === 1 ? (verdict.level <= 1 ? 'extrem steil' : 'Grenzbereich') : 'unter der Neigungsgrenze'}</b> – Hang {Math.round(slope.slope)}°, {verdict.level <= 1 ? `bei Stufe 1 keine Neigungsgrenze, ab ${EXTREME}° extrem steil` : `Grenze ${verdict.limit}° bei Stufe ${verdict.level}`}{verdict.outside ? ` (Bericht: Stufe ${verdict.base}; außerhalb der Kernzone eine Stufe weniger)` : verdict.core ? ' (Kernzone des Lawinenproblems)' : ''}.
             {verdict.core && <><br /><span className="small">Kernzone: {coreText(verdict.core, (t) => PROBLEMS[t]?.label ?? t)}</span></>}
             {verdict.cls === 2 && wood && slope.slope < 60 && <><br /><span className="small">Laut OpenStreetMap Wald: Dichter Wald verankert die Schneedecke, lichter Wald, Schneisen und Lichtungen nicht – vor Ort prüfen.</span></>}
             {slope.slope >= 60 && <><br /><span className="small">Über 60° hält sich kaum Schnee – er rutscht laufend ab. Darunter Rutsche, Eis- und Steinschlag einplanen.</span></>}

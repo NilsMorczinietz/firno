@@ -1,6 +1,7 @@
-// "Lawinen-Check": limit slope angle according to the elementary reduction method (W. Munter),
-// raised by one level in the aspects/elevation bands that the avalanche bulletin names as the
-// core zone of the avalanche problems. Pure functions – run in the worker and in the UI.
+// "Lawinen-Check": limit slope angle according to the elementary reduction method (W. Munter), with the danger level
+// adjusted by the core zones of the bulletin's avalanche problems. The published level describes the slopes in the
+// named aspects and elevations; elsewhere one level lower usually applies (SLF avalanche folder 2022, "Günstige
+// Hanglagen"; risk about six times lower outside the core zone, Winkler et al. 2021). Pure functions – worker and UI.
 
 import type { RegionBulletin } from '../services/avalanche';
 import { treelineFor } from './treeline';
@@ -14,8 +15,8 @@ export const LIMIT = [90, 90, 40, 35, 30, 25];
  *  steeper than 40°. The reduction method sets no limit, so these slopes are flagged as borderline, never as "avoid". */
 export const EXTREME = 40;
 
-/** Avalanche problems whose core zone tightens the limit (gliding snow/cornices hardly depend on slope angle). */
-const CORE_PROBLEMS = new Set(['new_snow', 'wind_slab', 'persistent_weak_layers', 'wet_snow']);
+/** "Problems" that name no aspects/elevations in the sense of a core zone. */
+const NO_ZONE = new Set(['no_distinct_avalanche_problem', 'favourable_situation']);
 
 export interface RiskBand { level: number; lo: number; hi: number }
 export interface RiskCore { mask: number; lo: number; hi: number; type: string }
@@ -38,8 +39,10 @@ export type Period = 'earlier' | 'later';
 /** Does the bulletin rate morning and afternoon differently (typical for spring: wet snow in the afternoon)? */
 export const hasPeriods = (b: Pick<RegionBulletin, 'ratings' | 'problems'>): boolean =>
   b.ratings.some((r) => r.period === 'earlier' || r.period === 'later') || b.problems.some((p) => p.period === 'earlier' || p.period === 'later');
-/** Morning ("earlier") or afternoon ("later") of the bulletin for a point in time – the warning services split at noon. */
-export const periodAt = (t: number): Period => (new Date(t).getHours() < 12 ? 'earlier' : 'later');
+/** Morning ("earlier") or afternoon ("later") of the bulletin for a point in time – the warning services split at noon
+ *  local Alpine time (independent of the device's time zone). */
+const ALPS_HOUR = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Zurich' });
+export const periodAt = (t: number): Period => (Number(ALPS_HOUR.format(t)) < 12 ? 'earlier' : 'later');
 
 /** Bulletin → parameters. Without `period` morning and afternoon are merged conservatively (the higher value in each
  *  case); with `period` only the ratings and problems valid all day or in that part of the day count. */
@@ -50,7 +53,7 @@ export function riskParams(b: RegionBulletin, period?: Period): RiskParams {
     level: r.level, lo: bound(r.elevation?.lower, b.regionId, b.provider, -1e4), hi: bound(r.elevation?.upper, b.regionId, b.provider, 1e4),
   }));
   const maxLevel = period && ratings.length ? Math.max(...ratings.map((r) => r.level)) : b.maxLevel;
-  const core: RiskCore[] = b.problems.filter((p) => CORE_PROBLEMS.has(p.type) && inPeriod(p)).map((p) => {
+  const core: RiskCore[] = b.problems.filter((p) => !NO_ZONE.has(p.type) && inPeriod(p)).map((p) => {
     let mask = 0;
     for (const a of p.aspects) { const i = ASPECTS.indexOf(a as (typeof ASPECTS)[number]); if (i >= 0) mask |= 1 << i; }
     if (!p.aspects.length) mask = 255;
@@ -59,11 +62,16 @@ export function riskParams(b: RegionBulletin, period?: Period): RiskParams {
   return { bands, core, maxLevel };
 }
 
-/** Danger level at an elevation (without core zone). */
+/** Rating band at an elevation (the highest matching one); without bands the maximum level for all elevations. */
+export function bandAt(p: RiskParams, ele: number): RiskBand {
+  let best: RiskBand | null = null;
+  for (const r of p.bands) if (ele >= r.lo && ele < r.hi && (!best || r.level > best.level)) best = r;
+  return best ?? { level: p.maxLevel, lo: -1e4, hi: 1e4 };
+}
+
+/** Danger level at an elevation as published (without the core-zone adjustment). */
 export function levelAt(p: RiskParams, ele: number): number {
-  let lvl = 0;
-  for (const r of p.bands) if (ele >= r.lo && ele < r.hi && r.level > lvl) lvl = r.level;
-  return lvl || p.maxLevel;
+  return bandAt(p, ele).level || p.maxLevel;
 }
 
 /** Is the point in a core zone? Returns the first matching problem. */
@@ -73,17 +81,29 @@ export function coreAt(p: RiskParams, ele: number, aspect: number): RiskCore | n
   return null;
 }
 
-export interface RiskVerdict { level: number; core: RiskCore | null; limit: number; cls: 0 | 1 | 2 }
+/** level: effective level; base: published level of the elevation band; core: matching problem; outside: one level
+ *  lower because the slope lies outside the aspects/elevations the bulletin names for this band. */
+export interface RiskVerdict { level: number; base: number; core: RiskCore | null; outside: boolean; limit: number; cls: 0 | 1 | 2 }
+
+/** Effective level and core zone at a point (slope ≥ 20°; flatter terrain has no meaningful aspect). */
+export function levelFor(p: RiskParams, slope: number, ele: number, aspect: number): Pick<RiskVerdict, 'level' | 'base' | 'core' | 'outside'> {
+  const band = bandAt(p, ele);
+  const base = band.level || p.maxLevel;
+  const core = slope >= 20 ? coreAt(p, ele, aspect) : null;
+  // Reduce only if the bulletin names problems for this elevation band at all – a band rated without problems
+  // (or a bulletin without problems) applies as published. Never below level 1.
+  const named = p.core.some((c) => c.lo < band.hi && c.hi > band.lo);
+  const outside = slope >= 20 && !core && named && base > 1;
+  return { level: outside ? base - 1 : base, base, core, outside };
+}
 
 /** Rating of a point: cls 2 = avoid according to the method, 1 = borderline (up to 5° below), 0 = not critical. */
 export function judge(p: RiskParams, slope: number, ele: number, aspect: number): RiskVerdict {
-  const base = levelAt(p, ele);
-  const core = slope >= 20 ? coreAt(p, ele, aspect) : null;
-  const level = Math.min(5, base + (core ? 1 : 0));
-  if (level <= 1) return { level, core, limit: EXTREME, cls: level === 1 && slope >= EXTREME ? 1 : 0 };
-  const limit = LIMIT[level] ?? 90;
+  const l = levelFor(p, slope, ele, aspect);
+  if (l.level <= 1) return { ...l, limit: EXTREME, cls: l.level === 1 && slope >= EXTREME ? 1 : 0 };
+  const limit = LIMIT[l.level] ?? 90;
   const cls = slope >= limit ? 2 : slope >= limit - 5 ? 1 : 0;
-  return { level, core, limit, cls };
+  return { ...l, limit, cls };
 }
 
 /** Short text for the core zone, e.g. "Triebschnee · N, NO, O · ab 2000 m". */
@@ -95,6 +115,8 @@ export function coreText(c: RiskCore, label: (t: string) => string): string {
 
 export interface RiskSpan {
   from: number; to: number; cls: 1 | 2; maxSlope: number; aspect: number; ele: number; limit: number; level: number; core: boolean;
+  /** published level, and whether the worst spot lies outside the bulletin's core zone (level − 1) */
+  base: number; outside: boolean;
   /** Too steep only inside forest (OpenStreetMap): shown as borderline (cls 1), reported separately. */
   forest: boolean;
   path: { lat: number; lon: number }[];
@@ -128,10 +150,10 @@ export function riskSpans(samples: RouteSample[], p: RiskParams | ((i: number) =
       cur.to = s.d; tail = null; cur.path.push({ lat: s.lat, lon: s.lon });
       if (cls === 2) cur.cls = 2;
       if (wood) cur.forest = true;
-      if (s.slope > cur.maxSlope) Object.assign(cur, { maxSlope: s.slope, aspect: s.aspect, ele: s.ele!, limit: v.limit, level: v.level, core: !!v.core });
+      if (s.slope > cur.maxSlope) Object.assign(cur, { maxSlope: s.slope, aspect: s.aspect, ele: s.ele!, limit: v.limit, level: v.level, core: !!v.core, base: v.base, outside: v.outside });
     } else {
       close();
-      cur = { from: s.d, to: s.d, cls, maxSlope: s.slope, aspect: s.aspect, ele: s.ele!, limit: v.limit, level: v.level, core: !!v.core, forest: wood, path: prev ? [{ lat: prev.lat, lon: prev.lon }, { lat: s.lat, lon: s.lon }] : [{ lat: s.lat, lon: s.lon }] };
+      cur = { from: s.d, to: s.d, cls, maxSlope: s.slope, aspect: s.aspect, ele: s.ele!, limit: v.limit, level: v.level, core: !!v.core, base: v.base, outside: v.outside, forest: wood, path: prev ? [{ lat: prev.lat, lon: prev.lon }, { lat: s.lat, lon: s.lon }] : [{ lat: s.lat, lon: s.lon }] };
     }
     prev = s;
   });

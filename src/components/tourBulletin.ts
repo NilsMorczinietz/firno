@@ -8,9 +8,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { loadAvalancheReport, bulletinFor, providerOf, dangerClimate, type AvalancheReport, type RegionBulletin, type DangerClimate } from '../services/avalanche';
 
 export type BulletinMode = 'valid' | 'estimate' | 'none';
-export interface TourBulletin { mode: BulletinMode; bulletins: RegionBulletin[]; loading: boolean; daysAhead: number }
+export interface TourBulletin {
+  mode: BulletinMode; bulletins: RegionBulletin[]; loading: boolean; daysAhead: number;
+  /** Bulletin per route region ID (each section of the route is judged with the bulletin of its own region) */
+  byRegion: Map<string, RegionBulletin>;
+}
 
 const DAY = 86400_000;
+const NONE: Map<string, RegionBulletin> = new Map();
 const localDay = (t: number) => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
 
 /** Does the bulletin cover the tour (its start time, at the latest 10:00 of the tour day)? */
@@ -24,32 +29,39 @@ export function coversTour(b: RegionBulletin, tourStart: number): boolean {
 
 export function useTourBulletin(regionIds: string[], date: string, tourStart: number, report: AvalancheReport | null): TourBulletin {
   const key = regionIds.join(',');
-  const current = useMemo(() => uniq(regionIds.map((id) => bulletinFor(report, id))), [key, report]); // eslint-disable-line react-hooks/exhaustive-deps
+  const currentMap = useMemo(() => byId(regionIds, (id) => bulletinFor(report, id)), [key, report]); // eslint-disable-line react-hooks/exhaustive-deps
+  const current = useMemo(() => uniq([...currentMap.values()]), [currentMap]);
   const today = localDay(Date.now());
   const daysAhead = Math.round((Date.parse(date) - Date.parse(today)) / DAY);
   const currentOk = current.length > 0 && current.every((b) => coversTour(b, tourStart));
   // Another day than the loaded report: today/tomorrow (if published) or a past day from the archive
   const fetchable = !currentOk && regionIds.length > 0 && (daysAhead < 0 ? date >= '2021-11-01' : daysAhead <= 1);
-  const [other, setOther] = useState<{ date: string; key: string; list: RegionBulletin[] } | null>(null);
+  const [other, setOther] = useState<{ date: string; key: string; list: RegionBulletin[]; map: Map<string, RegionBulletin> } | null>(null);
   useEffect(() => {
     if (!fetchable || (other && other.date === date && other.key === key)) return;
     let alive = true;
     const provs = [...new Set(regionIds.map(providerOf))];
-    loadAvalancheReport(date, provs).then((r) => alive && setOther({ date, key, list: uniq(regionIds.map((id) => bulletinFor(r, id))) }))
-      .catch(() => alive && setOther({ date, key, list: [] }));
+    loadAvalancheReport(date, provs).then((r) => { if (!alive) return; const map = byId(regionIds, (id) => bulletinFor(r, id)); setOther({ date, key, list: uniq([...map.values()]), map }); })
+      .catch(() => alive && setOther({ date, key, list: [], map: new Map() }));
     return () => { alive = false; };
   }, [fetchable, date, key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (currentOk) return { mode: 'valid', bulletins: current, loading: false, daysAhead };
+  if (currentOk) return { mode: 'valid', bulletins: current, loading: false, daysAhead, byRegion: currentMap };
   if (fetchable) {
-    const got = other && other.date === date && other.key === key ? other.list : null;
-    if (!got) return { mode: 'none', bulletins: [], loading: true, daysAhead };
-    if (got.length && got.every((b) => coversTour(b, tourStart))) return { mode: 'valid', bulletins: got, loading: false, daysAhead };
+    const got = other && other.date === date && other.key === key ? other : null;
+    if (!got) return { mode: 'none', bulletins: [], loading: true, daysAhead, byRegion: NONE };
+    if (got.list.length && got.list.every((b) => coversTour(b, tourStart))) return { mode: 'valid', bulletins: got.list, loading: false, daysAhead, byRegion: got.map };
   }
   // Tour day after the newest bulletin: up to 3 days as an estimate
   const newest = current.length ? Math.max(...current.map((b) => Date.parse(b.validTo))) : NaN;
-  if (current.length && daysAhead >= 0 && Number.isFinite(newest) && tourStart - newest <= 3 * DAY) return { mode: 'estimate', bulletins: current, loading: false, daysAhead };
-  return { mode: 'none', bulletins: [], loading: false, daysAhead };
+  if (current.length && daysAhead >= 0 && Number.isFinite(newest) && tourStart - newest <= 3 * DAY) return { mode: 'estimate', bulletins: current, loading: false, daysAhead, byRegion: currentMap };
+  return { mode: 'none', bulletins: [], loading: false, daysAhead, byRegion: NONE };
+}
+
+function byId(ids: string[], get: (id: string) => RegionBulletin | null): Map<string, RegionBulletin> {
+  const m = new Map<string, RegionBulletin>();
+  for (const id of ids) { const b = get(id); if (b) m.set(id, b); }
+  return m;
 }
 
 function uniq(list: (RegionBulletin | null)[]): RegionBulletin[] {

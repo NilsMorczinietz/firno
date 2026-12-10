@@ -125,12 +125,15 @@ function spread(g: DemGrid, release: Uint8Array, minCode: number, alphaDeg: numb
   return { E, src };
 }
 
-/** `largeFrom`: lowest release class that also feeds the runout of large avalanches (α 22°) – 1 by default; the
+/** `slopeBias`: degrees added to the slopes of this grid (calibration to the z13 reference, see slopeGrid.ts).
+ *  `largeFrom`: lowest release class that also feeds the runout of large avalanches (α 22°) – 1 by default; the
  *  bulletin-independent terrain map uses 2, so steep forest only shows as such and does not hatch whole valleys. */
-export function computeRunout(g: DemGrid, classify: ReleaseClassifier, largeFrom: 1 | 2 = 1): RunoutResult {
+export function computeRunout(g: DemGrid, classify: ReleaseClassifier, largeFrom: 1 | 2 = 1, slopeBias = 0): RunoutResult {
   const { h, W, H } = g;
   const N = W * H;
   const { slope, aspect } = slopeAspect(g);
+  // coarse grids flatten steep terrain: shift to the z13 reference scale (src/lib/slopeGrid.ts)
+  if (slopeBias) for (let i = 0; i < N; i++) if (slope[i] > 5) slope[i] += slopeBias;
   // Determine release cells; isolated steep pixels (embankments, measurement noise) don't count
   const steep = new Uint8Array(N);
   for (let i = 0; i < N; i++) steep[i] = slope[i] >= REL_MIN && slope[i] <= REL_MAX ? 1 : 0;
