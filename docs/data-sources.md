@@ -52,8 +52,8 @@ Windy Webcams and Mapillary (API key), social media images (no open interfaces, 
 ## Local computations
 
 - **Slope angle:** web worker, Horn's method on Mapterhorn tiles, classes 30/35/40/45°. Reference grid = z13 (≈ 13 m baseline,
-  matching the "20 × 20 m" of the reduction method; `src/lib/slopeGrid.ts`), used by map and route check alike. Display zoom 14+
-  interpolates the z13 gradient bilinearly, z12 averages 2 × 2 z13 cells, z ≤ 11 uses its own grid plus a calibrated offset
+  matching the "20 × 20 m" of the reduction method; `src/lib/slopeGrid.ts`), used by map (zoom 13–14) and route check alike.
+  Display zoom 14 interpolates the z13 gradient bilinearly; the overview zooms 11–12 use their own grid plus a calibrated offset
   (z12 +1°, z11 +2°; calibrated against z13 at Nordkette, Buchstein, Arlberg, Davos). Windows read neighbour tiles, so tile
   edges have no seams. The DEM cache stores 0.1 m steps in a Uint16Array.
 - **Avalanche check:** same worker (`risk://`), per pixel slope, aspect (8 sectors) and elevation; region per 8×8 block via point-in-polygon.

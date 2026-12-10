@@ -145,9 +145,9 @@ function hornGrid(win: Float32Array, w: number, h: number, res: number): { gx: F
 
 const DEG = 180 / Math.PI;
 /** Slope (°, z13-equivalent), aspect (°, 0 = north) and elevation (m) for every pixel of the display tile z/x/y.
- *  Zoom 12–14 are computed on the z13 reference grid (src/lib/slopeGrid.ts), the same as the route check:
- *  z14 interpolates it, z12 averages 2 × 2 cells (keeps the area per slope class). Zoom ≤ 11 uses its own grid plus
- *  the calibrated offset. Neighbour tiles are read, so there are no seams at tile edges. */
+ *  Zoom 13–14 are computed on the z13 reference grid (src/lib/slopeGrid.ts), the same as the route check; z14
+ *  interpolates it. The overview zooms 11–12 use their own grid plus the calibrated offset. Neighbour tiles are read,
+ *  so there are no seams at tile edges. */
 interface Field { s: Float32Array; asp: Float32Array; h: Float32Array }
 async function slopeField(z: number, x: number, y: number): Promise<Field | null> {
   const s = new Float32Array(T * T), asp = new Float32Array(T * T), hh = new Float32Array(T * T);
@@ -175,24 +175,9 @@ async function slopeField(z: number, x: number, y: number): Promise<Field | null
         put(py * T + px, bl(g.gx, i, G), bl(g.gy, i, G), e, 0);
       }
     }
-  } else if (z === SLOPE_Z - 1) {
-    // overview: z13 slopes averaged per 2 × 2 cells
-    const res = mPerPx(latOf(2 * y + 1, 2 ** SLOPE_Z), SLOPE_Z);
-    const N = 2 * T, W = N + 2, win = await demWindow(SLOPE_Z, 2 * x * T - 1, 2 * y * T - 1, W, W, 1);
-    if (!win) return null;
-    const g = hornGrid(win, W, W, res);
-    for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) {
-      let sl = 0, sx = 0, sy = 0, e = 0;
-      for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
-        const q = (2 * py + j) * N + 2 * px + i;
-        sl += Math.atan(Math.hypot(g.gx[q], g.gy[q])) * DEG; sx += g.gx[q]; sy += g.gy[q];
-        e += win[(2 * py + j + 1) * W + 2 * px + i + 1];
-      }
-      const o = py * T + px;
-      s[o] = sl / 4; asp[o] = (Math.atan2(-sx, sy) * DEG + 360) % 360; hh[o] = e / 4;
-    }
   } else {
-    // z13 itself (bias 0) or coarser overview grids (calibrated bias)
+    // z13 itself (bias 0) or the overview grids z11/z12 (own grid + calibrated bias – averaging z13 would need four
+    // times the elevation data for the overview)
     const res = mPerPx(latOf(y + 0.5, 2 ** z), z), bias = slopeBias(z);
     const W = T + 2, win = await demWindow(z, x * T - 1, y * T - 1, W, W, 1);
     if (!win) return null;

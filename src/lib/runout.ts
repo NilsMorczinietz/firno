@@ -124,7 +124,7 @@ function spread(g: DemGrid, release: Uint8Array, minCode: number, alphaDeg: numb
       // energy line from the release cell over the horizontal straight-line distance (the classic α-angle geometry;
       // summing 8-neighbour steps would overstate the travel length by up to 8 % and shorten the reach)
       const ln = loss ? loss[i] + (brake![n] ? extra[k & 1] : 0) : 0;
-      const en = hs - Math.hypot(nx - sx, ny - sy) * rt - ln;
+      const dx = nx - sx, dy = ny - sy, en = hs - Math.sqrt(dx * dx + dy * dy) * rt - ln;
       if (en <= h[n] || en <= E[n]) continue;
       // Downhill in every direction; flat or uphill (opposite slope) only onwards in the flow direction
       if (h[n] >= zi) { if (di < 0) continue; const dd = Math.abs(k - di); if (Math.min(dd, 8 - dd) > 1) continue; }
