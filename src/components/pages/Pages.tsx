@@ -275,6 +275,7 @@ const SOURCES: [string, string, string, string][] = [
   ['Trinkwasser', 'OpenStreetMap-Mitwirkende', 'ODbL', 'https://www.openstreetmap.org/copyright'],
   ['Lawinen-Mikroregionen', 'EAWS / eaws-regions', 'CC0', 'https://gitlab.com/eaws/eaws-regions'],
   ['Ortssuche', 'Photon by Komoot', 'Apache 2.0 / ODbL', 'https://photon.komoot.io'],
+  ['Ortssuche (Ausweichdienst)', 'Nominatim (OpenStreetMap Foundation)', 'ODbL', 'https://nominatim.org'],
   ['Routing', 'BRouter', 'MIT', 'https://brouter.de'],
   ['Kartenbibliothek', 'MapLibre GL JS', 'BSD-3', 'https://maplibre.org'],
   ['Schrift', 'Inter (Rasmus Andersson)', 'OFL 1.1', 'https://rsms.me/inter/'],

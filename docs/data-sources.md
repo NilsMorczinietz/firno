@@ -47,6 +47,7 @@ Windy Webcams and Mapillary (API key), social media images (no open interfaces, 
 | Avalanche structures & cadastre South Tyrol | Agentur für Bevölkerungsschutz Bozen (WFS): structures by type, avalanche areas, events | `public/data/avalanche/bz/` (`-- bz`) | CC0 |
 | Protective structures Switzerland | swisstopo swissTLM3D `TLM_VERBAUUNG`, `OBJEKTART = Schutzverbauung` (avalanche **and** rockfall, not separable) | `public/data/avalanche/tlm/` (`-- tlm`); only the two layer files are range-read from the ZIP64 archive | OGD, attribution |
 | Place search | Photon (Komoot) | `photon.komoot.io/api` | ODbL |
+| Place search (fallback) | Nominatim (OSMF) | `nominatim.openstreetmap.org/search`, only if Photon has not answered after 3 s or fails; once per settled query (≥ 1.5 s pause, ≤ 1/s – no autocomplete, per the usage policy) | ODbL |
 | Routing | BRouter | `brouter.de/brouter` (profiles `hiking-mountain`, `shortest`; winter: custom profile via POST `/brouter/profile`, generated with `scripts/make_winter_profile.py`) | MIT |
 
 ## Local computations
