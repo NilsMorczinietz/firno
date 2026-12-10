@@ -7,6 +7,7 @@
 import { writeFileSync, mkdirSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import GeoJSONVT from 'geojson-vt';
 import vtpbf from 'vt-pbf';
+import { overpass } from './lib/overpass.mjs';
 
 const OUT = new URL('../public/data/', import.meta.url);
 mkdirSync(OUT, { recursive: true });
@@ -14,26 +15,7 @@ const BBOX = '47.15,9.6,47.95,13.2'; // same as pistes/emergency: Allgäu, Bavar
 
 // Memberships (relation → ways) only come with "out body"; the geometry separately as "skel geom".
 const qMembers = `[out:json][timeout:240];rel["type"="route"]["route"~"^(hiking|foot)$"](${BBOX});out body;`;
-// Overpass is often overloaded (429/502/504) → rotate through mirror servers, with a pause
-const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
-async function overpassQ(query) {
-  for (let i = 0; ; i++) {
-    const url = SERVERS[i % SERVERS.length];
-    const r = await fetch(url, { method: 'POST', headers: { 'User-Agent': 'firno-build/1.0 (data refresh script)' }, body: new URLSearchParams({ data: query }) }).catch((e) => ({ ok: false, status: e.message }));
-    let why = `HTTP ${r.status}`;
-    if (r.ok) {
-      const txt = await r.text();
-      if (txt.trimStart().startsWith('{')) {
-        const j = JSON.parse(txt);
-        if (!j.remark || !/error|timed out|out of memory/i.test(j.remark)) return j;
-        why = j.remark.slice(0, 120);
-      } else why = (/<remark>([^<]*)/.exec(txt)?.[1] ?? txt.slice(0, 120)).trim();
-    }
-    if (i >= 8) throw new Error(`Overpass → ${why}`);
-    console.log(`${new URL(url).host}: ${why}, retrying …`);
-    await new Promise((res) => setTimeout(res, 5000 + i * 5000));
-  }
-}
+const overpassQ = (q) => overpass(q);
 
 // TRAILS_CACHE=<file.json> keeps the Overpass responses (for experimenting with tile generation)
 const CACHE = process.env.TRAILS_CACHE;

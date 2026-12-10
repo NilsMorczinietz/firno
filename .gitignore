@@ -16,3 +16,4 @@ playwright-report
 docs/reference/
 *.tsbuildinfo
 functions/src/*.gen.ts
+__pycache__/

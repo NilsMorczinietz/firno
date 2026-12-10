@@ -61,20 +61,40 @@ const SHED = new Set(['shed', 'gallery', 'avalanche_gallery']);
 const NOT_AVALANCHE = new Set(['rockfall', 'gasex_storage', 'no']);
 
 /** Classifies an OpenStreetMap element. Null = not an avalanche structure (or dismantled). */
+/** Name or description says what a generically tagged object is for (barrier=fence "Lawinenverbauung", man_made=embankment
+ *  "Lawinenschutzdamm", aerialway=goods "Lawinensprenglift", tunnel=yes "Lawinengalerie", Italian "paravalanghe"). */
+const NAMED_SUPPORT = /lawinen(?:verbau|stütz|schutz(?:zaun|verbau)?\b)|schneebrücke|schneenetz|stützverbau|avalanche (?:protection|defen[cs]e)|paravalanghe/i;
+const NAMED_DAM = /lawinen(?:schutz)?(?:damm|wall|mauer|hügel|keil)|(?:sperr|auffang|ablenk|brems)damm.*lawine|bremshöcker|avalanche (?:dam|wall)|vallo paravalanghe|digue pare-avalanche/i;
+const NAMED_SHED = /lawinen(?:schutz)?galerie|lawinenschutz der|galleria paravalanghe|paravalanche/i;
+const NAMED_BLAST = /lawinen.?spreng|sprengseilbahn|sprenglift/i;
+
 export function classifyOsm(t: Record<string, string | undefined>): { k: AvKind; v: string } | null {
   if (t['demolished:man_made'] || t['removed:man_made'] || t['razed:man_made']) return null;
+  const named = `${t.name ?? ''} ${t.description ?? ''}`;
+  if (named.trim() && !t.man_made?.startsWith('avalanche') && !t.avalanche_protection && t.barrier !== 'avalanche_protection') {
+    if (t.aerialway && NAMED_BLAST.test(named)) return { k: 'blast', v: 'cable' };
+    if ((t.tunnel === 'yes' || t.tunnel === 'building_passage' || t.covered === 'yes') && NAMED_SHED.test(named)) return { k: 'shed', v: '' };
+    if ((t.man_made === 'embankment' || t.man_made === 'dyke' || t.embankment === 'yes' || t.barrier === 'wall' || t.barrier === 'retaining_wall') && NAMED_DAM.test(named)) return { k: 'dam', v: '' };
+    if (t.barrier === 'fence' && NAMED_SUPPORT.test(named)) return { k: 'support', v: /holz|wood/i.test(`${named} ${t.material ?? ''}`) ? 'wood' : '' };
+  }
   const ap = (t.avalanche_protection ?? '').trim().toLowerCase();
   if (NOT_AVALANCHE.has(ap)) return null;
-  if (t.tunnel === 'avalanche_protector' || SHED.has(ap)) return { k: 'shed', v: '' };
-  if (BLAST.has(ap) || t.man_made === 'gazex') return { k: 'blast', v: ap === 'gas_ignition' ? 'gazex' : ap || 'gazex' };
-  if (DAM.has(ap)) return { k: 'dam', v: '' };
-  const support = t.man_made === 'avalanche_protection' || t.man_made === 'snow_net' || t.barrier === 'avalanche_protection' || !!ap;
+  if (t.tunnel === 'avalanche_protector' || SHED.has(ap) || t.man_made === 'avalanche_protector' || t.barrier === 'avalanche_protector') return { k: 'shed', v: '' };
+  if (BLAST.has(ap) || t.man_made === 'gazex' || t.utility === 'snow_avalanche_control' || t['tower:type'] === 'avalanche_blasting_mast' || t.aerialway === 'avalanche') {
+    return { k: 'blast', v: ap === 'gas_ignition' ? 'gazex' : ap && BLAST.has(ap) ? ap : t.aerialway === 'avalanche' ? 'cable' : 'gazex' };
+  }
+  // dams, walls and other barriers in the runout zone (various taggings in use)
+  if (DAM.has(ap) || t.natural === 'avalanche_dam' || t.embankment === 'avalanche_dam' || t.dam === 'avalanche' || t.man_made === 'avalanche_dam'
+    || ['avalanche_dam', 'avalanche_barrier', 'avalanche_stop'].includes(t.barrier ?? '') || t.man_made === 'avalanche_barrier' || /^avalanche_(barrier|protection)$/.test(t.wall ?? '')) return { k: 'dam', v: '' };
+  // avalanche fences (common in Bavaria: barrier=fence + fence=avalanche) are supporting structures (snow rakes/bridges)
+  const fence = t.fence === 'avalanche' || t['fence:function'] === 'avalanche' || t.fence_function === 'avalanche' || /^avalanche/.test(t.fence_type ?? '');
+  const support = fence || t.man_made === 'avalanche_protection' || t.man_made === 'snow_net' || t.barrier === 'avalanche_protection' || t.barrier === 'avalanche_defence' || !!ap;
   if (support) {
     const mat = (t.material ?? '').toLowerCase();
     const v = ap === 'snow_net' || t.man_made === 'snow_net' ? 'net' : /wood|timber|holz/.test(mat) ? 'wood' : /steel|metal|iron|stahl/.test(mat) || ap === 'metal' ? 'steel' : '';
     return { k: 'support', v };
   }
-  if (t.hazard === 'avalanche') return { k: 'hazard', v: '' };
+  if (/(^|[;,]\s*)avalanche($|[;,])/.test(t.hazard ?? '')) return { k: 'hazard', v: '' };
   return null;
 }
 
@@ -102,6 +122,7 @@ export function avTitle(p: Pick<AvProps, 'k' | 'v'>): string {
     }
   }
   if (p.k === 'zone') return p.v === 'red' ? 'Rote Lawinen-Gefahrenzone' : p.v === 'yellow' ? 'Gelbe Lawinen-Gefahrenzone' : p.v === 'blue' ? 'Blaue Lawinen-Gefahrenzone' : AV_LABEL.zone;
+  if (p.k === 'blast' && p.v === 'cable') return 'Sprengseilbahn (Lawinensprengung)';
   if (p.k === 'blast') return p.v && p.v !== 'gazex' ? `Lawinensprenganlage (${p.v[0].toUpperCase()}${p.v.slice(1)})` : 'Lawinensprenganlage (Gazex o. ä.)';
   return AV_LABEL[p.k];
 }

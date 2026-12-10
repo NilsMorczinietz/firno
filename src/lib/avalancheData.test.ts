@@ -8,6 +8,30 @@ describe('classifyOsm', () => {
     expect(classifyOsm({ barrier: 'avalanche_protection', material: 'steel' })).toEqual({ k: 'support', v: 'steel' });
     expect(classifyOsm({ man_made: 'snow_net' })).toEqual({ k: 'support', v: 'net' });
     expect(classifyOsm({ avalanche_protection: 'snow_net' })).toEqual({ k: 'support', v: 'net' });
+    // taggings in use besides man_made/barrier=avalanche_protection (Bavaria mostly uses fence=avalanche)
+    expect(classifyOsm({ barrier: 'fence', fence: 'avalanche' })).toEqual({ k: 'support', v: '' });
+    expect(classifyOsm({ barrier: 'fence', 'fence:function': 'avalanche', material: 'wood' })).toEqual({ k: 'support', v: 'wood' });
+    expect(classifyOsm({ barrier: 'fence', fence_type: 'avalanche_protection' })).toEqual({ k: 'support', v: '' });
+    expect(classifyOsm({ barrier: 'avalanche_barrier' })).toEqual({ k: 'dam', v: '' });
+    expect(classifyOsm({ natural: 'avalanche_dam' })).toEqual({ k: 'dam', v: '' });
+    expect(classifyOsm({ barrier: 'wall', wall: 'avalanche_barrier' })).toEqual({ k: 'dam', v: '' });
+    expect(classifyOsm({ utility: 'snow_avalanche_control' })).toEqual({ k: 'blast', v: 'gazex' });
+    expect(classifyOsm({ aerialway: 'avalanche' })).toEqual({ k: 'blast', v: 'cable' });
+    expect(classifyOsm({ man_made: 'avalanche_protector' })).toEqual({ k: 'shed', v: '' });
+    expect(classifyOsm({ hazard: 'curves;avalanche;rock_slide' })).toEqual({ k: 'hazard', v: '' });
+    // generic tags whose name says it
+    expect(classifyOsm({ barrier: 'fence', name: 'Lawinenverbauung' })).toEqual({ k: 'support', v: '' });
+    expect(classifyOsm({ man_made: 'embankment', name: 'Lawinenschutzdamm' })).toEqual({ k: 'dam', v: '' });
+    expect(classifyOsm({ man_made: 'embankment', name: 'Sperrdamm Allerheiligenhof-Lawine' })).toEqual({ k: 'dam', v: '' });
+    expect(classifyOsm({ aerialway: 'goods', name: 'Lawinensprenglift' })).toEqual({ k: 'blast', v: 'cable' });
+    expect(classifyOsm({ highway: 'primary', tunnel: 'yes', name: 'Lawinengalerie Stelvio' })).toEqual({ k: 'shed', v: '' });
+    // … but not road barriers, memorials or torrent control
+    expect(classifyOsm({ barrier: 'lift_gate', name: 'Lawinenschranke' })).toBeNull();
+    expect(classifyOsm({ historic: 'memorial', name: 'Gedenkstein Lawinenopfer 1976' })).toBeNull();
+    expect(classifyOsm({ barrier: 'retaining_wall', name: 'Wildbachverbauung - Dosiersperren' })).toBeNull();
+    // snow (drift) fences along roads are not avalanche structures; ordinary fences neither
+    expect(classifyOsm({ man_made: 'snow_fence' })).toBeNull();
+    expect(classifyOsm({ barrier: 'fence', fence_type: 'wood' })).toBeNull();
   });
   it('recognises dams, galleries, blasting installations and hazard spots', () => {
     expect(classifyOsm({ avalanche_protection: 'dam' })?.k).toBe('dam');

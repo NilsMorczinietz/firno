@@ -5,6 +5,7 @@
 // Usage: npm run data:emergency   (run about once per season; only one part: … -- regions | emergency)
 
 import { writeFileSync, mkdirSync } from 'node:fs';
+import { overpass } from './lib/overpass.mjs';
 
 const OUT = new URL('../public/data/', import.meta.url);
 mkdirSync(OUT, { recursive: true });
@@ -99,11 +100,7 @@ async function emergency() {
     nwr["emergency"="defibrillator"](${bbox});
     nwr["amenity"="police"](${bbox});
   );out center tags;`;
-  let d;
-  for (const url of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter']) {
-    try { d = await json(url, { method: 'POST', body: new URLSearchParams({ data: q }) }); break; } catch (e) { console.warn(`${url}: ${e.message}`); }
-  }
-  if (!d) throw new Error('Overpass unreachable');
+  const d = await overpass(q);
   const features = [];
   for (const e of d.elements) {
     const t = e.tags ?? {};

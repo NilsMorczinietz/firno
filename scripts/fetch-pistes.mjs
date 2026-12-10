@@ -3,6 +3,7 @@
 // Usage: npm run data:pistes   (run about once per season)
 
 import { writeFileSync, mkdirSync } from 'node:fs';
+import { overpass } from './lib/overpass.mjs';
 
 const OUT = new URL('../public/data/', import.meta.url);
 mkdirSync(OUT, { recursive: true });
@@ -16,17 +17,7 @@ const q = `[out:json][timeout:180];(
   relation["piste:type"~"^(${TYPES})$"](${BBOX});
 );out tags geom;`;
 
-// Overpass is often overloaded (429/502/504) → up to 4 attempts with a pause
-async function overpass() {
-  for (let i = 1; ; i++) {
-    const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', headers: { 'User-Agent': 'firno-build/1.0 (data refresh script)' }, body: new URLSearchParams({ data: q }) });
-    if (r.ok) return r.json();
-    if (i >= 4) throw new Error(`Overpass → HTTP ${r.status}`);
-    console.log(`Overpass HTTP ${r.status}, retrying in ${i * 20} s …`);
-    await new Promise((res) => setTimeout(res, i * 20000));
-  }
-}
-const d = await overpass();
+const d = await overpass(q);
 
 const round = (c) => [Math.round(c[0] * 1e5) / 1e5, Math.round(c[1] * 1e5) / 1e5];
 // Douglas-Peucker (degrees, ~4 m – good enough up to zoom 16)

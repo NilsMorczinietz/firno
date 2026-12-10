@@ -41,7 +41,7 @@ Windy Webcams and Mapillary (API key), social media images (no open interfaces, 
 | Avalanche regions | EAWS regions (bundled) | `public/data/avalanche-regions.geojson` (DE-BY, all of AT, CH, IT-32-BZ; 332 regions) | CC0; source without CORS → stored in the project (`npm run data:emergency -- regions`) |
 | National borders | Natural Earth 10m (simplified) | `public/data/countries.geojson` (`… -- countries`) | public domain; emergency numbers outside the avalanche regions |
 | Emergency locations | OpenStreetMap via Overpass (bundled) | `public/data/emergency.geojson`, script `scripts/fetch-emergency.mjs` | ODbL; mountain rescue, emergency departments, helipads across the Alps in DE/AT/CH; fire brigade, police, AED in the core area only |
-| Avalanche structures | OpenStreetMap via Overpass: `man_made=avalanche_protection`/`snow_net`, `barrier=avalanche_protection`, `avalanche_protection=*`, `man_made=gazex`, `tunnel=avalanche_protector`, `hazard=avalanche` | `public/data/avalanche/osm/`, `npm run data:avalanche-osm` (48 chunks of 1°, cached 7 days) | ODbL |
+| Avalanche structures | OpenStreetMap (Geofabrik extract `alps`, filtered locally with pyosmium – `scripts/osm_extract.py`): `man_made`/`barrier=avalanche_protection`, `avalanche_protection=*`, `man_made=snow_net`/`gazex`, `tunnel=avalanche_protector`, `hazard~avalanche`, and the other taggings in use: `fence=avalanche` / `fence:function=avalanche` / `fence_type=avalanche*` (most Bavarian snow rakes), `barrier`/`man_made=avalanche_barrier`, `natural=avalanche_dam`, `wall=avalanche_*`, `utility=snow_avalanche_control`, `tower:type=avalanche_blasting_mast`, `aerialway=avalanche`. Snow (drift) fences `man_made=snow_fence` are left out (mostly along roads – they would cause false warnings). | `public/data/avalanche/osm/`, `npm run data:avalanche-osm` (extract ~2.3 GB cached 7 days; `-- --overpass` for the public mirrors) | ODbL |
 | Avalanche paths, hazard zones, events AT | WLV / BMLUK open data (GeoPackage): avalanche catchments (`EZG_LA`), hazard zone plans (`WLV_GZP_SZ_LA`, red/yellow), events (`^Lawine`) | `public/data/avalanche/wlv/`, `npm run data:avalanche-official -- wlv`; EPSG:31287 → WGS84 with BEV datum shift (proj4), checked against the WLV API (median 0 m) | data.gv.at, attribution |
 | Avalanche cadastre Bavaria | LfU Bayern: monitored and unmonitored avalanche paths | `public/data/avalanche/lfu/` (`-- lfu`) | CC BY 4.0 |
 | Avalanche structures & cadastre South Tyrol | Agentur für Bevölkerungsschutz Bozen (WFS): structures by type, avalanche areas, events | `public/data/avalanche/bz/` (`-- bz`) | CC0 |
@@ -113,3 +113,12 @@ Windy Webcams and Mapillary (API key), social media images (no open interfaces, 
   These data **only add warnings** – they never lower a slope's rating.
 - **Sun times/position:** SunCalc.
 - **Walking time:** DIN 33466 (4 km/h, 300 m/h ascent, 500 m/h descent) per 100 m segment, personal factors per gradient class.
+
+### Overpass usage
+
+overpass-api.de has permanently banned this project's IP (12/2026; the scripts used to retry failing queries for hours).
+Their message asks not to contact the admins. All scripts now go through `scripts/lib/overpass.mjs`: no overpass-api.de,
+one query at a time with ≥ 5 s between queries, at most 6 tries with long back-off, servers answering "banned"/429 are
+dropped for the run, broken servers rest 10 min. The avalanche structures (the largest query) no longer use Overpass by
+default but the Geofabrik extract. Bavaria has no open official dataset of avalanche structures (LfU publishes only the
+avalanche cadastre; ATKIS Basis-DLM only has protective galleries, `bauwerksfunktion` 1880), so OSM is the only source there.
