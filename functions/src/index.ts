@@ -3,7 +3,8 @@
 // - dailyBulletin: archives the avalanche bulletins daily (Bavaria, Vorarlberg, Tyrol)
 // - deleteAccount: deletes an account completely (data, shares, login)
 // - stations:      snow measuring stations as one cached document (stations.ts)
-// - keepWarm:      refreshes the cached feeds of alertsCH and stations in the background
+// - wx:            DWD radar and new-snow forecast: time axis and overview frames (wx.ts)
+// - keepWarm:      refreshes the cached feeds of alertsCH, stations and wx in the background
 
 import { readFileSync } from 'node:fs';
 import { initializeApp } from 'firebase-admin/app';
@@ -218,13 +219,15 @@ export { alertsCH } from './alerts-ch.js';
 
 // ---------- 6) Snow measuring stations (hosting rewrite /api/stations) ----------
 export { stations } from './stations.js';
+export { wx } from './wx.js';
 
 // ---------- 7) Keep the cached feeds fresh ----------
-// alertsCH (12 MB MeteoAlarm feed, ≈ 8 s) and stations (five upstream requests, ≈ 2 s) answer from memory; this
+// alertsCH (12 MB MeteoAlarm feed, ≈ 8 s), stations (five upstream requests, ≈ 2 s) and wx (DWD images, 1–4 s each)
+// answer from memory; this
 // refreshes that memory every 3 minutes while people plan tours, so no request has to wait for the sources. The calls go
 // through Hosting like the app's, with `warm` so the CDN does not answer them.
 export const keepWarm = onSchedule({ schedule: '*/3 5-22 * * *', timeZone: 'Europe/Berlin', region: 'europe-west1', retryCount: 0, timeoutSeconds: 60 }, async () => {
   const base = 'https://firno-de.web.app/api';
-  const res = await Promise.allSettled([`${base}/alerts-ch?warm=1`, `${base}/stations?warm=1`].map((u) => fetch(u, { headers: UA, signal: AbortSignal.timeout(50_000) })));
+  const res = await Promise.allSettled([`${base}/alerts-ch?warm=1`, `${base}/stations?warm=1`, `${base}/wx?warm=1`].map((u) => fetch(u, { headers: UA, signal: AbortSignal.timeout(50_000) })));
   res.forEach((r, i) => { if (r.status === 'rejected' || !r.value.ok) logger.warn('keepWarm failed', i, r.status === 'rejected' ? String(r.reason) : r.value.status); });
 });

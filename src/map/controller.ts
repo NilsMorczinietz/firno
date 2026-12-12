@@ -6,7 +6,7 @@ import { preconnect } from '../lib/intent';
 import maplibregl, { type Map as MLMap, type GeoJSONSource, type MapMouseEvent, type ExpressionSpecification } from 'maplibre-gl';
 import { sheetVisible } from '../lib/sheet';
 import mlcontour from 'maplibre-contour';
-import { buildStyle, DEM_TILES, CORE_BOUNDS, CONTOUR_PRE_MAXZOOM, WILDLIFE_FILTER } from './style';
+import { buildStyle, DEM_TILES, CORE_BOUNDS, CONTOUR_PRE_MAXZOOM, WILDLIFE_FILTER, BLANK_PNG } from './style';
 import { addIcons } from './icons';
 import { useApp, savedView, saveView, type LayerId } from '../store/app';
 import { decodeTrack } from '../lib/codec';
@@ -15,7 +15,8 @@ import { sunPosition } from '../lib/sun';
 import { DANGER, avalancheRegions, bulletinFor } from '../services/avalanche';
 import { riskParams, type RiskParams } from '../lib/risk';
 import { SAT_MODES, satTiles, satDates, bestDate } from '../services/satellite';
-import { wxCaps, wxImageUrl, defaultTime, type WxLayer } from '../services/dwdmaps';
+import { wxImageUrl, defaultTime, OVERVIEW, SHARP_FROM, type WxLayer } from '../services/dwdmaps';
+import { wxCaps, overviewUrl } from '../services/wxClient';
 import { loadIncidents, loadProfiles, type Incident, type SnowProfile } from '../services/observations';
 import { incidentPopup, profilePopup, webcamPopup, avalanchePopup } from './popups';
 import { avFeaturesIn } from '../services/avalancheData';
@@ -520,7 +521,8 @@ export function prefetchLayer(id: string) {
     case 'webcams': quiet(getJSON('/data/webcams.geojson', WEBCAMS_OPTS)); break;
     case 'stations': quiet(snowStations()); break;
     case 'emergency': case 'aed': quiet(emergencyData()); break;
-    case 'radar': case 'snowFc': preconnect('https://maps.dwd.de'); quiet(wxCaps(id)); break;
+    // the time axis and the first frame the layer will show
+    case 'radar': case 'snowFc': quiet(wxCaps(id).then((c) => frameBlob(overviewUrl(id, defaultTime(id, c), c.ref)))); break;
     case 'satNow': preconnect('https://gibs.earthdata.nasa.gov'); break;
     case 'avStructures': case 'avPaths': {
       if (map.getZoom() < AV_MINZOOM - 0.5) break;
@@ -642,10 +644,55 @@ function replaceRaster(id: string, tiles: string[], maxzoom?: number) {
   for (const { l } of mine) map.addLayer(l, before);
 }
 
-// ---------- DWD: radar & new-snow forecast (image for the current viewport) ----------
+// ---------- DWD: radar & new-snow forecast ----------
+// Two images per layer: the overview frame of the Alps from the wx function (CDN, instant, nothing to load when
+// panning) and, when zoomed in beyond its resolution, the sharp image of the viewport straight from the DWD on top.
+// If the function fails, the viewport image alone does the job as before.
 const WX_SRC: Record<WxLayer, string> = { radar: 'radar', snowFc: 'snowfc' };
+const OV_COORDS: Coords4 = [[OVERVIEW.w, OVERVIEW.n], [OVERVIEW.e, OVERVIEW.n], [OVERVIEW.e, OVERVIEW.s], [OVERVIEW.w, OVERVIEW.s]];
+const HIDDEN: Coords4 = [[0, 0.0001], [0.0001, 0.0001], [0.0001, 0], [0, 0]];
+type Coords4 = [[number, number], [number, number], [number, number], [number, number]];
 const R = 6378137;
 const merc = (lon: number, lat: number): [number, number] => [(lon * Math.PI * R) / 180, R * Math.log(Math.tan(Math.PI / 4 + (Math.max(-85, Math.min(85, lat)) * Math.PI) / 360))];
+const wxDirect: Record<WxLayer, boolean> = { radar: false, snowFc: false };
+const shown = new Map<string, { url: string | null; t: number | null; seq: number }>();
+
+// Loaded frames as object URLs (a few dozen, so scrubbing back and the radar loop come from memory)
+const frameBlobs = new Map<string, Promise<string | null>>();
+const frameReady = new Set<string>();
+function frameBlob(url: string): Promise<string | null> {
+  let p = frameBlobs.get(url);
+  if (p) { frameBlobs.delete(url); frameBlobs.set(url, p); return p; }
+  p = fetch(url).then(async (r) => (r.ok && (r.headers.get('content-type') ?? '').startsWith('image/') ? URL.createObjectURL(await r.blob()) : null)).catch(() => null);
+  p.then((o) => { if (o) frameReady.add(url); else frameBlobs.delete(url); }).catch(() => {});
+  frameBlobs.set(url, p);
+  if (frameBlobs.size > 40) {
+    const [k, old] = frameBlobs.entries().next().value!;
+    frameBlobs.delete(k); frameReady.delete(k);
+    // the texture is already on the GPU: the object URL can go
+    void old.then((o) => { if (o) setTimeout(() => URL.revokeObjectURL(o), 10_000); });
+  }
+  return p;
+}
+
+/** Shows an image in an image source once it is loaded (null hides it at once); false if it could not be loaded. */
+async function showImage(src: string, url: string | null, coords: Coords4 = HIDDEN, t: number | null = null): Promise<boolean> {
+  const cur = shown.get(src) ?? { url: null, t: null, seq: 0 };
+  shown.set(src, cur);
+  if (cur.url === url) return true;
+  const seq = ++cur.seq;
+  if (!url) {
+    cur.url = null; cur.t = null;
+    (map?.getSource(src) as maplibregl.ImageSource | undefined)?.updateImage({ url: BLANK_PNG, coordinates: HIDDEN });
+    return true;
+  }
+  const obj = await frameBlob(url);
+  if (seq !== cur.seq) return true; // something newer is on its way
+  if (!obj) return false;
+  cur.url = url; cur.t = t;
+  (map?.getSource(src) as maplibregl.ImageSource | undefined)?.updateImage({ url: obj, coordinates: coords });
+  return true;
+}
 
 function wxFrame(id: WxLayer, t: number) {
   if (!map) return null;
@@ -657,10 +704,10 @@ function wxFrame(id: WxLayer, t: number) {
   const cv = map.getCanvas();
   const scale = Math.min(1, 1400 / Math.max(cv.clientWidth, cv.clientHeight));
   const url = wxImageUrl(id, [x0, y0, x1, y1], cv.clientWidth * scale, cv.clientHeight * scale, t, caps?.ref);
-  return { url, coordinates: [[w, n], [e, n], [e, so], [w, so]] as [[number, number], [number, number], [number, number], [number, number]] };
+  return { url, coordinates: [[w, n], [e, n], [e, so], [w, so]] as Coords4 };
 }
 
-/** Load the time axis (once, or every 5 min for radar) and set the image for viewport and time. */
+/** Load the time axis (once, or every 5 min for radar) and show the images for viewport and time. */
 async function syncWx(id: WxLayer, refreshCaps = false) {
   const s = useApp.getState();
   if (!map || !styleReady || !s.layers[id]) return;
@@ -680,18 +727,40 @@ async function syncWx(id: WxLayer, refreshCaps = false) {
     } finally { busy([id], false); }
   }
   if (t == null) return;
+  const src = WX_SRC[id], hi = `${src}-hi`;
+  if (wxDirect[id]) void showImage(src, null);
+  else {
+    const ref = caps.ref, step = caps.step, start = caps.start, end = caps.end;
+    void showImage(src, overviewUrl(id, t, ref), OV_COORDS, t).then((ok) => {
+      if (!ok) { wxDirect[id] = true; void syncWx(id); return; }
+      // the neighbouring frames, for the time slider (the radar loop preloads its own)
+      if (!(id === 'radar' && useApp.getState().radarPlaying)) for (const n of [t - step, t + step]) if (n >= start && n <= end) void frameBlob(overviewUrl(id, n, ref));
+    });
+  }
+  const playing = id === 'radar' && s.radarPlaying;
+  if (!wxDirect[id] && (playing || map.getZoom() < SHARP_FROM[id])) { void showImage(hi, null); return; }
+  // another time: never leave the old sharp image over the new overview
+  if (shown.get(hi)?.t !== t) void showImage(hi, null);
   const f = wxFrame(id, t);
-  if (f) (map.getSource(WX_SRC[id]) as maplibregl.ImageSource | undefined)?.updateImage(f);
+  if (f) void showImage(hi, f.url, f.coordinates, t);
 }
 
 let radarTimer: ReturnType<typeof setInterval> | null = null;
 let radarRefresh: ReturnType<typeof setInterval> | null = null;
-/** Play radar: 10-min steps, preload the next image. */
+/** Play radar: 10-min steps over the overview frames, the next one preloaded. */
 function syncRadarPlay() {
   const s = useApp.getState();
   const on = s.radarPlaying && s.layers.radar;
-  if (!on) { if (radarTimer) clearInterval(radarTimer); radarTimer = null; return; }
+  if (!on) { if (radarTimer) clearInterval(radarTimer); radarTimer = null; void syncWx('radar'); return; }
   if (radarTimer) return;
+  // start with the past two hours (rendered ahead by the function) and load the loop's forecast frames meanwhile
+  const c0 = s.wx.radar.caps;
+  if (c0 && !wxDirect.radar) {
+    if ((s.wx.radar.t ?? c0.ref) >= c0.ref) s.setWx('radar', { t: c0.start });
+    const loop: string[] = [];
+    for (let t = c0.start; t <= c0.end; t += 2 * c0.step) loop.push(overviewUrl('radar', t, c0.ref));
+    void (async () => { for (let i = 0; i < loop.length; i += 2) await Promise.all(loop.slice(i, i + 2).map(frameBlob)); })();
+  }
   radarTimer = setInterval(() => {
     const st = useApp.getState();
     const c = st.wx.radar.caps;
@@ -699,9 +768,17 @@ function syncRadarPlay() {
     const step = 2 * c.step;
     const cur = st.wx.radar.t ?? c.start;
     const next = cur + step > c.end ? c.start : cur + step;
+    const after = next + step > c.end ? c.start : next + step;
+    if (wxDirect.radar) {
+      st.setWx('radar', { t: next });
+      const pre = wxFrame('radar', after); if (pre) new Image().src = pre.url;
+      return;
+    }
+    // advance only to a loaded frame: a slow one holds the loop instead of skipping or flashing
+    const url = overviewUrl('radar', next, c.ref);
+    if (!frameReady.has(url)) { void frameBlob(url); return; }
     st.setWx('radar', { t: next });
-    const pre = wxFrame('radar', next + step > c.end ? c.start : next + step);
-    if (pre) new Image().src = pre.url;
+    void frameBlob(overviewUrl('radar', after, c.ref));
   }, 900);
 }
 function syncRadarRefresh() {
@@ -1267,6 +1344,7 @@ export function initMap(container: HTMLElement): MLMap {
 
   map.on('style.load', () => {
     styleReady = true;
+    shown.clear(); // new style: the image sources start empty
     resendAll();
     applySelGradient();
     applyVisibility();

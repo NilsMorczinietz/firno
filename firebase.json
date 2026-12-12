@@ -23,6 +23,13 @@
         }
       },
       {
+        "source": "/api/wx",
+        "function": {
+          "functionId": "wx",
+          "region": "europe-west1"
+        }
+      },
+      {
         "source": "/s/**",
         "function": {
           "functionId": "sharePage",

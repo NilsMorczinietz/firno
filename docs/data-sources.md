@@ -33,7 +33,7 @@ Windy Webcams and Mapillary (API key), social media images (no open interfaces, 
 | Avalanche incidents | avalanche.report incidents (LWD Tyrol, Carinthia) | `avalanche.report/api/incidents?region={AT-07,AT-02}&seasonYear={Saisonjahr}` | CC BY 4.0; other services return nothing there; CORS mirrors the origin |
 | Snow profiles | avalanche.report profiles (CAAML v6 in a ZIP) | `avalanche.report/profiles-app/api/profiles/export?format=zip&regions=DE-BY,AT-02…AT-08,IT-32-BZ&dateFrom=…&dateTo=…` | CC BY 4.0 only when marked with the copyright of a Euregio warning service (not marked in the CAAML); otherwise rights stay with the observers, so shown with a rights note and without the observer's name (asked LWD Tirol on 2026-12-12); read in the browser with fflate + DOMParser |
 | Weather stations AT | GeoSphere Austria Data Hub (TAWES 10 min) | `dataset.api.hub.geosphere.at/v1/station/current/tawes-v1-10min` (+ `/metadata`, `/historical` for 24 h change) | CC BY 4.0, parameters `SCHNEE`, `TL` |
-| Precipitation radar | DWD GeoServer WMS `Niederschlagsradar` | `maps.dwd.de/geoserver/dwd/wms` (time axis from `…/dwd/Niederschlagsradar/ows?request=GetCapabilities`) | DWD, attribution required; 5 min, analysis + 2 h nowcast; as an image for the current view |
+| Precipitation radar | DWD GeoServer WMS `Niederschlagsradar` | `maps.dwd.de/geoserver/dwd/wms` (time axis from `…/dwd/Niederschlagsradar/ows?request=GetCapabilities`) | DWD, attribution required; 5 min, analysis + 2 h nowcast. Cloud Function `wx` (`/api/wx`, functions/src/wx.ts, shared code src/services/dwdmaps.ts) serves the time axis and overview frames of the Alps (5–17.5° E, 45–49° N; radar 2048 px, snow 4096 px) from memory and the CDN; keepWarm renders the latest frames and the radar analyses of the last 2 h ahead (≤ 8 new GetMaps per run). From zoom 8.5/9.5 the app adds the sharp image of the viewport straight from the DWD; if the function fails it uses only that |
 | New snow forecast | DWD GeoServer WMS `Icon-eu_reg00625_fd_sl_TOTSNOW` | as above, `dim_reference_time` = model run | total solid precipitation (mm ≈ cm) up to +120 h |
 | Current satellite | NASA GIBS WMTS | `gibs.earthdata.nasa.gov/wmts/epsg3857/best/{HLS_S30…,HLS_L30…,VIIRS_NOAA20_CorrectedReflectance_TrueColor}/default/{Datum}/…/{z}/{y}/{x}` | free; empty days = 334-byte PNG or black JPEG → availability checked with a probe tile |
 | Webcams | foto-webcam.eu (locations bundled) | `public/data/webcams.geojson`, script `scripts/fetch-webcams.mjs`; image `…/current/400.jpg` only loaded on tap | rights belong to the operators, source linked |
@@ -140,7 +140,10 @@ Windy Webcams and Mapillary (API key), social media images (no open interfaces, 
   line in `winter-trails.json` (both ends and the middle) are upgraded to "Winterwanderweg". The winter view is an expectation
   from the way class (roads usually cleared, tracks/footways uncertain, paths not cleared, winter trails groomed), never a
   condition report; no open data source has live clearing or grooming status. Freehand legs are "off", GPX imports have no
-  codes. Codes are stored run-length encoded in the geometry doc and in shares (`ways`); `reduceForStorage` keeps the points
+  codes: for them `src/lib/wayMatch.ts` + `src/services/wayMatch.ts` match the track to the base map's ways (OpenFreeMap
+  z14 `transportation`: class/subclass, surface paved/unpaved, no SAC scale) and the piste tiles, nearest line in the same
+  direction within 20 m, short junction flickers smoothed, pistes/cross-country tracks/sled runs only where nearer than
+  any way. The result is not stored. Codes are stored run-length encoded in the geometry doc and in shares (`ways`); `reduceForStorage` keeps the points
   where the code changes. The custom winter profile accepts `piste:type=unknown` like `hiking`.
 - **Sun times/position:** SunCalc.
 - **Walking time:** DIN 33466 (4 km/h, 300 m/h ascent, 500 m/h descent) per 100 m segment, personal factors per gradient class.

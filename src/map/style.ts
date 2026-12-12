@@ -145,8 +145,11 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
     { id: 'slope', type: 'raster', source: 'slope', minzoom: 11, paint: { 'raster-opacity': 0.62, 'raster-resampling': 'nearest', 'raster-fade-duration': 100 }, metadata: g('slope') },
     { id: 'avterrain', type: 'raster', source: 'avterrain', minzoom: 11, paint: { 'raster-opacity': dark ? 0.75 : 0.6, 'raster-resampling': 'linear', 'raster-fade-duration': 100 }, metadata: g('avTerrain') },
     { id: 'risk', type: 'raster', source: 'risk', minzoom: 11, paint: { 'raster-opacity': 0.62, 'raster-resampling': 'nearest', 'raster-fade-duration': 100 }, metadata: g('risk') },
+    // DWD: overview frame of the Alps (instant, from the wx function) and the sharp image of the viewport on top
     { id: 'snowfc', type: 'raster', source: 'snowfc', paint: { 'raster-opacity': 0.6, 'raster-fade-duration': 0, 'raster-resampling': 'linear' }, metadata: g('snowFc') },
+    { id: 'snowfc-hi', type: 'raster', source: 'snowfc-hi', paint: { 'raster-opacity': 0.6, 'raster-fade-duration': 0, 'raster-resampling': 'linear' }, metadata: g('snowFc') },
     { id: 'radar', type: 'raster', source: 'radar', paint: { 'raster-opacity': 0.72, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' }, metadata: g('radar') },
+    { id: 'radar-hi', type: 'raster', source: 'radar-hi', paint: { 'raster-opacity': 0.72, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' }, metadata: g('radar') },
 
     // Protected areas
     { id: 'wildlife-fill', type: 'fill', source: 'ofm', 'source-layer': 'park', minzoom: 10, filter: WILDLIFE_FILTER, paint: { 'fill-color': p.wildlife, 'fill-opacity': 0.07 }, metadata: g('wildlife') },
@@ -309,6 +312,8 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
       satnow2: { type: 'raster', tiles: [sat?.tiles[1] ?? sat?.tiles[0] ?? 'https://gibs.earthdata.nasa.gov/empty/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: sat?.maxzoom ?? 12 },
       radar: { type: 'image', url: BLANK_PNG, coordinates: [[0, 1], [1, 1], [1, 0], [0, 0]] },
       snowfc: { type: 'image', url: BLANK_PNG, coordinates: [[0, 1], [1, 1], [1, 0], [0, 0]] },
+      'radar-hi': { type: 'image', url: BLANK_PNG, coordinates: [[0, 1], [1, 1], [1, 0], [0, 0]] },
+      'snowfc-hi': { type: 'image', url: BLANK_PNG, coordinates: [[0, 1], [1, 1], [1, 0], [0, 0]] },
       slope: { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: 512, minzoom: 11, maxzoom: 14 },
       risk: { type: 'raster', tiles: [`risk://v${riskVersion}/{z}/{x}/{y}`], tileSize: 512, minzoom: 11, maxzoom: 14 },
       avterrain: { type: 'raster', tiles: ['avterrain://{z}/{x}/{y}'], tileSize: 512, minzoom: 11, maxzoom: 14 },
