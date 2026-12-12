@@ -245,10 +245,31 @@ button.scard:hover { box-shadow: var(--card-shadow), 0 0 0 2px var(--line-2); }
 .chips { display: none; }
 
 /* ---------- Inspector ---------- */
-.inspect { position: absolute; z-index: 16; right: 12px; bottom: 112px; width: 330px; max-height: calc(100% - 140px); overflow: auto; background: var(--card); border-radius: var(--radius); box-shadow: var(--card-shadow); }
-.inspect-head { position: sticky; top: 0; background: var(--card); padding: 12px 12px 8px 14px; display: flex; gap: 8px; align-items: flex-start; border-bottom: 1px solid var(--line); z-index: 1; }
-.inspect-head h3 { font-size: 16px; flex: 1; }
-.inspect-body { padding: 12px 14px 14px; display: grid; gap: 12px; }
+.inspect-head { display: block; padding: 10px 8px 10px 16px; border-bottom: 1px solid var(--line); background: var(--bg); flex: none; }
+.ins-back { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; padding: 2px 0 6px; color: var(--brand); font-weight: 650; font-size: 13px; cursor: pointer; }
+.ins-back:hover, .ins-back:focus-visible { text-decoration: underline; }
+.ins-row { display: flex; align-items: flex-start; gap: 2px; }
+.ins-main { flex: 1; min-width: 0; padding-top: 2px; }
+.ins-main h3 { font-size: 18px; }
+.ins-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 5px; font-size: 13.5px; color: var(--ink-2); }
+.ins-sum > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.ins-sum .skel { display: inline-block; }
+.ins-verdict { padding: 1px 8px; font-weight: 750; font-size: 12.5px; }
+.ins-verdict.ok { background: var(--ok-soft); color: var(--ok); }
+.ins-verdict.info { background: var(--accent-soft); color: color-mix(in srgb, var(--accent) 70%, var(--ink)); }
+.ins-verdict.warn { background: var(--warn-soft); color: var(--warn); }
+.ins-verdict.danger { background: var(--danger-soft); color: var(--danger); }
+/* Body: actions, then sections with the same bar headings as the layer list */
+.inspect-body { display: grid; padding-bottom: 18px; }
+.ins-actions { padding: 12px 16px; }
+.ins-sec { display: grid; gap: 10px; padding: 0 16px 16px; }
+.ins-sec > h4 { margin: 0 -16px; padding: 0 16px; min-height: 38px; display: flex; align-items: center; gap: 6px; background: var(--cat-head); font-size: 12.5px; font-weight: 750; text-transform: uppercase; letter-spacing: .04em; }
+.ins-sec .alert-body { display: grid; gap: 3px; }
+.ins-sec .alert-body .small { opacity: .92; }
+.ins-bulletin { display: flex; gap: 10px; align-items: center; width: 100%; padding: 10px; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.ins-bulletin .ins-bt { flex: 1; }
+.ins-bulletin > svg { color: var(--ink-3); }
+.ins-bulletin:hover { border-color: var(--line-2); }
 .wx-days { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; text-align: center; font-size: 12px; }
 .wx-day { background: var(--bg-2); border-radius: var(--radius); padding: 6px 2px; display: grid; gap: 2px; justify-items: center; }
 .wx-day b { font-size: 12.5px; font-variant-numeric: tabular-nums; }
@@ -399,7 +420,6 @@ tr:last-child td { border-bottom: 0; }
 /* ---------- Tablet ---------- */
 @media (max-width: 1180px) {
   .profile { right: 12px; bottom: 12px; }
-  .inspect { bottom: 200px; }
   .status { width: 260px; }
 }
 @media (max-width: 1000px) { :root { --sidebar: 340px; } }
@@ -437,28 +457,15 @@ tr:last-child td { border-bottom: 0; }
   .kv { grid-template-columns: 1fr; gap: 2px; } .kv dd { margin-bottom: 8px; }
   .bar { grid-template-columns: 96px 1fr 46px; }
 
-  /* Place info in the sheet: header row with summary (stays visible when collapsed) */
-  .inspect-head.sheet-head { position: static; display: block; padding: 0 6px 10px 16px; border-bottom: 1px solid var(--line); }
-  .ins-row { display: flex; align-items: flex-start; gap: 2px; }
-  .ins-main { flex: 1; min-width: 0; padding-top: 2px; }
-  .ins-main h3 { font-size: 18px; }
-  .ins-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 5px; font-size: 13.5px; color: var(--ink-2); }
-  .ins-sum > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-  .ins-sum .skel { display: inline-block; }
-  .ins-verdict { padding: 1px 8px; font-weight: 750; font-size: 12.5px; }
-  .ins-verdict.ok { background: var(--ok-soft); color: var(--ok); }
-  .ins-verdict.info { background: var(--accent-soft); color: color-mix(in srgb, var(--accent) 70%, var(--ink)); }
-  .ins-verdict.warn { background: var(--warn-soft); color: var(--warn); }
-  .ins-verdict.danger { background: var(--danger-soft); color: var(--danger); }
-  .ins-coord { padding: 10px 16px 0; }
-  .inspect-sheet .inspect-body { padding: 10px 16px 18px; }
+  /* Place info in the sheet: draggable header row with summary (stays visible when collapsed) */
+  .inspect-head.sheet-head { padding: 0 6px 10px 16px; }
 }
 .grabber { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
-@media print { .top, .side, .status, .profile, .inspect, .toasts { display: none !important; } }
+@media print { .top, .side, .status, .profile, .toasts { display: none !important; } }
 
 /* ---------- Additions ---------- */
 button.chip { min-height: 36px; padding: 6px 12px; font-size: 13px; border: 1px solid var(--line); cursor: pointer; }
@@ -658,9 +665,6 @@ details > summary { list-style: revert; }
 /* Fixed areas instead of overlays (desktop/tablet) */
 @media (min-width: 760px) {
   .profile { right: 64px; }
-  .inspect { right: 64px; bottom: 12px; max-height: calc(100% - 24px); }
-  .main:has(.profile) .inspect { bottom: 200px; max-height: calc(100% - 212px); }
-  .main:has(.inspect) .status { display: none; }
 }
 
 /* Weather tiles */
@@ -731,7 +735,7 @@ details > summary { list-style: revert; }
 }
 
 /* No jumping when the scrollbar appears/disappears: always reserve the space */
-.side-body, .page, .modal-body, .inspect, .results, .kmenu, .tip-pop { scrollbar-gutter: stable; }
+.side-body, .page, .modal-body, .results, .kmenu, .tip-pop { scrollbar-gutter: stable; }
 html, body { scrollbar-gutter: auto; }
 
 /* Attribution behind a small info button right of the scale bar – same height as the scale bar (18 px) */

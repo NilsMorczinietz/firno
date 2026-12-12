@@ -39,11 +39,13 @@ const TABS: { id: Tab; label: string; icon: typeof Layers }[] = [
   { id: 'plan', label: 'Planen', icon: Route },
 ];
 
+const BACK: Record<Tab, string> = { map: 'Zurück zur Karte', tours: 'Zurück zu den Touren', plan: 'Zurück zum Planen' };
+
 export function Sidebar() {
   const s = useApp(useShallow((st) => ({ inspect: st.inspect, navigate: st.navigate, path: st.path, plan: st.plan, select: st.select, selectedId: st.selectedId, setPlan: st.setPlan, setSheet: st.setSheet, setSidebarOpen: st.setSidebarOpen, setTab: st.setTab, sheet: st.sheet, sidebarOpen: st.sidebarOpen, tab: st.tab, tracks: st.tracks })));
   const { aside, headProps, mobile } = useBottomSheet();
   const shared = s.path.startsWith('/s/');
-  const inspect = mobile ? s.inspect : null;
+  const inspect = s.inspect;
   const nPlans = s.tracks.filter((t) => t.kind === 'plan').length, nDone = s.tracks.length - nPlans;
   // Scroll position per view: tab, open tour, planner with a route
   const body = useRef<HTMLDivElement>(null);
@@ -79,6 +81,15 @@ export function Sidebar() {
     }
   }, [s.inspect, mobile]);
 
+  // Desktop: place info shows in the sidebar – open it if it was collapsed and collapse it again afterwards
+  const reopened = useRef(false);
+  useEffect(() => {
+    if (mobile) return;
+    const st = useApp.getState();
+    if (s.inspect && !st.sidebarOpen) { reopened.current = true; st.setSidebarOpen(true); }
+    else if (!s.inspect && reopened.current) { reopened.current = false; st.setSidebarOpen(false); }
+  }, [s.inspect, mobile]);
+
   // Phone: drawing needs the map – collapse the sheet
   useEffect(() => {
     if (mobile && s.plan.drawing) useApp.getState().setSheet('peek');
@@ -92,7 +103,7 @@ export function Sidebar() {
   return (
     <>
       <aside ref={aside} className={`side${s.sidebarOpen || mobile ? '' : ' closed'}`} data-sheet={s.sheet} aria-label="Seitenleiste">
-        {inspect ? <InspectView p={inspect} head={headProps} /> : shared ? (
+        {inspect ? (mobile ? <InspectView p={inspect} sheet={headProps} /> : <InspectView p={inspect} backTo={shared ? 'Zurück zur geteilten Tour' : BACK[s.tab]} />) : shared ? (
           <>
             <div {...headProps}>
               <div className="grabber" aria-hidden="true" />

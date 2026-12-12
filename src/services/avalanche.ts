@@ -29,14 +29,15 @@ export const PROBLEMS: Record<string, { label: string; help: string }> = {
 };
 
 /** Warning services. `credit`/`license` only where an open licence is published: lawinen.report open data
- *  (CC BY 4.0 for Tyrol, South Tyrol, Trentino and Carinthia, credit text as recommended there). The other services'
+ *  (CC BY 4.0 for Tyrol, South Tyrol, Trentino and Carinthia, credit text as recommended there) and Salzburg's own imprint
+ *  (CC BY 4.0, credit „Land Salzburg, Lawinenwarndienst Salzburg“). The other services'
  *  bulletins are aggregated on avalanche.report without a licence; rights stay with the service. */
 export const PROVIDERS: Record<string, { name: string; url: string; credit?: string; license?: string }> = {
   'DE-BY': { name: 'Lawinenwarndienst Bayern', url: 'https://www.lawinenwarndienst.bayern.de/' },
   'AT-02': { name: 'Lawinenwarndienst Kärnten', url: 'https://lawinenwarndienst.ktn.gv.at/', credit: 'Lawinenwarndienst Kärnten, Amt der Kärntner Landesregierung', license: 'CC BY 4.0' },
   'AT-03': { name: 'Lawinenwarndienst Niederösterreich', url: 'https://www.lawinenwarndienst-niederoesterreich.at/' },
   'AT-04': { name: 'Lawinenwarndienst Oberösterreich', url: 'https://www.land-oberoesterreich.gv.at/lawinenwarndienst.htm' },
-  'AT-05': { name: 'Lawinenwarndienst Salzburg', url: 'https://lawine.salzburg.at/' },
+  'AT-05': { name: 'Lawinenwarndienst Salzburg', url: 'https://lawine.salzburg.at/', credit: 'Land Salzburg, Lawinenwarndienst Salzburg', license: 'CC BY 4.0' },
   'AT-06': { name: 'Lawinenwarndienst Steiermark', url: 'https://www.lawine-steiermark.at/' },
   'AT-07': { name: 'Lawinenwarndienst Tirol', url: 'https://lawinen.report/', credit: 'Lawinenwarndienst des Landes Tirol', license: 'CC BY 4.0' },
   'AT-08': { name: 'Lawinenwarndienst Vorarlberg', url: 'https://warndienste.cnv.at/dibos/lawine/index.html' },
