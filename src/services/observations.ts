@@ -18,7 +18,7 @@ export interface ProfileLayer { top: number; thick: number; grain?: string; grai
 export interface ProfileTest { kind: string; score: string; depth?: number; propagates: boolean }
 export interface SnowProfile {
   id: string; time: string; lat: number; lon: number; name: string; region: string;
-  elevation?: number; aspect?: string; slope?: number; hs?: number; airTemp?: number; comment?: string; observer?: string;
+  elevation?: number; aspect?: string; slope?: number; hs?: number; airTemp?: number; comment?: string;
   layers: ProfileLayer[]; tests: ProfileTest[]; critical: boolean;
 }
 
@@ -102,7 +102,6 @@ function parseProfile(xml: string): SnowProfile | null {
     slope: loc ? numOf(txt(q(loc, 'validSlopeAngle'), 'position')) : undefined,
     hs: numOf(txt(q(doc, 'hS'), 'height')) ?? numOf(txt(doc, 'profileDepth')), airTemp: numOf(txt(doc, 'airTempPres')),
     comment: txt(q(doc, 'metaData'), 'comment')?.replace(/\[Test Groups\].*$/s, '').trim() || undefined,
-    observer: txt(q(doc, 'srcRef'), 'name'),
     layers, tests, critical: tests.some((t) => t.propagates),
   };
 }

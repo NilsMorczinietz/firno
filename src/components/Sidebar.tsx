@@ -50,7 +50,8 @@ export function Sidebar() {
   // Scroll position per view: tab, open tour, planner with a route
   const body = useRef<HTMLDivElement>(null);
   const editing = s.tab === 'plan' && !s.selectedId && (s.plan.waypoints.length > 0 || !!s.plan.imported);
-  useScrollMemory(body, `${s.tab}:${s.tab !== 'map' ? s.selectedId ?? '' : ''}${editing ? ':edit' : ''}`);
+  // The place info replaces the panel: closing it remounts the panel, so the key changes too (re-attach and restore)
+  useScrollMemory(body, `${s.tab}:${s.tab !== 'map' ? s.selectedId ?? '' : ''}${editing ? ':edit' : ''}${s.inspect ? ':place' : ''}`);
   // Restored after a reload: don't re-arrange the sheet or the map on the first run
   const restored = useRef(true);
   useEffect(() => { const t = setTimeout(() => { restored.current = false; }, 1500); return () => clearTimeout(t); }, []);

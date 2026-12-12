@@ -123,7 +123,8 @@ export function MapView() {
   return (
     <>
       <div id="map" ref={ref} role="region" aria-label="Karte" />
-      {loading && <div className="loader"><Spinner size={28} label="Karte wird geladen" /></div>}
+      {/* the map is usable before every tile has loaded: the spinner must not swallow clicks */}
+      {loading && <div className="loader" style={{ pointerEvents: 'none' }}><Spinner size={28} label="Karte wird geladen" /></div>}
       {failed && <div className="loader" style={{ padding: 24, textAlign: 'center' }}><div className="card" style={{ maxWidth: 420 }}><b>Karte nicht verfügbar</b><p>{failed}</p></div></div>}
       {map && <WeatherSpots map={map} />}
     </>

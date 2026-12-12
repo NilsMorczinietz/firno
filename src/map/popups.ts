@@ -123,7 +123,7 @@ export function profilePopup(p: SnowProfile): HTMLElement {
     box.append(lg);
   }
   if (p.comment) box.append(longText(p.comment, 180));
-  box.append(el('div', 'pop-note', `Profil${p.observer ? ` von ${p.observer}` : ''}, über avalanche.report. Rechte bei den Urhebern bzw. dem Lawinenwarndienst.`));
+  box.append(el('div', 'pop-note', 'Schneeprofil über avalanche.report. Rechte bei den Beobachtern bzw. dem Lawinenwarndienst.'));
   return box;
 }
 
