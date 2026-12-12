@@ -31,11 +31,11 @@ function tileOf(lat: number, lon: number, z: number) {
 const cache = new Map<string, Promise<number>>();
 
 /** Fraction (0–1) of the tile with image data – empty/black tiles = 0. */
-function coverage(url: string, jpeg: boolean): Promise<number> {
+function coverage(url: string, jpeg: boolean, low = false): Promise<number> {
   let p = cache.get(url);
   if (!p) {
     p = (async () => {
-      const res = await fetch(url);
+      const res = await fetch(url, { priority: low ? 'low' : 'auto' } as RequestInit);
       if (!res.ok) return 0;
       const blob = await res.blob();
       if (blob.size < 600) return 0; // GIBS returns an empty 334-byte PNG for days without an overpass
@@ -55,16 +55,25 @@ function coverage(url: string, jpeg: boolean): Promise<number> {
 
 const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
 
-/** Available acquisition days at a location, newest first (only days with ≥ 5 % coverage). */
-export async function satDates(mode: SatMode, lat: number, lon: number): Promise<SatDate[]> {
+/** Available acquisition days at a location, newest first (only days with ≥ 5 % coverage). Probes the newest days
+ *  first, a few at a time, and reports the first well-covered day through `onBest` right away, so the image can load
+ *  while the older days are still checked for the date list. */
+export async function satDates(mode: SatMode, lat: number, lon: number, onBest?: (list: SatDate[]) => void): Promise<SatDate[]> {
   const m = SAT_MODES[mode];
   const { x, y } = tileOf(lat, lon, m.probeZ);
   const now = Date.now();
   const days = Array.from({ length: m.days }, (_, i) => isoDay(now - i * 86400_000));
-  const out = await Promise.all(days.map(async (date) => {
-    const covers = await Promise.all(m.layers.map((_, i) => coverage(satTiles(mode, date, i).replace('{z}', String(m.probeZ)).replace('{y}', String(y)).replace('{x}', String(x)), m.ext === 'jpg')));
+  const probe = async (date: string, low: boolean): Promise<SatDate> => {
+    const covers = await Promise.all(m.layers.map((_, i) => coverage(satTiles(mode, date, i).replace('{z}', String(m.probeZ)).replace('{y}', String(y)).replace('{x}', String(x)), m.ext === 'jpg', low)));
     return { date, cover: Math.min(1, covers.reduce((a, b) => a + b, 0)) };
-  }));
+  };
+  const out: SatDate[] = [];
+  let told = false;
+  for (let i = 0; i < days.length; i += 4) {
+    // once the image is chosen, the rest only fills the date list: behind the image's own tiles
+    out.push(...(await Promise.all(days.slice(i, i + 4).map((d) => probe(d, told)))));
+    if (!told && onBest && out.some((d) => d.cover >= 0.6)) { told = true; onBest(out.filter((d) => d.cover >= 0.05)); }
+  }
   return out.filter((d) => d.cover >= 0.05);
 }
 

@@ -14,7 +14,7 @@ import { cumulativeDistance, pointAtDistance, nearestAlong, pointInGeometry, hav
 import { sunPosition } from '../lib/sun';
 import { DANGER, avalancheRegions, bulletinFor } from '../services/avalanche';
 import { riskParams, type RiskParams } from '../lib/risk';
-import { SAT_MODES, satTiles, satDates, bestDate } from '../services/satellite';
+import { SAT_MODES, satTiles, satDates, bestDate, type SatDate } from '../services/satellite';
 import { wxImageUrl, defaultTime, OVERVIEW, SHARP_FROM, type WxLayer } from '../services/dwdmaps';
 import { wxCaps, overviewUrl } from '../services/wxClient';
 import { loadIncidents, loadProfiles, type Incident, type SnowProfile } from '../services/observations';
@@ -812,11 +812,15 @@ async function probeSat(force = false) {
   satProbeKey = key;
   busy(['satNow'], true);
   try {
-    const dates = await satDates(s.sat.mode, c.lat, c.lng);
-    if (key !== satProbeKey) return;
-    const cur = useApp.getState().sat;
-    const keep = cur.picked && cur.date && dates.some((d) => d.date === cur.date);
-    useApp.getState().setSat({ dates, date: keep ? cur.date : bestDate(dates), picked: !!keep });
+    const apply = (dates: SatDate[]) => {
+      if (key !== satProbeKey) return;
+      const cur = useApp.getState().sat;
+      const keep = cur.picked && cur.date && dates.some((d) => d.date === cur.date);
+      useApp.getState().setSat({ dates, date: keep ? cur.date : bestDate(dates), picked: !!keep });
+    };
+    // the first well-covered day shows at once; the full list (older days) follows
+    const dates = await satDates(s.sat.mode, c.lat, c.lng, (early) => { apply(early); busy(['satNow'], false); });
+    apply(dates);
   } finally { busy(['satNow'], false); }
 }
 
