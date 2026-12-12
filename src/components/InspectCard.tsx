@@ -65,7 +65,7 @@ export function InspectView({ p, sheet, backTo }: { p: Inspect; sheet?: SheetHea
     setRun(null);
     if (!hasBulletin) return;
     let alive = true;
-    runoutAt([p]).then(([h]) => alive && setRun(h)).catch(() => {});
+    runoutAt([p], undefined, { ab: true }).then(([h]) => alive && setRun(h)).catch(() => {});
     return () => { alive = false; };
   }, [p, hasBulletin]);
   // Avalanche terrain independent of the bulletin: could an avalanche from an open 30–60° slope reach this spot at all?
@@ -73,7 +73,7 @@ export function InspectView({ p, sheet, backTo }: { p: Inspect; sheet?: SheetHea
   useEffect(() => {
     setTer(null);
     let alive = true;
-    terrainAt([p]).then(([h]) => alive && setTer(h && !(h as { rel?: number }).rel ? h : null)).catch(() => {});
+    terrainAt([p], { ab: true }).then(([h]) => alive && setTer(h && !(h as { rel?: number }).rel ? h : null)).catch(() => {});
     return () => { alive = false; };
   }, [p]);
   // Vegetation (canopy height map, OpenStreetMap outside) and surface (OpenStreetMap) at the spot
@@ -112,6 +112,26 @@ export function InspectView({ p, sheet, backTo }: { p: Inspect; sheet?: SheetHea
     return (
       <div className="small">Pauschalgefälle bis hierher {alpha}°: So weit kommen nur sehr große, seltene Lawinen, typische Schneebretter enden bei etwa 28°.
         {pathEnd && <> Der amtlich kartierte Lawinenstrich{pathEnd.n ? ` „${pathEnd.n}“` : ''} auf dieser Bahn endet rund {meters(Math.round(pathEnd.gap / 50) * 50)} vorher ({AV_SOURCE_SHORT[pathEnd.s] ?? 'amtliche Daten'}). Das Modell zeigt die äußerste mögliche Reichweite.</>}
+      </div>
+    );
+  };
+  // Statistical alpha-beta reach of the same path: context next to the α 22°/28° zones, never changes them
+  const abNote = (i: RunoutInfo) => {
+    const ab = i.ab;
+    if (!ab) return null;
+    const m10 = (x: number) => meters(Math.max(10, Math.round(x / 10) * 10));
+    const dg = (x: number) => `${x.toLocaleString('de-DE', { maximumFractionDigits: 0 })}°`;
+    let text: string;
+    if (ab.inTrack) text = `Die Stelle liegt noch in der Sturzbahn, der Auslauf beginnt rund ${m10(ab.sBeta - ab.sSpot)} weiter unten.`;
+    else if (ab.sAlpha == null || ab.sAlpha >= ab.sSpot) text = ab.sAlpha == null ? 'Extreme Lawinen dieser Bahn reichen statistisch über diese Stelle hinaus.' : `Extreme Lawinen dieser Bahn reichen statistisch rund ${m10(ab.sAlpha - ab.sSpot)} über diese Stelle hinaus.`;
+    else {
+      const long = ab.sAlphaLong == null || ab.sAlphaLong >= ab.sSpot;
+      // α − 1 SD: about one in six extreme avalanches runs farther than this point
+      text = `Extreme Lawinen dieser Bahn enden statistisch rund ${m10(ab.sSpot - ab.sAlpha)} vor dieser Stelle. ${long ? 'Mit der Streuung des Modells (etwa jede sechste läuft weiter) reichen sie aber bis hierher.' : `Mit der Streuung des Modells (etwa jede sechste läuft weiter) liegt die Grenze rund ${m10(ab.sSpot - ab.sAlphaLong!)} davor.`}`;
+    }
+    return (
+      <div className="small">
+        Alpha-Beta-Modell (α {dg(ab.alpha)}, β {dg(ab.beta)}): {text} <InfoTip label="Was ist das Alpha-Beta-Modell?" size={14}><p>Statistisches Modell nach Lied &amp; Bakkehøi: Aus der Geländeform einer Lawinenbahn (Winkel β vom Anriss bis zu der Stelle, an der das Gelände unter 10° flacher wird, und Krümmung des Profils) folgt die Reichweite extremer Lawinen (Winkel α). firno nutzt die Kalibrierung für die österreichischen Alpen aus AvaFrame (BFW, Universität Innsbruck) und rechnet entlang der Bahn, die das Auslaufmodell für diese Stelle gefunden hat. Nur zur Einordnung: Die Warnung oben bleibt, wie sie ist.</p></InfoTip>
       </div>
     );
   };
@@ -210,6 +230,7 @@ export function InspectView({ p, sheet, backTo }: { p: Inspect; sheet?: SheetHea
             <b>Auslaufbereich{run.cls === 2 ? ' (meiden)' : ''} <InfoTip label="Wie wird der Auslaufbereich berechnet?"><p>firno sucht Hänge mit 30–60°, die laut Lawinenbericht heute kritisch sind (ab wirksamer Stufe 3), und verfolgt die Lawinenbahn hangabwärts mit dem Pauschalgefälle: rot = Reichweite typischer Schneebretter (α 28°), orange = große Lawinen (α 22°). Anrissgebiete im Wald zählen nur für große Lawinen; Bremswirkung des Waldes, Schneemenge und Lawinengröße sind nicht modelliert. Eine Orientierung, keine Gefahrenkarte.</p></InfoTip></b>
             <div>{runText}</div>
             {largeNote(run)}
+            {abNote(run)}
           </Alert>
         )}
         {ter && !run && (
@@ -217,6 +238,7 @@ export function InspectView({ p, sheet, backTo }: { p: Inspect; sheet?: SheetHea
             <b>Lawinengelände: {ter.cls === 2 ? 'Sturzbahn oder Auslauf' : 'Auslauf großer Lawinen'}</b>
             <div>Aus einem {ter.slope}° steilen {ASPECT_DE[ASPECTS[aspectIndex(ter.aspect)]]}-Hang ({meters(ter.ele)}, {meters(ter.dist)} entfernt, {meters(ter.drop)} höher) können Lawinen bis hierher laufen. Ob das heute droht, sagt der Lawinenbericht.</div>
             {largeNote(ter)}
+            {abNote(ter)}
           </Alert>
         )}
         {knownAlert}

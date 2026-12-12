@@ -35,6 +35,10 @@ export interface RunoutResult {
   aspect: Float32Array;
   /** Release class per cell as given by the classifier (0 = no release cell) */
   release: Uint8Array;
+  /** Flow direction (index into DX/DY) by which each cell was reached, per spread: α 28° and α 22° (−1 = start or not reached).
+   *  Following it backwards from a cell gives the modelled avalanche path (see alphaBeta). */
+  dirLikely?: Int8Array;
+  dirLarge?: Int8Array;
 }
 
 const DX = [0, 1, 1, 1, 0, -1, -1, -1];
@@ -133,7 +137,7 @@ function spread(g: DemGrid, release: Uint8Array, minCode: number, alphaDeg: numb
       heap.push(en, n);
     }
   }
-  return { E, src };
+  return { E, src, dir };
 }
 
 /** `slopeBias`: degrees added to the slopes of this grid (calibration to the z13 reference, see slopeGrid.ts).
@@ -170,7 +174,112 @@ export function computeRunout(g: DemGrid, classify: ReleaseClassifier, largeFrom
       cls[i] = value; src[i] = r.src[i];
     }
   };
-  if (any & 2) mark(spread(g, release, 2, ALPHA_LIKELY, forest), 2);
-  mark(spread(g, release, largeFrom, ALPHA_MAX), 1);
-  return { cls, src, slope, aspect, release };
+  let dirLikely: Int8Array | undefined;
+  if (any & 2) { const r = spread(g, release, 2, ALPHA_LIKELY, forest); mark(r, 2); dirLikely = r.dir; }
+  const large = spread(g, release, largeFrom, ALPHA_MAX);
+  mark(large, 1);
+  return { cls, src, slope, aspect, release, dirLikely, dirLarge: large.dir };
+}
+
+// ---------- Statistical alpha-beta model (context only) ----------
+//
+// Lied & Bakkehøi (1980): the extreme runout of a path follows from its geometry. β = angle from the top of the path to
+// the β point (where the profile first falls below 10°), α = runout angle (top → farthest runout). Coefficients: the
+// Austrian calibration shipped with AvaFrame com2AB (BFW/University of Innsbruck, EUPL-1.2; standard set):
+//   α = k1·β + k2·z'' + k4 ± SD,  k1 = 1.05, k2 = −3130 m, k4 = −2.38°, SD = 1.25°
+// z'' = second derivative of a quadratic fit z(s) of the whole profile. β point as in AvaFrame: the next 30 m must stay
+// below 10° too (dsMin). The profile is the path of the runout model (energy-line spread) from the release cell to the
+// spot, continued straight on beyond it to the valley floor. firno shows the result as context next to the α 22°/28°
+// zones; it never changes them.
+
+export const AB = { k1: 1.05, k2: -3130, k4: -2.38, sd: 1.25, beta: 10, dsMin: 30 } as const;
+
+export interface AlphaBeta {
+  /** degrees */
+  alpha: number; beta: number; sd: number;
+  /** horizontal distance along the path from the top (m): spot, β point, α point, α − 1 SD point (null = beyond the profile) */
+  sSpot: number; sBeta: number; sAlpha: number | null; sAlphaLong: number | null;
+  /** angle from the top to the spot along the path (degrees) */
+  theta: number;
+  /** spot lies above the β point, i.e. still in the track */
+  inTrack: boolean;
+}
+
+const deg = (r: number) => (r * 180) / Math.PI;
+
+/** Quadratic least-squares fit z = a·s² + b·s + c → returns 2a (z''). */
+function curvature(s: number[], z: number[]): number {
+  let n = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, z0 = 0, z1 = 0, z2 = 0;
+  for (let i = 0; i < s.length; i++) { const x = s[i], x2 = x * x; n++; s1 += x; s2 += x2; s3 += x2 * x; s4 += x2 * x2; z0 += z[i]; z1 += x * z[i]; z2 += x2 * z[i]; }
+  // normal equations [s4 s3 s2; s3 s2 s1; s2 s1 n]·[a b c] = [z2 z1 z0], Cramer's rule for a
+  const det = (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, k: number) => a * (e * k - f * h) - b * (d * k - f * g) + c * (d * h - e * g);
+  const D = det(s4, s3, s2, s3, s2, s1, s2, s1, n);
+  if (!D) return 0;
+  return (2 * det(z2, s3, s2, z1, s2, s1, z0, s1, n)) / D;
+}
+
+/** Alpha-beta assessment of `spot` (cell index) along the path given by `dir` (from computeRunout). null if there is no
+ *  usable path (spot in the release area, too short, no flat runout within the grid). */
+export function alphaBeta(g: DemGrid, dir: Int8Array, release: Uint8Array, spot: number, maxExtension = 3000): AlphaBeta | null {
+  const { h, W, H, res } = g;
+  if (dir[spot] < 0) return null;
+  // 1. Path back to the release cell
+  const chain = [spot];
+  for (let c = spot, k = 0; k < 20000; k++) {
+    const d = dir[c];
+    if (d < 0) break;
+    c = c - DX[d] - DY[d] * W;
+    chain.push(c);
+  }
+  chain.reverse();
+  if (chain.length < 4) return null;
+  const xs: number[] = [], ys: number[] = [];
+  for (const c of chain) { xs.push(c % W); ys.push((c / W) | 0); }
+  // 2. Continue straight on beyond the spot (direction of the last ≈ 100 m) until the terrain rises again
+  const n0 = chain.length - 1, back = Math.max(0, n0 - Math.max(2, Math.round(100 / res)));
+  let vx = xs[n0] - xs[back], vy = ys[n0] - ys[back];
+  const vl = Math.hypot(vx, vy) || 1; vx /= vl; vy /= vl;
+  let zMin = h[spot];
+  for (let t = 1; t * res <= maxExtension; t++) {
+    const x = Math.round(xs[n0] + vx * t), y = Math.round(ys[n0] + vy * t);
+    if (x < 0 || y < 0 || x >= W || y >= H) break;
+    if (x === xs[xs.length - 1] && y === ys[ys.length - 1]) continue;
+    const z = h[y * W + x];
+    xs.push(x); ys.push(y);
+    if (z < zMin) zMin = z;
+    else if (z > zMin + 10) break; // counter slope reached
+  }
+  // 3. Profile (s horizontal along the path, z)
+  const s = [0], z = [h[chain[0]]];
+  for (let i = 1; i < xs.length; i++) { s.push(s[i - 1] + Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]) * res); z.push(h[ys[i] * W + xs[i]]); }
+  // split point: where the path leaves the release area (the β point is searched below it)
+  let split = chain.findIndex((c) => !release[c]);
+  if (split < 0) return null;
+  split = Math.max(1, split);
+  // 4. β point: first point below 10° from which at least dsMin metres stay below 10°
+  const flat = (i: number) => deg(Math.atan2(z[i - 1] - z[i], s[i] - s[i - 1])) <= AB.beta;
+  let kb = -1;
+  for (let i = split; i < s.length && kb < 0; i++) {
+    if (!flat(i)) continue;
+    let j = i;
+    while (j + 1 < s.length && flat(j + 1) && s[j] - s[i - 1] < AB.dsMin) j++;
+    if (s[j] - s[i - 1] >= AB.dsMin) kb = i;
+  }
+  if (kb < 0) return null;
+  const beta = deg(Math.atan2(z[0] - z[kb], s[kb]));
+  const alpha = AB.k1 * beta + AB.k2 * curvature(s, z) + AB.k4;
+  // 5. Where the line from the top at angle a meets the terrain (first crossing below the split point)
+  const reach = (a: number): number | null => {
+    const t = Math.tan((a * Math.PI) / 180);
+    for (let i = Math.max(1, split); i < s.length; i++) {
+      const d0 = z[0] - t * s[i - 1] - z[i - 1], d1 = z[0] - t * s[i] - z[i];
+      if (d0 > 0 && d1 <= 0) return s[i - 1] + ((s[i] - s[i - 1]) * d0) / (d0 - d1);
+    }
+    return null;
+  };
+  const sSpot = s[n0];
+  return {
+    alpha, beta, sd: AB.sd, sSpot, sBeta: s[kb], sAlpha: reach(alpha), sAlphaLong: reach(alpha - AB.sd),
+    theta: deg(Math.atan2(z[0] - z[n0], sSpot)), inTrack: n0 < kb,
+  };
 }

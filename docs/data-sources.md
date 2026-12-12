@@ -115,6 +115,12 @@ Windy Webcams and Mapillary (API key), social media images (no open interfaces, 
   route matching in `src/lib/avalancheData.ts` (tested, also used by the scripts). Route check: structures within 40–400 m
   depending on kind, relative height from the elevation model (above/below/level); paths and zones by intersection.
   These data **only add warnings** – they never lower a slope's rating.
+- **Alpha-beta runout (context only):** `alphaBeta()` in `src/lib/runout.ts` (tested). For the tapped spot the worker follows
+  the flow directions of the energy-line spread back to the release cell, continues straight on beyond the spot until the
+  terrain rises 10 m, and applies Lied & Bakkehøi with AvaFrame com2AB's Austrian standard set (α = 1.05 β − 3130 z'' − 2.38°,
+  SD 1.25°; β point = first point below 10° followed by ≥ 30 m below 10°, searched below the release area; z'' from a
+  quadratic fit of the profile; α point = first crossing of the line from the top). Shown in the place info only; the
+  α 22°/28° zones and warnings are unchanged. Benched paths stop early in this model, which is one reason it stays context.
 - **Way type, surface, winter state ("Wege & Untergrund"):** `src/lib/ways.ts` (tested). BRouter's GeoJSON `messages` give the
   OSM WayTags per way section; every track point gets a code `w` (way | surface << 4 | piste << 7 | surface-guessed bit) for the
   section ending at it. Surface falls back to OSM defaults (tracktype grade1 paved, grade2 gravel, grade3–5 natural; roads paved;

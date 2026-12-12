@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeRunout, ALPHA_LIKELY, ALPHA_MAX, FOREST_BRAKE, type DemGrid } from './runout';
+import { computeRunout, alphaBeta, AB, ALPHA_LIKELY, ALPHA_MAX, FOREST_BRAKE, type DemGrid } from './runout';
 
 const tan = (d: number) => Math.tan((d * Math.PI) / 180);
 
@@ -91,5 +91,36 @@ describe('runout zones (alpha angle)', () => {
     const t0 = performance.now();
     computeRunout({ h, W, H, res }, (s) => (s >= 35 ? 2 : s >= 30 ? 1 : 0));
     expect(performance.now() - t0).toBeLessThan(4000);
+  });
+});
+
+describe('alpha-beta model', () => {
+  const g = valley(400, 60);
+  const r = computeRunout(g, (sl) => (sl >= 30 ? 2 : 0));
+  const row = 30, cell = (x: number) => row * g.W + x;
+
+  it('derives β from the 10° point and α from the Austrian regression', () => {
+    const ab = alphaBeta(g, r.dirLarge!, r.release, cell(100))!;
+    expect(ab).not.toBeNull();
+    // β point at the foot of the 35° slope
+    expect(ab.sBeta).toBeGreaterThan(550);
+    expect(ab.sBeta).toBeLessThan(640);
+    expect(ab.beta).toBeGreaterThan(33);
+    expect(ab.beta).toBeLessThan(35.5);
+    // concave profile → z'' > 0 → α below the plain regression line
+    expect(ab.alpha).toBeLessThan(AB.k1 * ab.beta + AB.k4);
+    expect(ab.alpha).toBeGreaterThan(15);
+    // the α point is where the line from the top at α meets the valley floor
+    const top = g.h[cell(1)], drop = top - 1000;
+    expect(ab.sAlpha!).toBeCloseTo(drop / Math.tan((ab.alpha * Math.PI) / 180), -1);
+    expect(ab.sAlphaLong!).toBeGreaterThan(ab.sAlpha!);
+    expect(ab.inTrack).toBe(false);
+    // consistent verdict: the spot is reached exactly when its angle from the top is at least α
+    expect(ab.theta >= ab.alpha).toBe(ab.sSpot <= ab.sAlpha!);
+  });
+
+  it('flags spots above the β point and skips spots inside the release area', () => {
+    expect(alphaBeta(g, r.dirLarge!, r.release, cell(30))).toBeNull();
+    expect(alphaBeta(g, r.dirLarge!, r.release, cell(2))).toBeNull();
   });
 });

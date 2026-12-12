@@ -13,7 +13,7 @@
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { judge, type RiskParams } from '../lib/risk';
-import { computeRunout } from '../lib/runout';
+import { computeRunout, alphaBeta } from '../lib/runout';
 import { forestMask, decodeCover, cutCover, groundAt, COVER_DENSE, COVER_Z, COVER_SIZE, COVER_PALETTE, type LandcoverLayer } from '../lib/forest';
 import { pointInGeometry } from '../lib/geo';
 import { SLOPE_Z, slopeBias } from '../lib/slopeGrid';
@@ -48,7 +48,7 @@ let regions: RiskRegion[] = [];
 
 type Msg =
   | { type: 'config'; regions: RiskRegion[] }
-  | { type: 'runout-pts'; id: number; pts: [number, number][]; params?: RiskParams; key?: string; terrain?: boolean }
+  | { type: 'runout-pts'; id: number; pts: [number, number][]; params?: RiskParams; key?: string; terrain?: boolean; /** add the alpha-beta assessment (place info) */ ab?: boolean }
   | { type: 'forest-pts'; id: number; pts: [number, number][] }
   | { type: 'ground-pts'; id: number; pts: [number, number][] }
   | { type?: 'tile'; id: number; mode?: 'slope' | 'risk' | 'terrain' | 'cover'; z: number; x: number; y: number };
@@ -298,7 +298,7 @@ async function coverImage(z: number, x: number, y: number, canvas: OffscreenCanv
 const forestPts = new Map<string, Promise<{ cls: Uint8Array | null; osm: Uint8Array | null }>>();
 
 // ---------- Runout zones per window (tile at zoom zr + margin) ----------
-interface RunWin { zr: number; tx: number; ty: number; m: number; W: number; res: number; cls: Uint8Array; src: Int32Array; h: Float32Array; slope: Uint8Array; aspect: Uint8Array; rel: Uint8Array }
+interface RunWin { zr: number; tx: number; ty: number; m: number; W: number; res: number; cls: Uint8Array; src: Int32Array; h: Float32Array; slope: Uint8Array; aspect: Uint8Array; rel: Uint8Array; dirLikely?: Int8Array; dirLarge?: Int8Array }
 let runCache = new Map<string, Promise<RunWin | null>>();
 /** Bulletin-independent terrain windows (own cache, survives new bulletins) */
 const terCache = new Map<string, Promise<RunWin | null>>();
@@ -359,7 +359,7 @@ function runoutWindow(zr: number, tx: number, ty: number, ov?: { key: string; pa
     // store compactly: slope/aspect as integers only
     const slope = new Uint8Array(W * W), aspect = new Uint8Array(W * W);
     for (let i = 0; i < W * W; i++) { slope[i] = Math.round(r.slope[i]); aspect[i] = Math.round(r.aspect[i] / 2) % 180; }
-    return { zr, tx, ty, m, W, res, cls: r.cls, src: r.src, h, slope, aspect, rel: r.release };
+    return { zr, tx, ty, m, W, res, cls: r.cls, src: r.src, h, slope, aspect, rel: r.release, dirLikely: r.dirLikely, dirLarge: r.dirLarge };
   })().catch(() => null);
   cache.set(key, p);
   if (cache.size > (terrain ? 3 : 4)) cache.delete(cache.keys().next().value!);
@@ -411,7 +411,10 @@ self.onmessage = async (e: MessageEvent<Msg>) => {
       // Release cell in geographic coordinates (inverse of the pixel lookup above)
       const X = w.tx + (sx - w.m + 0.5) / T, Y = w.ty + (sy - w.m + 0.5) / T;
       const srcLat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * Y) / n))) * 180) / Math.PI, srcLon = (X / n) * 360 - 180;
-      return { cls: c, slope: w.slope[si], aspect: w.aspect[si] * 2, ele: Math.round(w.h[si]), dist: Math.round(Math.hypot(sx - px, sy - py) * w.res), drop: Math.round(w.h[si] - w.h[i]), lat: srcLat, lon: srcLon };
+      // statistical alpha-beta reach along the same path (context only)
+      const dir = c === 2 ? w.dirLikely : w.dirLarge;
+      const ab = m.ab && dir ? alphaBeta({ h: w.h, W: w.W, H: w.W, res: w.res }, dir, w.rel, i) : null;
+      return { cls: c, slope: w.slope[si], aspect: w.aspect[si] * 2, ele: Math.round(w.h[si]), dist: Math.round(Math.hypot(sx - px, sy - py) * w.res), drop: Math.round(w.h[si] - w.h[i]), lat: srcLat, lon: srcLon, ...(ab ? { ab } : {}) };
     }));
     (self as unknown as Worker).postMessage({ id: m.id, data: out });
     return;

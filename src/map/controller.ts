@@ -1,5 +1,6 @@
 // Connects the app state to the MapLibre map (one map instance for the whole app).
 import type { Ground } from '../lib/forest';
+import type { AlphaBeta } from '../lib/runout';
 import maplibregl, { type Map as MLMap, type GeoJSONSource, type MapMouseEvent, type ExpressionSpecification } from 'maplibre-gl';
 import { sheetVisible } from '../lib/sheet';
 import mlcontour from 'maplibre-contour';
@@ -76,10 +77,10 @@ function workers(): Worker[] {
 }
 const workerFor = (z: number, x: number, y: number) => { const ws = workers(); return ws[Math.abs((x * 73856093) ^ (y * 19349663) ^ z) % ws.length]; };
 
-export interface RunoutHit { cls: 1 | 2; slope: number; aspect: number; ele: number; dist: number; drop: number }
+export interface RunoutHit { cls: 1 | 2; slope: number; aspect: number; ele: number; dist: number; drop: number; ab?: AlphaBeta }
 /** Are the points in the runout zone of a critical slope? (null = no, or no bulletin)
  *  Without `params` today's bulletin of each region counts; with `params` (e.g. the bulletin for a planned day) that one everywhere. */
-export async function runoutAt(pts: { lat: number; lon: number }[], params?: RiskParams): Promise<(RunoutHit | null)[]> {
+export async function runoutAt(pts: { lat: number; lon: number }[], params?: RiskParams, opts: { ab?: boolean } = {}): Promise<(RunoutHit | null)[]> {
   if (!pts.length || !(await protocols())) return pts.map(() => null);
   if (!params) await riskReady;
   const key = params ? JSON.stringify(params) : undefined;
@@ -96,13 +97,13 @@ export async function runoutAt(pts: { lat: number; lon: number }[], params?: Ris
   await Promise.all([...groups.values()].map(({ w, idx }) => new Promise<void>((res, rej) => {
     const id = ++seq;
     pending.set(id, { res: (d) => { (d as (RunoutHit | null)[]).forEach((h, k) => { out[idx[k]] = h; }); res(); }, rej });
-    w.postMessage({ type: 'runout-pts', id, pts: idx.map((i) => [pts[i].lat, pts[i].lon]), params, key });
+    w.postMessage({ type: 'runout-pts', id, pts: idx.map((i) => [pts[i].lat, pts[i].lon]), params, key, ab: opts.ab });
   })));
   return out;
 }
 /** Bulletin-independent avalanche terrain at the points: release area (`rel` 2 open, 1 in forest) or runout of an open
  *  30–60° slope (cls 2 = α 28°, 1 = α 22°), with the release cell. null = no avalanche terrain known there. */
-export async function terrainAt(pts: { lat: number; lon: number }[]): Promise<(RunoutHit & { rel?: number } | null)[]> {
+export async function terrainAt(pts: { lat: number; lon: number }[], opts: { ab?: boolean } = {}): Promise<(RunoutHit & { rel?: number } | null)[]> {
   if (!pts.length || !(await protocols())) return pts.map(() => null);
   const groups = new Map<string, { w: Worker; idx: number[] }>();
   pts.forEach((p, i) => {
@@ -116,7 +117,7 @@ export async function terrainAt(pts: { lat: number; lon: number }[]): Promise<(R
   await Promise.all([...groups.values()].map(({ w, idx }) => new Promise<void>((res, rej) => {
     const id = ++seq;
     pending.set(id, { res: (d) => { (d as (RunoutHit | null)[]).forEach((h, k) => { out[idx[k]] = h; }); res(); }, rej });
-    w.postMessage({ type: 'runout-pts', id, pts: idx.map((i) => [pts[i].lat, pts[i].lon]), terrain: true });
+    w.postMessage({ type: 'runout-pts', id, pts: idx.map((i) => [pts[i].lat, pts[i].lon]), terrain: true, ab: opts.ab });
   })));
   return out;
 }
