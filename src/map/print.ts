@@ -542,7 +542,7 @@ export async function canvasToPdf(canvas: HTMLCanvasElement, paper: PaperId): Pr
   const p = PAPERS.find((x) => x.id === paper)!;
   const [w, h] = p.mm ?? [p.px![0] * 0.2646, p.px![1] * 0.2646];
   const pdf = new jsPDF({ orientation: w > h ? 'landscape' : 'portrait', unit: 'mm', format: [w, h], compress: true });
-  pdf.setProperties({ title: 'firno Tourenkarte', creator: 'firno – firno.de' });
+  pdf.setProperties({ title: 'firno Tourenkarte', creator: 'firno (firno.de)' });
   pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, w, h, undefined, 'FAST');
   return pdf.output('blob');
 }

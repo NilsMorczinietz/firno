@@ -728,7 +728,7 @@ function riskPopup(pr: Record<string, string | number>, at: { lat: number; lon: 
   let look: LookTarget = at;
   try { if (pr.look) look = typeof pr.look === 'string' ? JSON.parse(pr.look) : (pr.look as unknown as LookTarget); } catch { /* keep the clicked point */ }
   box.append(lookLinksEl(look));
-  box.append(el('div', 'pop-note', 'Aus Höhenmodell und Lawinenbericht berechnet – vor Ort prüfen.'));
+  box.append(el('div', 'pop-note', 'Aus Höhenmodell und Lawinenbericht berechnet. Vor Ort prüfen.'));
   return box;
 }
 
@@ -784,7 +784,7 @@ export function protectedAreasAlong(pts: { lat: number; lon: number; d: number }
 
 export type ViaFerrataKind = 'vf' | 'rope' | 'alpine';
 export const VIA_FERRATA_INFO: Record<ViaFerrataKind, { label: string; text: string }> = {
-  vf: { label: 'Klettersteig', text: 'Nur mit Klettersteigset, Helm und Erfahrung. Im Winter meist vereist oder eingeschneit – dann nicht begehbar.' },
+  vf: { label: 'Klettersteig', text: 'Nur mit Klettersteigset, Helm und Erfahrung. Im Winter meist vereist oder eingeschneit, dann nicht begehbar.' },
   rope: { label: 'Gesicherter Steig', text: 'Drahtseile, Leitern oder Eisenstifte an ausgesetzten Stellen. Trittsicherheit und Schwindelfreiheit nötig; mit Schnee und Eis gefährlich.' },
   alpine: { label: 'Alpinweg', text: 'Schwieriger, teils wegloser Steig (SAC T4–T6): Trittsicherheit, Orientierung und alpine Erfahrung nötig.' },
 };
@@ -795,8 +795,8 @@ function viaFerrataPopup(pr: Record<string, string | number>): HTMLElement {
   const grade = pr.g ? (k === 'vf' ? `Schwierigkeit ${pr.g}` : `SAC ${pr.g}`) : '';
   box.append(el('div', 'pop-kicker', [VIA_FERRATA_INFO[k].label, grade].filter(Boolean).join(' · ')), el('div', 'pop-title', String(pr.n ?? VIA_FERRATA_INFO[k].label)));
   box.append(el('div', 'pop-text', VIA_FERRATA_INFO[k].text));
-  if (k === 'vf') box.append(el('div', 'pop-note', 'Skala A (leicht) bis F (extrem schwierig). Daten: OpenStreetMap – vor Ort prüfen.'));
-  else box.append(el('div', 'pop-note', 'Daten: OpenStreetMap – Angaben vor Ort prüfen.'));
+  if (k === 'vf') box.append(el('div', 'pop-note', 'Skala A (leicht) bis F (extrem schwierig). Daten: OpenStreetMap. Vor Ort prüfen.'));
+  else box.append(el('div', 'pop-note', 'Daten: OpenStreetMap. Angaben vor Ort prüfen.'));
   return box;
 }
 
@@ -906,7 +906,7 @@ function legPopup(i: number, at: { lat: number; lon: number }): HTMLElement {
   box.append(el('div', 'pop-kicker', `Abschnitt ${i + 1} von ${p.legs.length}`), el('div', 'pop-title', free ? 'Gerade Linie (freihand)' : 'Folgt Wegen'));
   const ins = el('button', 'btn sm pop-wide', 'Ankerpunkt hier einfügen') as HTMLButtonElement;
   ins.type = 'button';
-  ins.addEventListener('click', () => { popup?.remove(); if (insertWaypoint(i, at) != null) toast({ kind: 'info', text: 'Ankerpunkt eingefügt – zum Anpassen ziehen.' }); });
+  ins.addEventListener('click', () => { popup?.remove(); if (insertWaypoint(i, at) != null) toast({ kind: 'info', text: 'Ankerpunkt eingefügt. Zum Anpassen ziehen.' }); });
   if (p.routing === 'straight') { box.append(el('div', 'pop-text', 'Wegführung „Gerade“ ist für die ganze Route gewählt.'), ins); return box; }
   const seg = el('div', 'pop-seg');
   const opt = (label: string, val: boolean) => {

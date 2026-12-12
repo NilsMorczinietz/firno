@@ -104,7 +104,7 @@ export function EmergencyBox({ lat, lon, regionId, bare }: { lat: number; lon: n
   const primary = em.numbers.find((n) => n.primary)!;
   return (
     <div className={bare ? undefined : 'card'} style={{ display: 'grid', gap: 10 }}>
-      <div className="pane-head">{!bare && <Phone size={18} />}<b style={{ flex: 1 }}>{bare ? em.country : `Notfall · ${em.country}`}</b><InfoTip><p>Notrufnummern für das Land am Startpunkt. <b>112</b> funktioniert in ganz Europa – auch ohne SIM-Guthaben und in fremden Netzen.</p><p>Nächstgelegene Bergwacht/Kliniken laut OpenStreetMap (Luftlinie).</p></InfoTip></div>
+      <div className="pane-head">{!bare && <Phone size={18} />}<b style={{ flex: 1 }}>{bare ? em.country : `Notfall · ${em.country}`}</b><InfoTip><p>Notrufnummern für das Land am Startpunkt. <b>112</b> funktioniert in ganz Europa, auch ohne SIM-Guthaben und in fremden Netzen.</p><p>Nächstgelegene Bergwacht/Kliniken laut OpenStreetMap (Luftlinie).</p></InfoTip></div>
       <a className="sos-num primary" href={`tel:${primary.number.replace(/\s/g, '')}`}><b>{primary.number}</b><span>{primary.label}</span></a>
       <div className="small muted">Weitere: {em.numbers.filter((n) => !n.primary).map((n) => `${n.number} ${n.label}`).join(' · ')}</div>
       {near && near.length > 0 && (

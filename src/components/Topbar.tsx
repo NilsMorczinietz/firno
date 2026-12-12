@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Search, CircleHelp, User, LogOut, Settings, Sun, Moon, Monitor, LogIn, Keyboard, X, CloudDownload } from 'lucide-react';
+import { Search, CircleHelp, User, LogOut, Settings, Sun, Moon, Monitor, LogIn, Keyboard, X, CloudDownload, Upload } from 'lucide-react';
 import { useApp, toast } from '../store/app';
 import { useShallow } from 'zustand/react/shallow';
 import { searchPlaces, type Place } from '../services/places';
@@ -7,6 +7,7 @@ import { flyTo, flyToBounds } from '../map/controller';
 import { signOut, chooseTheme } from '../services/auth';
 import { friendlyError } from '../lib/net';
 import { Mark, Spinner, Wordmark } from './ui';
+import { ImportMenu } from './ImportMenu';
 
 function SearchBox() {
   const focus = useApp((s) => s.focus);
@@ -123,19 +124,22 @@ function UserMenu({ onClose }: { onClose: () => void }) {
 export function Topbar() {
   const s = useApp(useShallow((st) => ({ navigate: st.navigate, openDialog: st.openDialog, profile: st.profile, theme: st.theme, user: st.user })));
   const [menu, setMenu] = useState(false);
+  const [imp, setImp] = useState(false);
   const initials = (s.profile?.displayName ?? s.user?.displayName ?? s.user?.email ?? '?').split(/[\s@.]/).filter(Boolean).slice(0, 2).map((x) => x[0]?.toUpperCase()).join('');
   return (
     <header className="top">
       <div className="top-bg" aria-hidden="true"><i /><i /><i /></div>
-      <button type="button" className="brand" onClick={() => { s.navigate('/'); }} aria-label="firno – zur Karte"><Mark className="mk" /><Wordmark className="wm" xHeight={14} /><Wordmark className="wm sm" xHeight={12} /></button>
+      <button type="button" className="brand" onClick={() => { s.navigate('/'); }} aria-label="firno, zur Karte"><Mark className="mk" /><Wordmark className="wm" xHeight={14} /><Wordmark className="wm sm" xHeight={12} /></button>
       <span className="top-div" aria-hidden="true" />
       <SearchBox />
       <span className="spacer" />
+      <button type="button" className="tbtn hide-xs imp-btn" aria-haspopup="dialog" aria-expanded={imp} onClick={() => { setImp(!imp); setMenu(false); }} title="GPX-Datei oder Tour importieren"><Upload size={18} /> <span className="imp-l">Importieren</span></button>
       <button type="button" className="tbtn icon hide-xs" onClick={() => s.navigate('/hilfe')} aria-label="Hilfe" title="Hilfe"><CircleHelp size={20} /></button>
-      <button type="button" className="tbtn icon usr-btn" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)} aria-label={s.user ? 'Kontomenü' : 'Anmelden und Einstellungen'} title={s.user ? 'Konto' : 'Anmelden'}>
+      <button type="button" className="tbtn icon usr-btn" aria-haspopup="menu" aria-expanded={menu} onClick={() => { setMenu(!menu); setImp(false); }} aria-label={s.user ? 'Kontomenü' : 'Anmelden und Einstellungen'} title={s.user ? 'Konto' : 'Anmelden'}>
         {s.user ? <span className="avatar">{s.user.photoURL ? <img src={s.user.photoURL} alt="" referrerPolicy="no-referrer" /> : initials}</span> : <User size={20} />}
       </button>
       {menu && <UserMenu onClose={() => setMenu(false)} />}
+      {imp && <ImportMenu onClose={() => setImp(false)} />}
     </header>
   );
 }

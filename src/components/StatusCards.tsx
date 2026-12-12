@@ -51,7 +51,7 @@ export function AlertsModal({ alerts, place, source, onClose }: { alerts: WxAler
         </div>
       ))}
       {source.via ? (
-        <p className="small muted" style={{ margin: 0 }}>Amtliche Warnungen von {source.name} über <a href="https://www.meteoalarm.org" target="_blank" rel="noopener noreferrer">EUMETNET – MeteoAlarm</a>, für die Warnregion in der Kartenmitte. Zeitliche Verzögerungen gegenüber meteoalarm.org sind möglich – die aktuellsten Warnungen der Wetterdienste stehen auf <a href="https://www.meteoalarm.org" target="_blank" rel="noopener noreferrer">www.meteoalarm.org</a>.</p>
+        <p className="small muted" style={{ margin: 0 }}>Amtliche Warnungen von {source.name} über <a href="https://www.meteoalarm.org" target="_blank" rel="noopener noreferrer">MeteoAlarm (EUMETNET)</a>, für die Warnregion in der Kartenmitte. Zeitliche Verzögerungen gegenüber meteoalarm.org sind möglich. Die aktuellsten Warnungen der Wetterdienste stehen auf <a href="https://www.meteoalarm.org" target="_blank" rel="noopener noreferrer">www.meteoalarm.org</a>.</p>
       ) : <p className="small muted" style={{ margin: 0 }}>Amtliche Warnungen: {source.short === 'DWD' ? 'Deutscher Wetterdienst über Bright Sky, für den Landkreis in der Kartenmitte' : `${source.name}, für die Gemeinde in der Kartenmitte`}.</p>}
     </Modal>
   );
@@ -82,7 +82,7 @@ export function StatusCards() {
     <button type="button" className="scard" onClick={() => openDialog({ type: 'avalanche', regionId: bulletin.regionId })} aria-label={`Lawinengefahr Stufe ${bulletin.maxLevel}, ${bulletin.regionName}. Details anzeigen`}>
       <span className="ring" style={{ borderColor: DANGER[bulletin.maxLevel].color }}><DangerBadge level={bulletin.maxLevel} size={24} /></span>
       <h4>Lawinengefahr {DANGER[bulletin.maxLevel].label}{expired ? ' · abgelaufen' : ''}</h4>
-      <p>{expired ? `Bericht bis ${clock(new Date(bulletin.validTo))} Uhr – nicht mehr gültig` : `${bulletin.regionName}${problems ? ` · ${problems}` : ''}`}</p>
+      <p>{expired ? `Bericht bis ${clock(new Date(bulletin.validTo))} Uhr, nicht mehr gültig` : `${bulletin.regionName}${problems ? ` · ${problems}` : ''}`}</p>
     </button>
   ) : region && report ? (
     <div className="scard"><span className="ring" style={{ borderColor: 'var(--line-2)' }}><ShieldAlert size={18} /></span><h4>Kein Lawinenbericht</h4><p>{region.name}</p></div>
@@ -117,7 +117,7 @@ export function StatusCards() {
         {warn}
         <div className="scard" aria-label="Sonnenzeiten">
           <span className="ring" style={{ borderColor: 'var(--sun)' }}><Sunrise size={20} color="var(--sun)" /></span>
-          <h4>{clock(sun.sunrise)} – {clock(sun.sunset)} Uhr</h4>
+          <h4>{clock(sun.sunrise)}–{clock(sun.sunset)} Uhr</h4>
           <p>{daylightLeft > 0 && now > sun.sunrise.getTime() ? `Noch ${dur(daylightLeft / 1000)} Tageslicht` : `Dunkel ab ${clock(sun.dusk)} Uhr`}</p>
         </div>
       </div>

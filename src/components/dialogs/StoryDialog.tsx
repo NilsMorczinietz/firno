@@ -162,8 +162,8 @@ export function StoryDialog() {
   };
   const copy = async () => {
     setBusy('copy');
-    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob('image/png') })]); toast({ kind: 'success', text: 'Bild kopiert – in der Story einfügen.' }); }
-    catch { toast({ kind: 'warn', text: 'Kopieren wird hier nicht unterstützt – bitte herunterladen.' }); }
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob('image/png') })]); toast({ kind: 'success', text: 'Bild kopiert. In der Story einfügen.' }); }
+    catch { toast({ kind: 'warn', text: 'Kopieren wird hier nicht unterstützt. Bitte herunterladen.' }); }
     finally { setBusy(null); }
   };
 

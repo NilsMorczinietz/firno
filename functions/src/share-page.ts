@@ -196,7 +196,7 @@ export const sharePage = onRequest({ region: 'europe-west1', memory: '512MiB', m
     const host = String(req.get('x-forwarded-host') ?? 'firno.de').split(',')[0].trim();
     const origin = /^(firno\.de|www\.firno\.de|firno-de\.web\.app|firno-de\.firebaseapp\.com)$/.test(host) ? `https://${host}` : 'https://firno.de';
     const f = facts(share);
-    const title = `${share.name || 'Tour'} – firno`;
+    const title = `${share.name || 'Tour'} | firno`;
     const desc = [f.kind, ...f.parts, f.when].filter(Boolean).join(' · ');
     const v = share.updatedAt ?? share.createdAt ?? 0;
     const img = `${origin}/s/${id}/vorschau.png?v=${v}`;

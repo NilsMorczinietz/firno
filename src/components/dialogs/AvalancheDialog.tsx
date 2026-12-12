@@ -34,7 +34,7 @@ export function AvalancheDialog({ regionId, bulletin }: { regionId: string; bull
           <div style={{ fontWeight: 600 }}>{b.regionName}</div>
         </div>
       </div>
-      {Date.parse(b.validTo) < Date.now() && <Alert kind="danger">Dieser Bericht ist abgelaufen (gespeicherter Stand ohne Verbindung) – nicht für die Tourenentscheidung verwenden. Aktuellen Bericht laden, sobald du wieder Netz hast.</Alert>}
+      {Date.parse(b.validTo) < Date.now() && <Alert kind="danger">Dieser Bericht ist abgelaufen (gespeicherter Stand ohne Verbindung). Nicht für die Tourenentscheidung verwenden. Aktuellen Bericht laden, sobald du wieder Netz hast.</Alert>}
       <p className="small muted" style={{ margin: 0 }}>
         Gültig {dateLong(b.validFrom)} {clock(new Date(b.validFrom))} Uhr bis {new Date(b.validTo).toDateString() !== new Date(b.validFrom).toDateString() ? `${dateLong(b.validTo)} ` : ''}{clock(new Date(b.validTo))} Uhr · veröffentlicht {dateLong(b.published)} {clock(new Date(b.published))} Uhr
       </p>

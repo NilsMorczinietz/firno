@@ -82,7 +82,7 @@ export function MarkerDialog({ d, lat, lon, ele, editId }: { d: number; lat: num
         ))}
       </div>
       <label className="field"><span>Notiz (optional)</span>
-        <textarea className="input" rows={3} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="z. B. „Vereist – Grödel nötig“ oder „Quelle, ganzjährig“" />
+        <textarea className="input" rows={3} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="z. B. „Vereist, Grödel nötig“ oder „Quelle, ganzjährig“" />
       </label>
       {err && <Alert kind="danger">{err}</Alert>}
     </Modal>
@@ -111,11 +111,11 @@ export function ShareDialog() {
   };
   const ensureShare = async () => {
     if (t.shareId) return;
-    if (!s.selectedPoints) throw new Error('Die Tour wird noch geladen – bitte einen Moment warten.');
+    if (!s.selectedPoints) throw new Error('Die Tour wird noch geladen, bitte einen Moment warten.');
     await shareTrack(uid, ownerName, t, s.selectedPoints, withTimes);
   };
   const copy = async (url: string, label: string) => {
-    try { await navigator.clipboard.writeText(url); toast({ kind: 'success', text: `${label} kopiert.` }); } catch { toast({ kind: 'error', text: 'Kopieren nicht möglich – bitte den Link markieren.' }); }
+    try { await navigator.clipboard.writeText(url); toast({ kind: 'success', text: `${label} kopiert.` }); } catch { toast({ kind: 'error', text: 'Kopieren nicht möglich. Bitte den Link markieren.' }); }
   };
   const native = (url: string) => navigator.share?.({ title: t.name, text: `„${t.name}“ auf firno`, url }).catch(() => {});
   const spin = (key: string) => busy === key && <Spinner size={15} />;
@@ -123,10 +123,10 @@ export function ShareDialog() {
   return (
     <Modal title={`${t.kind === 'plan' ? 'Plan' : 'Tour'} teilen`} onClose={() => !busy && s.closeDialog()}>
       <section className="share-sec" style={{ borderTop: 0, paddingTop: 0 }}>
-        <h3><Eye size={14} aria-hidden="true" /> Ansehen – ohne Konto</h3>
+        <h3><Eye size={14} aria-hidden="true" /> Ansehen ohne Konto</h3>
         {viewUrl ? (
           <>
-            <p className="small muted" style={{ margin: 0 }}>Jede Person mit diesem Link sieht {what} und kann sie als GPX laden – ohne Anmeldung. Der Link zeigt immer den aktuellen Stand.</p>
+            <p className="small muted" style={{ margin: 0 }}>Jede Person mit diesem Link sieht {what} und kann sie als GPX laden, ohne Anmeldung. Der Link zeigt immer den aktuellen Stand.</p>
             <div className="share-link">
               <input className="input" readOnly value={viewUrl} onFocus={(e) => e.target.select()} aria-label="Link zum Ansehen" />
               <button type="button" className="btn" onClick={() => copy(viewUrl, 'Link')}><Copy size={16} /> Kopieren</button>
@@ -152,7 +152,7 @@ export function ShareDialog() {
       </section>
 
       <section className="share-sec">
-        <h3><Pencil size={14} aria-hidden="true" /> Gemeinsam bearbeiten – mit Login</h3>
+        <h3><Pencil size={14} aria-hidden="true" /> Gemeinsam bearbeiten mit Login</h3>
         {mine ? (editUrl ? (
           <>
             <p className="small muted" style={{ margin: 0 }}>Wer diesen Link öffnet und sich anmeldet, kann Name, Notizen, Markierungen und Bedingungen ändern. Löschen und Freigaben bleiben bei dir. Nur an Personen schicken, denen du vertraust.</p>
@@ -161,7 +161,7 @@ export function ShareDialog() {
               <button type="button" className="btn" onClick={() => copy(editUrl, 'Bearbeiten-Link')}><Copy size={16} /> Kopieren</button>
             </div>
             <div className="share-actions">
-              <button type="button" className="btn sm" disabled={!!busy} onClick={() => run('renew', () => createEditToken(uid, ownerName, t), 'Neuer Bearbeiten-Link erstellt – der alte gilt nicht mehr.')}>{spin('renew')}Neuen Link erzeugen</button>
+              <button type="button" className="btn sm" disabled={!!busy} onClick={() => run('renew', () => createEditToken(uid, ownerName, t), 'Neuer Bearbeiten-Link erstellt, der alte gilt nicht mehr.')}>{spin('renew')}Neuen Link erzeugen</button>
               <button type="button" className="btn sm danger" disabled={!!busy} onClick={() => run('off', () => disableEditToken(uid, t), 'Bearbeiten-Link deaktiviert.')}>{spin('off')}Link deaktivieren</button>
             </div>
           </>

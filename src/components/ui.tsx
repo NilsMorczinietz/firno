@@ -299,7 +299,7 @@ export function DriftNote({ r }: { r: DriftReview }) {
       <AspectRose aspects={r.lee} size={58} />
       <div className="small">
         <b>Triebschnee {r.level === 2 ? 'wahrscheinlich' : 'möglich'}</b>{' '}
-        <InfoTip label="Wie wird Triebschnee abgeschätzt?"><p>Aus dem Wettermodell der letzten 72 Stunden: Neuschnee, Windstärke und Windrichtung. Ab etwa 25 km/h verfrachtet der Wind lockeren Schnee von der windzugewandten Seite in Leehänge, hinter Grate und in Rinnen und Mulden. Dort entstehen frische Triebschneepakete, die leicht auszulösen sind.</p><p>Die Rose zeigt die Hangrichtungen im Windschatten. Im Gelände drehen Grate und Täler den Wind – auf Wechten, Windgangeln und hohl klingende Schneeoberflächen achten. Den Lawinenbericht (Problem „Triebschnee“) immer vorrangig beachten.</p></InfoTip>
+        <InfoTip label="Wie wird Triebschnee abgeschätzt?"><p>Aus dem Wettermodell der letzten 72 Stunden: Neuschnee, Windstärke und Windrichtung. Ab etwa 25 km/h verfrachtet der Wind lockeren Schnee von der windzugewandten Seite in Leehänge, hinter Grate und in Rinnen und Mulden. Dort entstehen frische Triebschneepakete, die leicht auszulösen sind.</p><p>Die Rose zeigt die Hangrichtungen im Windschatten. Im Gelände drehen Grate und Täler den Wind. Auf Wechten, Windgangeln und hohl klingende Schneeoberflächen achten. Den Lawinenbericht (Problem „Triebschnee“) immer vorrangig beachten.</p></InfoTip>
         <br />
         {r.snow >= 2 ? `${num(r.snow)} cm Neuschnee in 72 h, ` : 'Starker '}Wind bis {num(r.maxWind)} km/h aus {from}. Frische Ablagerungen vor allem in Hängen nach {lee}, hinter Graten, in Rinnen und Mulden.
       </div>

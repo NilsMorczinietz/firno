@@ -137,7 +137,7 @@ export function SharedPeek({ onOpen }: { onOpen: () => void }) {
   const label = sh === null ? 'Geteilte Tour wird geladen …' : t ? t.name : 'Tour nicht gefunden';
   const facts = t ? [km(t.stats.distance), t.stats.ascent ? `${meters(t.stats.ascent)} Aufstieg` : null].filter(Boolean).join(' · ') : '';
   return (
-    <div className="shared-peek" role="button" tabIndex={0} aria-label={`${label} – Details öffnen`} onClick={onOpen}
+    <div className="shared-peek" role="button" tabIndex={0} aria-label={`${label}: Details öffnen`} onClick={onOpen}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}>
       <span className="shared-peek-kind">{t?.kind === 'plan' ? 'Geteilter Plan' : 'Geteilte Tour'}</span>
       <b>{label}</b>

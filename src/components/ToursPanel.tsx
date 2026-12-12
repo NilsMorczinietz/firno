@@ -41,10 +41,10 @@ function ModelSection() {
     <Section title={<>Dein Tempo <span className="cat-sub">{summary}</span></>} defaultOpen={false}>
       <div className="sec-pad">
       <p className="small muted" style={{ margin: 0, display: 'flex', gap: 6, alignItems: 'flex-start' }}>
-        <span style={{ flex: 1 }}>{m.nTracks === 0 ? 'Noch keine Touren mit Zeitstempel – Prognosen nutzen die DAV-Formel.' : <>Aus {m.nTracks} {m.nTracks === 1 ? 'Tour' : 'Touren'} gelernt.</>}</span>
+        <span style={{ flex: 1 }}>{m.nTracks === 0 ? 'Noch keine Touren mit Zeitstempel. Prognosen nutzen die DAV-Formel.' : <>Aus {m.nTracks} {m.nTracks === 1 ? 'Tour' : 'Touren'} gelernt.</>}</span>
         <InfoTip label="Wie funktioniert die Zeitprognose?">
           <p>Grundlage ist die DAV-Gehzeitformel (DIN 33466): 4 km/h in der Ebene, 300 Hm/h bergauf, 500 Hm/h bergab.</p>
-          <p>firno vergleicht jeden 100-m-Abschnitt deiner Touren mit der Formel – getrennt nach Steigung und Bedingung (schneefrei, Winterweg, Tiefschnee). Pausen werden erkannt und separat gelernt.</p>
+          <p>firno vergleicht jeden 100-m-Abschnitt deiner Touren mit der Formel, getrennt nach Steigung und Bedingung (schneefrei, Winterweg, Tiefschnee). Pausen werden erkannt und separat gelernt.</p>
           <p>Die Genauigkeit wird ehrlich gemessen: Jede Tour wird mit den übrigen vorhergesagt und mit deiner echten Zeit verglichen.</p>
         </InfoTip>
       </p>
@@ -65,7 +65,7 @@ function ModelSection() {
                 const w = Math.min(50, Math.abs(v - 1) * 100);
                 const enough = m.binWeight[i] > 900;
                 return (
-                  <div className="bar" key={b.id} title={enough ? undefined : 'Wenig Daten – Wert nahe der Formel'}>
+                  <div className="bar" key={b.id} title={enough ? undefined : 'Wenig Daten, Wert nahe der Formel'}>
                     <span>{b.label}</span>
                     <div className="bar-track">
                       <div className="bar-mid" />
@@ -228,7 +228,7 @@ export function ToursPanel() {
         <ModelSection />
         {err && <div className="pane"><Alert kind="danger" action={<button type="button" className="btn sm" onClick={retryTracks}>Erneut versuchen</button>}>{err}</Alert></div>}
         {loaded && done === 0 && (
-          <div className="empty"><h3>Noch keine Touren</h3><p style={{ margin: 0 }}>Hier landen deine gemachten Touren. Exportiere sie als GPX (z. B. in komoot: Tour öffnen → „…“ → „GPX herunterladen“) und importiere sie unten – oder zieh die Dateien einfach auf die Karte. Geplante Touren findest du unter „Planen“.</p></div>
+          <div className="empty"><h3>Noch keine Touren</h3><p style={{ margin: 0 }}>Hier landen deine gemachten Touren. Exportiere sie als GPX (z. B. in komoot: Tour öffnen → „…“ → „GPX herunterladen“) und importiere sie unten oder zieh die Dateien einfach auf die Karte. Geplante Touren findest du unter „Planen“.</p></div>
         )}
         <TourList kind="track" />
         <div className="side-cta side-end"><GpxButton kind="track" label="GPX importieren" /></div>

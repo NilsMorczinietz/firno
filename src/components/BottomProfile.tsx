@@ -55,7 +55,7 @@ export function BottomProfile() {
         <b style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '40%' }}>{title}</b>
         <span className="nowrap">{km(a.stats.distance)}</span>
         <span className="nowrap">↑ {meters(a.stats.ascent)} ↓ {meters(a.stats.descent)}</span>
-        <span className="nowrap muted">{meters(a.stats.minEle)} – {meters(a.stats.maxEle)}</span>
+        <span className="nowrap muted">{meters(a.stats.minEle)}–{meters(a.stats.maxEle)}</span>
         <span style={{ flex: 1 }} />
         <button type="button" className="btn ghost sm icon" aria-expanded={s.profileOpen}
           aria-label={s.profileOpen ? 'Höhenprofil einklappen' : 'Höhenprofil ausklappen'} title={s.profileOpen ? 'Höhenprofil einklappen (Route bleibt)' : 'Höhenprofil ausklappen'}

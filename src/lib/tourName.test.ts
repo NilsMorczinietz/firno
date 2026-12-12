@@ -10,7 +10,7 @@ describe('autoTourName', () => {
     expect(autoTourName([pt(47.6, 11.6, 900), pt(47.63, 11.68, 1700), pt(47.6, 11.6, 900)], lookup)).toBe('Buchstein');
   });
   it('one way: summit – destination', () => {
-    expect(autoTourName([pt(47.6, 11.6, 900), pt(47.63, 11.68, 1700), pt(47.66, 11.7, 1500)], lookup)).toBe('Buchstein – Tegernseer Hütte');
+    expect(autoTourName([pt(47.6, 11.6, 900), pt(47.63, 11.68, 1700), pt(47.66, 11.7, 1500)], lookup)).toBe('Buchstein–Tegernseer Hütte');
   });
   it('one way without named summit: destination', () => {
     expect(autoTourName([pt(47.6, 11.6, 900), pt(47.62, 11.65, 1800), pt(47.66, 11.7, 1500)], lookup)).toBe('Tegernseer Hütte');

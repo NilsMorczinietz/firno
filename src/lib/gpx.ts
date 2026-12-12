@@ -91,7 +91,7 @@ export function toGpx(name: string, points: TrackPoint[], markers: ExportMarker[
     ? `  <rte>\n    <name>${esc(name)}</name>\n${pts}\n  </rte>`
     : `  <trk>\n    <name>${esc(name)}</name>\n    <trkseg>\n${pts}\n    </trkseg>\n  </trk>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="firno – firno.de" xmlns="http://www.topografix.com/GPX/1/1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">
+<gpx version="1.1" creator="firno (firno.de)" xmlns="http://www.topografix.com/GPX/1/1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">
   <metadata><name>${esc(name)}</name><time>${new Date().toISOString()}</time></metadata>
 ${wpts}
 ${body}

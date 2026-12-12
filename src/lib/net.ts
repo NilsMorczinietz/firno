@@ -30,13 +30,13 @@ function limitPause(source: string | undefined, reason: string): { until: number
   const who = source ?? 'Der Dienst';
   if (/daily/i.test(reason)) {
     const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
-    return { until: next, message: `${who}: Tageslimit erreicht – wieder ab ${new Date(next).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.` };
+    return { until: next, message: `${who}: Tageslimit erreicht, wieder ab ${new Date(next).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.` };
   }
   if (/hourly/i.test(reason)) {
     const next = new Date(now); next.setMinutes(60, 0, 0);
-    return { until: next.getTime(), message: `${who} überlastet – wieder ab ${next.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.` };
+    return { until: next.getTime(), message: `${who} überlastet, wieder ab ${next.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.` };
   }
-  return { until: Date.now() + 65_000, message: `${who} überlastet – in einer Minute wieder.` };
+  return { until: Date.now() + 65_000, message: `${who} überlastet, in einer Minute wieder.` };
 }
 
 // ---------- Persistent response cache ----------
@@ -163,7 +163,7 @@ export function friendlyError(e: unknown, fallback = 'Das hat nicht geklappt. Bi
   if (code?.startsWith('auth/')) return 'Anmeldung fehlgeschlagen. Bitte Eingaben prüfen und erneut versuchen.';
   if (code === 'unauthenticated' || (code === 'permission-denied' && !signedInNow())) return 'Bitte anmelden.';
   // Signed in and still denied (after authed() refreshed the token): the tour is gone or no longer shared with you.
-  if (code === 'permission-denied') return 'Nicht möglich – Tour gelöscht oder Freigabe beendet?';
+  if (code === 'permission-denied') return 'Nicht möglich. Tour gelöscht oder Freigabe beendet?';
   const msg = (e as Error).message;
   if (msg && /[äöüß]|\b(der|die|das|bitte|nicht)\b/i.test(msg)) return msg; // already German
   return fallback;

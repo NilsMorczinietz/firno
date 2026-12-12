@@ -111,7 +111,7 @@ export function profilePopup(p: SnowProfile): HTMLElement {
   if (meta) box.append(el('div', 'pop-text', meta));
   const uniq = (list: SnowProfile['tests']) => [...new Map(list.map((t) => [`${t.score}|${t.depth ?? ''}`, t])).values()];
   const crit = uniq(p.tests.filter((t) => t.propagates));
-  if (crit.length) box.append(el('div', 'pop-flag crit', `Bruchausbreitung im Test: ${crit.map((t) => `${t.score}${t.depth != null ? ` in ${t.depth} cm` : ''}`).join(', ')} – Hinweis auf eine störanfällige Schneedecke.`));
+  if (crit.length) box.append(el('div', 'pop-flag crit', `Bruchausbreitung im Test: ${crit.map((t) => `${t.score}${t.depth != null ? ` in ${t.depth} cm` : ''}`).join(', ')}. Hinweis auf eine störanfällige Schneedecke.`));
   else if (p.tests.length) box.append(el('div', 'pop-flag', `Tests ohne Bruchausbreitung: ${uniq(p.tests).map((t) => t.score).join(', ')}`));
   const ch = profileChart(p);
   if (ch) {
@@ -163,7 +163,7 @@ export function webcamPopup(pr: Record<string, unknown>): HTMLElement {
     l.href = link; l.target = '_blank'; l.rel = 'noopener';
     box.append(l);
   }
-  box.append(el('div', 'pop-note', `Bild: ${pmx ? 'Panomax' : 'foto-webcam.eu'} – Rechte bei den Kamerabetreibern`));
+  box.append(el('div', 'pop-note', `Bild: ${pmx ? 'Panomax' : 'foto-webcam.eu'}, Rechte bei den Kamerabetreibern`));
   return box;
 }
 
@@ -188,7 +188,7 @@ export function avalanchePopup(pr: Record<string, string | number>, _at: { lat: 
   if (pr.n) box.append(el('div', 'pop-text', avTitle({ k, v })));
   if (pr.x) box.append(el('div', 'pop-text', String(pr.x)));
   box.append(el('div', 'pop-text', avText({ k, v })));
-  const note = el('div', 'pop-note', `Daten: ${src?.attribution.replace(/^[^:]*:\s*/, '') ?? 'unbekannt'}. Nicht vollständig – ${k === 'path' || k === 'zone' || k === 'event' ? 'auch außerhalb erfasster Lawinenstriche gehen Lawinen ab' : 'fehlt eine Verbauung auf der Karte, heißt das nicht, dass dort keine steht'}.`);
+  const note = el('div', 'pop-note', `Daten: ${src?.attribution.replace(/^[^:]*:\s*/, '') ?? 'unbekannt'}. Nicht vollständig: ${k === 'path' || k === 'zone' || k === 'event' ? 'auch außerhalb erfasster Lawinenstriche gehen Lawinen ab' : 'fehlt eine Verbauung auf der Karte, heißt das nicht, dass dort keine steht'}.`);
   box.append(note);
   return box;
 }

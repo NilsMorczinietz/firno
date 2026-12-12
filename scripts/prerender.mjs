@@ -89,7 +89,7 @@ for (const [path, comp] of PAGES) {
   const schema = [ld({
     '@context': 'https://schema.org', '@type': 'WebPage', name: m.title, description: m.description, url: SITE + path, inLanguage: 'de',
     isPartOf: { '@type': 'WebSite', name: 'firno', url: SITE + '/' },
-    breadcrumb: { '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'firno', item: SITE + '/' }, { '@type': 'ListItem', position: 2, name: m.title.replace(/ – firno$/, ''), item: SITE + path }] },
+    breadcrumb: { '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'firno', item: SITE + '/' }, { '@type': 'ListItem', position: 2, name: m.title.replace(/ \| firno$/, ''), item: SITE + path }] },
   })];
   if (path === '/hilfe') {
     // Questions and answers (FAQ and the avalanche chapter) as FAQPage
@@ -118,10 +118,10 @@ writeFileSync(`${dist}/llms.txt`, `# firno
 
 > ${HOME_META.description}
 
-firno ist eine kostenlose Web-App (deutschsprachig) zur Planung von Winterwanderungen, Schneeschuh- und Skitouren in den Alpen – Schwerpunkt Bayern, Österreich, Schweiz und Südtirol. Sie läuft im Browser und als installierbare App (PWA), ohne Werbung und ohne Tracking.
+firno ist eine kostenlose Web-App (deutschsprachig) zur Planung von Winterwanderungen, Schneeschuh- und Skitouren in den Alpen. Schwerpunkt: Bayern, Österreich, Schweiz und Südtirol. Sie läuft im Browser und als installierbare App (PWA), ohne Werbung und ohne Tracking.
 
 Was firno kann:
-- Karte in 2D und 3D mit Hangneigung, Lawinenlage (Berichte der Lawinenwarndienste, täglich) und einem Lawinen-Check nach der Reduktionsmethode (W. Munter) – mit Kernzonen, Vor-/Nachmittag, Wald, Fels und Auslaufbereichen (Pauschalgefälle)
+- Karte in 2D und 3D mit Hangneigung, Lawinenlage (Berichte der Lawinenwarndienste, täglich) und einem Lawinen-Check nach der Reduktionsmethode (W. Munter), mit Kernzonen, Vor-/Nachmittag, Wald, Fels und Auslaufbereichen (Pauschalgefälle)
 - Routen zeichnen (Wege-Routing, auch Winter-Wegführung), Höhenprofil, persönliche Gehzeit-Prognose aus eigenen GPX-Aufzeichnungen
 - Sicherheits-Check für den Tourtag: Lawinenbericht des Tages, zu steile Stellen und Auslauf auf der Route, kritische Neuschneemenge, Triebschnee, Regen auf Schnee, Firn- und Nassschneezeiten, Wind, Kälte, Wetterwarnungen, Tageslicht, Schutzgebiete
 - Wetter, Schneehöhen, Messstationen, Satellitenbilder, Webcams, Lawinenabgänge und Schneeprofile
@@ -139,10 +139,10 @@ Wichtig: firno ist eine Planungshilfe und ersetzt weder den amtlichen Lawinenlag
 
 - [Hilfe und Lawinenkunde als Text](${SITE}/llms-full.txt)
 `);
-writeFileSync(`${dist}/llms-full.txt`, `# firno – Hilfe, Lawinenkunde und Quellen
+writeFileSync(`${dist}/llms-full.txt`, `# firno | Hilfe, Lawinenkunde und Quellen
 
 > ${HOME_META.description}
-> Quelle: ${SITE}/hilfe und ${SITE}/quellen (Stand ${day}). Planungshilfe – ersetzt nicht den amtlichen Lawinenlagebericht.
+> Quelle: ${SITE}/hilfe und ${SITE}/quellen (Stand ${day}). Planungshilfe, ersetzt nicht den amtlichen Lawinenlagebericht.
 
 ${help.replace(/^# .*\n/, '')}
 

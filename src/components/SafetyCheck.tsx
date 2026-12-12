@@ -55,10 +55,10 @@ export interface SafetyInput {
 /** What each avalanche problem means on the route (EAWS problem descriptions, SLF/LWD advice), short. */
 const PROBLEM_ADVICE: Record<string, string> = {
   new_snow: 'Während und 1–3 Tage nach Schneefall schon durch eine Person auslösbar. Steilhänge dieser Lagen meiden, bis sich der Neuschnee gesetzt hat.',
-  wind_slab: 'Frische Triebschneepakete hinter Graten, in Rinnen und Mulden meiden – oft kissenförmig, hell, hohl klingend, brechen bei Belastung. Meist nach 2–3 Tagen stabiler.',
-  persistent_weak_layers: 'Schwachschicht tief in der Altschneedecke: schwer erkennbar, Fernauslösungen und große Lawinen möglich, oft an schneearmen Stellen und Übergängen von wenig zu viel Schnee. „Wumm“ und Risse sind Alarmzeichen. Hält oft wochenlang an – defensiv bleiben, große Abstände.',
+  wind_slab: 'Frische Triebschneepakete hinter Graten, in Rinnen und Mulden meiden. Oft kissenförmig, hell, hohl klingend, brechen bei Belastung. Meist nach 2–3 Tagen stabiler.',
+  persistent_weak_layers: 'Schwachschicht tief in der Altschneedecke: schwer erkennbar, Fernauslösungen und große Lawinen möglich, oft an schneearmen Stellen und Übergängen von wenig zu viel Schnee. „Wumm“ und Risse sind Alarmzeichen. Hält oft wochenlang an, defensiv bleiben, große Abstände.',
   wet_snow: 'Mit Erwärmung und Sonne im Tagesverlauf; nach klarer, kalter Nacht vormittags meist günstig. Früh starten, früh zurück. Tiefes Einsinken (über den Schuh) und Schneebälle, die den Hang hinabrollen, sind Alarmzeichen.',
-  gliding_snow: 'Die ganze Schneedecke gleitet auf glattem Grund (Gras, Platten) – zu jeder Tageszeit, kaum vorhersagbar. Nicht unter Gleitschneerissen („Fischmäulern“) aufhalten, zügig queren.',
+  gliding_snow: 'Die ganze Schneedecke gleitet auf glattem Grund (Gras, Platten), zu jeder Tageszeit, kaum vorhersagbar. Nicht unter Gleitschneerissen („Fischmäulern“) aufhalten, zügig queren.',
   cornices: 'Wechten brechen oft weit hinter der Abbruchkante und können Lawinen auslösen. Abstand zur Gratkante halten.',
 };
 
@@ -286,10 +286,10 @@ export function useSafetyCheck(i: SafetyInput) {
       kind: 'slope' as const, cls: x.cls, path: x.path, d: x.from, at: mid(x.path), look: { ...mid(x.path), ele: x.ele as number | null, heading: facing(x.aspect) },
       title: `${Math.round(x.maxSlope)}° ${asp(x.aspect)}-Hang · km ${num(x.from / 1000, 1)}`,
       why: x.cls === 2
-        ? `Auf ${meters(x.ele)} steiler als ${x.limit}° – die Grenze bei Stufe ${x.level}${usual ? ' (üblich um dieses Datum)' : ''}.${x.core ? ' In der Kernzone des Lawinenproblems.' : x.outside ? ` Außerhalb der Kernzone, daher eine Stufe weniger als im Bericht (${x.base}).` : ''}`
-        : x.forest ? `Auf ${meters(x.ele)} steiler als ${x.limit}° (Stufe ${x.level}), laut Baumhöhenkarte aber in dichtem Wald. Dichter Wald hält die Schneedecke – Schneisen, Lichtungen und Waldränder nicht. Vor Ort prüfen.`
-        : x.level <= 1 ? `Auf ${meters(x.ele)} extrem steil (über ${x.limit}°). Bei Stufe 1 sind Lawinen dort vereinzelt möglich – meist kleine Rutsche, die aber mitreißen und abstürzen lassen können.`
-        : `Auf ${meters(x.ele)} knapp unter der Grenze von ${x.limit}° bei Stufe ${x.level}${usual ? ' (üblich um dieses Datum)' : ''}${x.core ? ', Kernzone' : x.outside ? `, außerhalb der Kernzone (Bericht ${x.base})` : ''} – Steilstufen vor Ort prüfen.`,
+        ? `Auf ${meters(x.ele)} steiler als ${x.limit}°, der Grenze bei Stufe ${x.level}${usual ? ' (üblich um dieses Datum)' : ''}.${x.core ? ' In der Kernzone des Lawinenproblems.' : x.outside ? ` Außerhalb der Kernzone, daher eine Stufe weniger als im Bericht (${x.base}).` : ''}`
+        : x.forest ? `Auf ${meters(x.ele)} steiler als ${x.limit}° (Stufe ${x.level}), laut Baumhöhenkarte aber in dichtem Wald. Dichter Wald hält die Schneedecke, Schneisen, Lichtungen und Waldränder nicht. Vor Ort prüfen.`
+        : x.level <= 1 ? `Auf ${meters(x.ele)} extrem steil (über ${x.limit}°). Bei Stufe 1 sind Lawinen dort vereinzelt möglich, meist kleine Rutsche, die aber mitreißen und abstürzen lassen können.`
+        : `Auf ${meters(x.ele)} knapp unter der Grenze von ${x.limit}° bei Stufe ${x.level}${usual ? ' (üblich um dieses Datum)' : ''}${x.core ? ', Kernzone' : x.outside ? `, außerhalb der Kernzone (Bericht ${x.base})` : ''}. Steilstufen vor Ort prüfen.`,
     }));
     const run = runSpans.map((x) => ({
       kind: 'run' as const, cls: x.cls, path: x.path, d: x.from, at: mid(x.path), src: x.worst.lat != null && x.worst.lon != null ? { lat: x.worst.lat, lon: x.worst.lon } : null,
@@ -366,7 +366,7 @@ export function useSafetyCheck(i: SafetyInput) {
   if (pred && sun && arrival) {
     const marginMin = (sun.sunset.getTime() - arrivalLate!) / 60000;
     const latest = sun.sunset.getTime() - (arrivalLate! - start);
-    if (arrival > sun.dusk.getTime()) checks.push({ kind: 'danger', icon: <Moon size={16} />, text: `Ankunft erst im Dunkeln (${clock(arrival)})`, more: `Dunkel ab ${clock(sun.dusk)}. Früher starten oder Tour kürzen – Stirnlampe mitnehmen.` });
+    if (arrival > sun.dusk.getTime()) checks.push({ kind: 'danger', icon: <Moon size={16} />, text: `Ankunft erst im Dunkeln (${clock(arrival)})`, more: `Dunkel ab ${clock(sun.dusk)}. Früher starten oder Tour kürzen, Stirnlampe mitnehmen.` });
     else if (marginMin < 0) checks.push({ kind: 'warn', icon: <Sunset size={16} />, text: `Knapp: Ankunft evtl. nach Sonnenuntergang (${clock(sun.sunset)})`, more: 'Bei langsamem Tempo. Stirnlampe einpacken.' });
     else checks.push({ kind: 'ok', icon: <Sunset size={16} />, text: `${dur(marginMin * 60)} Puffer bis Sonnenuntergang`, more: `Sonnenuntergang ${clock(sun.sunset)}${latest > start ? `, spätester Start ${clock(latest)} Uhr (langsames Tempo gerechnet)` : ''}.` });
     if (start < sun.dawn.getTime()) checks.push({ kind: 'warn', icon: <Sunrise size={16} />, text: `Start im Dunkeln (Dämmerung ${clock(sun.dawn)})` });
@@ -383,10 +383,10 @@ export function useSafetyCheck(i: SafetyInput) {
     const details = [`${bulletin.regionName}: Stufe ${lvl}${rl < lvl ? `, in den Höhen der Route (bis ${meters(eleRange![1])}) Stufe ${rl}` : ''}.`, probs.length ? `Probleme: ${probs.join(', ')}.` : ''];
     if (tb.mode === 'valid') {
       // Level 1 is neutral, never green; a lower level in the route's heights is said inline (the region card shows the maximum)
-      checks.push({ kind: rl >= 3 ? 'danger' : rl === 2 ? 'warn' : 'info', pin: true, icon: <ShieldAlert size={16} />, text: rl < lvl ? `Lawinengefahr Stufe ${rl} in Routenhöhe (bis ${meters(eleRange![1])}) – darüber Stufe ${lvl}` : `Lawinengefahr Stufe ${rl} (${DANGER[rl].label})`, more: details.join(' ') });
+      checks.push({ kind: rl >= 3 ? 'danger' : rl === 2 ? 'warn' : 'info', pin: true, icon: <ShieldAlert size={16} />, text: rl < lvl ? `Lawinengefahr Stufe ${rl} in Routenhöhe (bis ${meters(eleRange![1])}), darüber Stufe ${lvl}` : `Lawinengefahr Stufe ${rl} (${DANGER[rl].label})`, more: details.join(' ') });
     } else {
       const trend = bulletin.trend === 'decreasing' ? ' Tendenz: abnehmend.' : bulletin.trend === 'increasing' ? ' Tendenz: zunehmend.' : bulletin.trend === 'steady' ? ' Tendenz: gleichbleibend.' : '';
-      checks.push({ kind: 'warn', icon: <ShieldAlert size={16} />, text: `Noch kein Bericht – vorläufig Stufe ${rl}`, more: `Der Bericht für ${tourDay} erscheint am Vorabend gegen 17 Uhr. Bis dahin gilt der aktuelle als Orientierung. ${details.join(' ')}${trend}` });
+      checks.push({ kind: 'warn', icon: <ShieldAlert size={16} />, text: `Noch kein Bericht, vorläufig Stufe ${rl}`, more: `Der Bericht für ${tourDay} erscheint am Vorabend gegen 17 Uhr. Bis dahin gilt der aktuelle als Orientierung. ${details.join(' ')}${trend}` });
     }
     if (slopes && i.condition !== 'schneefrei') {
       // each bulletin only for the route sections in its region
@@ -405,7 +405,7 @@ export function useSafetyCheck(i: SafetyInput) {
       if (am !== pm) checks.push({
         kind: pm > am && pmOnRoute ? 'warn' : 'info', icon: <Clock size={16} />,
         text: `Vormittags Stufe ${am}, nachmittags Stufe ${pm}`,
-        more: `Der Bericht unterscheidet die Tageszeit – meist steigt die Gefahr durch Erwärmung und Sonne im Tagesverlauf. Der Check bewertet jeden Hang mit der Stufe zur geplanten Durchgangszeit${amOnRoute && pmOnRoute ? ' (die Route reicht über Mittag hinaus)' : pmOnRoute ? ' (die Route liegt am Nachmittag)' : ' (die Route liegt am Vormittag)'}. Bei Verzögerung gilt die Nachmittagsstufe.`,
+        more: `Der Bericht unterscheidet die Tageszeit. Meist steigt die Gefahr durch Erwärmung und Sonne im Tagesverlauf. Der Check bewertet jeden Hang mit der Stufe zur geplanten Durchgangszeit${amOnRoute && pmOnRoute ? ' (die Route reicht über Mittag hinaus)' : pmOnRoute ? ' (die Route liegt am Nachmittag)' : ' (die Route liegt am Vormittag)'}. Bei Verzögerung gilt die Nachmittagsstufe.`,
       });
     }
     const levels = new Set(routeBulletins.map((b) => b.maxLevel));
@@ -421,7 +421,7 @@ export function useSafetyCheck(i: SafetyInput) {
       const fits = o.typical <= fit.level, altFits = o.alt == null || o.alt.level <= fit.level;
       checks.push({
         kind: !fits ? 'danger' : !altFits ? 'warn' : 'ok', pin: true, icon: <ShieldAlert size={16} />,
-        text: `Erwartet: meist Stufe ${o.typical}${o.alt ? `, ${o.alt.word} Stufe ${o.alt.level}` : ''}${!fits ? ' – zu steil' : !altFits ? ` – bei ${o.alt!.level} zu steil` : ''}`,
+        text: `Erwartet: meist Stufe ${o.typical}${o.alt ? `, ${o.alt.word} Stufe ${o.alt.level}` : ''}${!fits ? ', zu steil' : !altFits ? `, bei ${o.alt!.level} zu steil` : ''}`,
         more: `So lauteten die Berichte um dieses Datum in den Wintern ${years} (${climate.days} Tage). ${fits && altFits ? 'Dazu passt die Route.' : 'Ausweichziel einplanen.'} Den gültigen Bericht gibt es am Vorabend.`,
       });
     } else if (climate === undefined) checks.push({ kind: 'ok', pin: true, icon: <Spinner size={16} />, text: 'Lawinenlage früherer Winter wird geladen …' });
@@ -430,18 +430,18 @@ export function useSafetyCheck(i: SafetyInput) {
     const bad = spans.filter((x) => x.cls === 2), edge = spans.filter((x) => x.cls === 1 && !x.forest), wood = spans.filter((x) => x.cls === 1 && x.forest);
     const where = (list: typeof spans) => list.slice(0, 4).map((x) => `km ${num(x.from / 1000, 1)}: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}, ${meters(x.ele)}${x.core ? ', Kernzone' : x.outside ? `, außerhalb der Kernzone: Stufe ${x.level} statt ${x.base}` : ''}`).join(' · ') + (list.length > 4 ? ` · +${list.length - 4}` : '');
     const n = (l: unknown[]) => (l.length === 1 ? '1 Stelle' : `${l.length} Stellen`);
-    if (bad.length) checks.push({ kind: 'danger', icon: <TriangleAlert size={16} />, text: usual ? `${n(bad)} zu steil bei Stufe ${usual}` : `${n(bad)} zu steil für die Lawinenlage`, more: `${where(bad)}.${usual ? ` Stufe ${usual} ist um dieses Datum üblich – der Bericht am Vorabend entscheidet.` : ''} Nach der Reduktionsmethode ${lage} meiden. Rot auf der Karte.`, action: avoidAction(bad), action2: mark(bad.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang – zu steil bei Stufe ${x.level}` }))) });
-    else if (edge.length && edge.every((x) => x.level <= 1)) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: `${n(edge)} extrem steil (über ${EXTREME}°)`, more: `${where(edge)}. Bei Stufe 1 gibt es keine Neigungsgrenze, laut EAWS sind Lawinen aber vereinzelt im extremen Steilgelände möglich – meist kleine Rutsche, die mitreißen können. Einzeln gehen, Absturzgefahr. Orange auf der Karte.`, action: mark(edge.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang – extrem steil` }))) });
-    else if (edge.length) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: `${n(edge)} im Grenzbereich${usual ? ` (Stufe ${usual})` : ''}`, more: `${where(edge)}. Steilstufen vor Ort genau prüfen.`, action: mark(edge.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang – Grenzbereich` }))) });
+    if (bad.length) checks.push({ kind: 'danger', icon: <TriangleAlert size={16} />, text: usual ? `${n(bad)} zu steil bei Stufe ${usual}` : `${n(bad)} zu steil für die Lawinenlage`, more: `${where(bad)}.${usual ? ` Stufe ${usual} ist um dieses Datum üblich, der Bericht am Vorabend entscheidet.` : ''} Nach der Reduktionsmethode ${lage} meiden. Rot auf der Karte.`, action: avoidAction(bad), action2: mark(bad.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang, zu steil bei Stufe ${x.level}` }))) });
+    else if (edge.length && edge.every((x) => x.level <= 1)) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: `${n(edge)} extrem steil (über ${EXTREME}°)`, more: `${where(edge)}. Bei Stufe 1 gibt es keine Neigungsgrenze, laut EAWS sind Lawinen aber vereinzelt im extremen Steilgelände möglich, meist kleine Rutsche, die mitreißen können. Einzeln gehen, Absturzgefahr. Orange auf der Karte.`, action: mark(edge.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang, extrem steil` }))) });
+    else if (edge.length) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: `${n(edge)} im Grenzbereich${usual ? ` (Stufe ${usual})` : ''}`, more: `${where(edge)}. Steilstufen vor Ort genau prüfen.`, action: mark(edge.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang, Grenzbereich` }))) });
     else if (bulletin && bulletin.maxLevel === 1 && slopes && slopes.max >= EXTREME) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: `Extrem steile Stellen (bis ${Math.round(slopes.max)}°)`, more: 'Bei Stufe 1 gibt es keine Neigungsgrenze, aber schon kleine Rutsche können mitreißen. Einzeln gehen, Absturzgefahr.' });
     else if (!wood.length) checks.push({ kind: 'ok', icon: <CircleCheck size={16} />, text: 'Route unter der Grenzneigung', more: runSpans.length || !runHits ? 'Nach der Reduktionsmethode für die Lawinenlage.' : 'Auch keine Auslaufbereiche kritischer Hänge.' });
-    if (wood.length) checks.push({ kind: 'warn', icon: <Trees size={16} />, text: `${n(wood)} zu steil, aber im Wald`, more: `${where(wood)}. Laut Baumhöhenkarte in dichtem Wald (über 50 % Bäume über 5 m): Er verankert die Schneedecke, Schneebretter sind dort selten. Lärchen ohne Nadeln, frische Kahlschläge, Schneisen und Waldränder schützen aber kaum – vor Ort prüfen. Orange auf der Karte.`, action: mark(wood.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang im Wald – zu steil bei Stufe ${x.level}` }))) });
+    if (wood.length) checks.push({ kind: 'warn', icon: <Trees size={16} />, text: `${n(wood)} zu steil, aber im Wald`, more: `${where(wood)}. Laut Baumhöhenkarte in dichtem Wald (über 50 % Bäume über 5 m): Er verankert die Schneedecke, Schneebretter sind dort selten. Lärchen ohne Nadeln, frische Kahlschläge, Schneisen und Waldränder schützen aber kaum. Vor Ort prüfen. Orange auf der Karte.`, action: mark(wood.map((x) => ({ ...x, note: `Lawinen: ${Math.round(x.maxSlope)}° ${aspectDe(x.aspect)}-Hang im Wald, zu steil bei Stufe ${x.level}` }))) });
   }
   if (runSpans.length) {
     const bad = runSpans.filter((x) => x.cls === 2), edge = runSpans.filter((x) => x.cls === 1);
     const desc = (x: (typeof runSpans)[number]) => `km ${num(x.from / 1000, 1)}${x.to - x.from >= 100 ? `–${num(x.to / 1000, 1)}` : ''}: unter ${x.worst.slope}° ${aspectDe(x.worst.aspect)}-Hang (${meters(x.worst.dist)} entfernt)`;
     const list = (l: typeof runSpans) => l.slice(0, 3).map(desc).join(' · ') + (l.length > 3 ? ` · +${l.length - 3}` : '');
-    if (bad.length) checks.push({ kind: 'danger', icon: <TriangleAlert size={16} />, text: `Lawinen-Auslauf: ${bad.length === 1 ? '1 Abschnitt' : `${bad.length} Abschnitte`}`, more: `${list(bad)}. Lawinen aus dem Hang können den Weg erreichen – ${lage} meiden oder zügig einzeln queren. Rot gestrichelt auf der Karte.`, action: avoidAction(bad), action2: mark(bad.map((x) => ({ ...x, note: `Lawinen-Auslauf (${x.worst.slope}° ${aspectDe(x.worst.aspect)}-Hang) – zügig queren` }))) });
+    if (bad.length) checks.push({ kind: 'danger', icon: <TriangleAlert size={16} />, text: `Lawinen-Auslauf: ${bad.length === 1 ? '1 Abschnitt' : `${bad.length} Abschnitte`}`, more: `${list(bad)}. Lawinen aus dem Hang können den Weg erreichen, ${lage} meiden oder zügig einzeln queren. Rot gestrichelt auf der Karte.`, action: avoidAction(bad), action2: mark(bad.map((x) => ({ ...x, note: `Lawinen-Auslauf (${x.worst.slope}° ${aspectDe(x.worst.aspect)}-Hang), zügig queren` }))) });
     if (edge.length) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: 'Auslauf großer Lawinen möglich', more: `${list(edge)}. Abstand halten, nicht im Auslauf rasten.`, action: mark(edge.map((x) => ({ ...x, note: `Auslauf großer Lawinen (${x.worst.slope}° ${aspectDe(x.worst.aspect)}-Hang)` }))) });
   } else if (params && slopes && !runHits) checks.push({ kind: 'ok', pin: true, icon: <Spinner size={16} />, text: 'Auslaufbereiche werden geprüft …' });
   if (avHits && i.condition !== 'schneefrei') {
@@ -455,25 +455,25 @@ export function useSafetyCheck(i: SafetyInput) {
     const supOn = sup.filter((h) => h.on), supNear = sup.filter((h) => !h.on);
     // swisstopo does not tell avalanche from rockfall barriers – say so instead of claiming an avalanche path
     const word = (l: AvHit[]) => (l.every((h) => h.v === 'protect') ? 'Schutzverbauung' : 'Lawinenverbauung');
-    const maybeRock = (l: AvHit[]) => (l.some((h) => h.v === 'protect') ? ' (Schweiz: Lawinen- oder Steinschlagschutz, die Landesvermessung unterscheidet nicht – hoch in steilen Hängen meist Lawinenverbau)' : '');
+    const maybeRock = (l: AvHit[]) => (l.some((h) => h.v === 'protect') ? ' (Schweiz: Lawinen- oder Steinschlagschutz, die Landesvermessung unterscheidet nicht; hoch in steilen Hängen meist Lawinenverbau)' : '');
     if (supOn.length) checks.push({ kind: 'danger', icon: <Fence size={16} />, text: supOn.length === 1 ? `Route führt durch eine ${word(supOn)}` : `Route führt durch ${supOn.length} ${word(supOn)}en`,
-      more: `${list(supOn, (h) => `${km(h)}: ${avTitle(h)}${named(h)}`)}. Verbauung steht im Anrissgebiet einer bekannten Lawine${maybeRock(supOn)} – das ist Lawinengelände, egal wie die Lage ist. Sie schützt das Tal, nicht dich; dazu Absturzgefahr an eingeschneiten Trägern und Netzen. Umgehen.`,
-      action: avoidAction(supOn), action2: mark(note(supOn, 'Lawinenverbauung – Anrissgebiet einer bekannten Lawine')) });
+      more: `${list(supOn, (h) => `${km(h)}: ${avTitle(h)}${named(h)}`)}. Verbauung steht im Anrissgebiet einer bekannten Lawine${maybeRock(supOn)}. Das ist Lawinengelände, egal wie die Lage ist. Sie schützt das Tal, nicht dich; dazu Absturzgefahr an eingeschneiten Trägern und Netzen. Umgehen.`,
+      action: avoidAction(supOn), action2: mark(note(supOn, 'Lawinenverbauung: Anrissgebiet einer bekannten Lawine')) });
     const above = supNear.filter((h) => relativeHeight(h.dz) === 'above'), below = supNear.filter((h) => relativeHeight(h.dz) === 'below'), beside = supNear.filter((h) => relativeHeight(h.dz) !== 'above' && relativeHeight(h.dz) !== 'below');
     if (above.length) checks.push({ kind: lvlNow >= 3 ? 'danger' : 'warn', icon: <Fence size={16} />, text: `Route unterhalb von ${word(above)}en`,
-      more: `${list(above, (h) => `${km(h)}: ${meters(h.dist)} entfernt, ca. ${meters(h.dz)} höher`)}${maybeRock(above)}. Darüber liegt das Anrissgebiet einer bekannten Lawine – du bist in ihrer möglichen Sturzbahn.${lvlNow >= 3 ? ` Bei Stufe ${lvlNow} meiden.` : ' Bei erhöhter Gefahr meiden, sonst zügig einzeln queren und nicht rasten.'}`,
-      action: lvlNow >= 3 ? avoidAction(above) : undefined, action2: mark(note(above, 'Unter Lawinenverbauung – Sturzbahn einer bekannten Lawine')) });
+      more: `${list(above, (h) => `${km(h)}: ${meters(h.dist)} entfernt, ca. ${meters(h.dz)} höher`)}${maybeRock(above)}. Darüber liegt das Anrissgebiet einer bekannten Lawine. Du bist in ihrer möglichen Sturzbahn.${lvlNow >= 3 ? ` Bei Stufe ${lvlNow} meiden.` : ' Bei erhöhter Gefahr meiden, sonst zügig einzeln queren und nicht rasten.'}`,
+      action: lvlNow >= 3 ? avoidAction(above) : undefined, action2: mark(note(above, 'Unter Lawinenverbauung: Sturzbahn einer bekannten Lawine')) });
     if (below.length) checks.push({ kind: 'warn', icon: <Fence size={16} />, text: `${word(below)} unterhalb der Route`,
-      more: `${list(below, (h) => `${km(h)}: ${meters(h.dist)} entfernt, ca. ${meters(-h.dz!)} tiefer`)}${maybeRock(below)}. Der Hang darunter ist ein bekanntes Anrissgebiet – oft reicht es bis zur Route herauf. Nicht in die Verbauung abfahren.`,
-      action2: mark(note(below, 'Lawinenverbauung unterhalb – bekanntes Anrissgebiet')) });
+      more: `${list(below, (h) => `${km(h)}: ${meters(h.dist)} entfernt, ca. ${meters(-h.dz!)} tiefer`)}${maybeRock(below)}. Der Hang darunter ist ein bekanntes Anrissgebiet, oft reicht es bis zur Route herauf. Nicht in die Verbauung abfahren.`,
+      action2: mark(note(below, 'Lawinenverbauung unterhalb: bekanntes Anrissgebiet')) });
     if (beside.length) checks.push({ kind: 'warn', icon: <Fence size={16} />, text: `${word(beside)} neben der Route`,
-      more: `${list(beside, (h) => `${km(h)}: ${meters(h.dist)} entfernt`)}${maybeRock(beside)}. Bekanntes Lawinengelände in der Nähe – Hangneigung und Abstand vor Ort prüfen.` });
+      more: `${list(beside, (h) => `${km(h)}: ${meters(h.dist)} entfernt`)}${maybeRock(beside)}. Bekanntes Lawinengelände in der Nähe. Hangneigung und Abstand vor Ort prüfen.` });
     const dam = avHits.filter((h) => h.k === 'dam');
     if (dam.length) checks.push({ kind: 'warn', icon: <Fence size={16} />, text: 'Route im Bereich eines Lawinendamms',
-      more: `${list(dam, (h) => `${km(h)}${named(h)}: ${meters(h.dist)} entfernt`)}. Dämme stehen in Sturzbahn oder Auslauf bekannter Lawinen – Lawinen kommen bis hierher. Nicht rasten.`, action2: mark(note(dam, 'Lawinendamm – Auslauf einer bekannten Lawine')) });
+      more: `${list(dam, (h) => `${km(h)}${named(h)}: ${meters(h.dist)} entfernt`)}. Dämme stehen in Sturzbahn oder Auslauf bekannter Lawinen, Lawinen kommen bis hierher. Nicht rasten.`, action2: mark(note(dam, 'Lawinendamm: Auslauf einer bekannten Lawine')) });
     const shed = avHits.filter((h) => h.k === 'shed');
     if (shed.length) checks.push({ kind: 'warn', icon: <Fence size={16} />, text: 'Lawinengalerie an der Route',
-      more: `${list(shed)}. Hier erreichen Lawinen die Straße – außerhalb der Galerie und am Hang darüber ist Lawinengelände.` });
+      more: `${list(shed)}. Hier erreichen Lawinen die Straße. Außerhalb der Galerie und am Hang darüber ist Lawinengelände.` });
     const blast = avHits.filter((h) => h.k === 'blast');
     if (blast.length) checks.push({ kind: blast.some((h) => h.on) && lvlNow >= 3 ? 'danger' : 'warn', icon: <Fence size={16} />, text: 'Lawinensprenganlage in der Nähe',
       more: `${list(blast, (h) => `${km(h)}: ${meters(h.dist)} entfernt`)}. Hier werden Lawinen künstlich ausgelöst, meist frühmorgens nach Neuschnee. Sperren und Warnleuchten beachten, nicht unterhalb aufhalten.` });
@@ -482,22 +482,22 @@ export function useSafetyCheck(i: SafetyInput) {
       more: `${list(haz, (h) => `${km(h)}${named(h)}`)}. In OpenStreetMap als Lawinengefahrenstelle markiert.` });
     const paths = avHits.filter((h) => h.k === 'path');
     if (paths.length) checks.push({ kind: lvlNow >= 3 ? 'danger' : 'warn', icon: <Fence size={16} />, text: paths.length === 1 ? 'Route quert einen bekannten Lawinenstrich' : `Route quert ${paths.length} bekannte Lawinenstriche`,
-      more: `${list(paths)}. Amtlich erfasste Lawinenbahn – hier gehen erfahrungsgemäß Lawinen ab, die bis ins Tal reichen.${lvlNow >= 3 ? ` Bei Stufe ${lvlNow} meiden.` : ' Zügig einzeln queren, nicht rasten.'}`,
+      more: `${list(paths)}. Amtlich erfasste Lawinenbahn: Hier gehen erfahrungsgemäß Lawinen ab, die bis ins Tal reichen.${lvlNow >= 3 ? ` Bei Stufe ${lvlNow} meiden.` : ' Zügig einzeln queren, nicht rasten.'}`,
       action: lvlNow >= 3 ? avoidAction(paths) : undefined, action2: mark(note(paths, 'Bekannter Lawinenstrich')) });
     const red = avHits.filter((h) => h.k === 'zone' && h.v === 'red'), yellow = avHits.filter((h) => h.k === 'zone' && h.v !== 'red');
     if (red.length) checks.push({ kind: 'danger', icon: <Fence size={16} />, text: 'Route in roter Lawinen-Gefahrenzone',
-      more: `${list(red)}. Hier können Lawinen Gebäude zerstören – also sicher auch Menschen erreichen. Bekannte Lawinenbahn.`, action: avoidAction(red), action2: mark(note(red, 'Rote Lawinen-Gefahrenzone')) });
+      more: `${list(red)}. Hier können Lawinen Gebäude zerstören, also sicher auch Menschen erreichen. Bekannte Lawinenbahn.`, action: avoidAction(red), action2: mark(note(red, 'Rote Lawinen-Gefahrenzone')) });
     if (yellow.length) checks.push({ kind: 'warn', icon: <Fence size={16} />, text: 'Route in gelber Lawinen-Gefahrenzone',
       more: `${list(yellow)}. Auslaufbereich bekannter Lawinen. Nicht rasten.` });
     const ev = avHits.filter((h) => h.k === 'event');
     if (ev.length) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: ev.length === 1 ? 'Dokumentierte Lawine an der Route' : `${ev.length} dokumentierte Lawinen an der Route`,
       more: `${list(ev, (h) => `${km(h)}${h.v ? ` (${h.v})` : ''}${named(h)}`)}. Lawinen gehen oft immer wieder an denselben Stellen ab.` });
     if (!avHits.length) checks.push({ kind: 'info', icon: <Fence size={16} />, text: avFailed ? 'Lawinenverbauungen nicht vollständig geladen' : 'Keine erfassten Lawinenverbauungen an der Route',
-      more: avFailed ? 'Ein Teil der Daten fehlt (Verbindung?). Später erneut prüfen.' : 'Verbauungen und Lawinenstriche sind nicht überall erfasst – fehlt etwas, heißt das nicht sicher.' });
+      more: avFailed ? 'Ein Teil der Daten fehlt (Verbindung?). Später erneut prüfen.' : 'Verbauungen und Lawinenstriche sind nicht überall erfasst. Fehlt etwas, heißt das nicht sicher.' });
   } else if (!avHits && slopes && i.condition !== 'schneefrei') checks.push({ kind: 'ok', pin: true, icon: <Spinner size={16} />, text: 'Lawinenverbauungen werden geprüft …' });
   if (slopes) {
-    if (slopes.over30 > 0.005) checks.push({ kind: slopes.over35 > 0.01 ? 'danger' : 'warn', icon: <TriangleAlert size={16} />, text: `${Math.round(slopes.over30 * 100)} % der Route ≥ 30° steil (max. ${Math.round(slopes.max)}°)`, more: `${slopes.over35 > 0.005 ? `Davon ${Math.round(slopes.over35 * 100)} % ≥ 35°. ` : ''}Gemessen am steilsten Hang im Umkreis von 20 m. Auch kleine Hänge ab ca. 20 m Höhe können verschütten – vor allem über Gräben und Bachbetten.` });
-    else if (slopes.max >= 27) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: `Steilste Stelle ca. ${Math.round(slopes.max)}°`, more: 'Knapp unter 30°. Das Höhenmodell glättet Steilstufen – vor Ort prüfen.' });
+    if (slopes.over30 > 0.005) checks.push({ kind: slopes.over35 > 0.01 ? 'danger' : 'warn', icon: <TriangleAlert size={16} />, text: `${Math.round(slopes.over30 * 100)} % der Route ≥ 30° steil (max. ${Math.round(slopes.max)}°)`, more: `${slopes.over35 > 0.005 ? `Davon ${Math.round(slopes.over35 * 100)} % ≥ 35°. ` : ''}Gemessen am steilsten Hang im Umkreis von 20 m. Auch kleine Hänge ab ca. 20 m Höhe können verschütten, vor allem über Gräben und Bachbetten.` });
+    else if (slopes.max >= 27) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: `Steilste Stelle ca. ${Math.round(slopes.max)}°`, more: 'Knapp unter 30°. Das Höhenmodell glättet Steilstufen, vor Ort prüfen.' });
     else checks.push({ kind: 'ok', icon: <CircleCheck size={16} />, text: `Kaum Gelände über 30° (max. ${Math.round(slopes.max)}°)`, more: 'Auf steile Hänge oberhalb achten.' });
   }
   if (snowTop) {
@@ -520,8 +520,8 @@ export function useSafetyCheck(i: SafetyInput) {
     const [c0, c1, cond] = unfav ? [10, 20, `ungünstig: ${why}`] : fav ? [30, 50, 'günstig: wenig Wind, um 0 °C'] : [20, 30, 'mittlere Bedingungen'];
     // Classic accident situation: lots of fresh snow, then a sunny day with many people out
     if (wx.newSnow >= Math.min(20, c0 + 5) && day && day.sunshine >= 5 && day.snow < 2) checks.push({ kind: 'warn', icon: <Sun size={16} />, text: 'Erster schöner Tag nach Neuschnee',
-      more: `${num(wx.newSnow)} cm Neuschnee ${before72}, am Tourentag ${num(day.sunshine, 1)} h Sonne. Die Schneedecke hatte kaum Zeit, sich zu setzen, und viele sind unterwegs – eine typische Unfallsituation. Die Sonne löst zusätzlich Lockerschnee- und Nassschneelawinen an Sonnenhängen aus, vor allem ab Mittag. Defensiv planen, steile Hänge meiden.` });
-    if (wx.newSnow >= c0) checks.push({ kind: wx.newSnow >= c1 ? 'danger' : 'warn', icon: <CloudSnow size={16} />, text: `Kritische Neuschneemenge: ${num(wx.newSnow)} cm`, more: `${before72} (Modell). Bei ${cond} kritisch ab ${c0}–${c1} cm – das entspricht mindestens Stufe 3. Heikel vor allem am ersten schönen Tag danach.` });
+      more: `${num(wx.newSnow)} cm Neuschnee ${before72}, am Tourentag ${num(day.sunshine, 1)} h Sonne. Die Schneedecke hatte kaum Zeit, sich zu setzen, und viele sind unterwegs: eine typische Unfallsituation. Die Sonne löst zusätzlich Lockerschnee- und Nassschneelawinen an Sonnenhängen aus, vor allem ab Mittag. Defensiv planen, steile Hänge meiden.` });
+    if (wx.newSnow >= c0) checks.push({ kind: wx.newSnow >= c1 ? 'danger' : 'warn', icon: <CloudSnow size={16} />, text: `Kritische Neuschneemenge: ${num(wx.newSnow)} cm`, more: `${before72} (Modell). Bei ${cond} kritisch ab ${c0}–${c1} cm, das entspricht mindestens Stufe 3. Heikel vor allem am ersten schönen Tag danach.` });
   }
   if (drift && drift.level > 0 && drift.windFrom != null && (wx ? wx.snowy : i.condition !== 'schneefrei')) {
     const leeIdx = new Set(drift.lee.map((x) => ASPECTS.indexOf(x as (typeof ASPECTS)[number])));
@@ -552,7 +552,7 @@ export function useSafetyCheck(i: SafetyInput) {
         kind: unfrozen || wx.soft.some((x) => x.slope >= 35) ? 'danger' : 'warn', icon: <Sun size={16} />,
         text: unfrozen ? 'Nassschnee: Schneedecke gefriert nachts nicht' : feasible ? `Nassschnee: spätestens ${clock(latest)} starten` : 'Nassschnee: steile Hänge schon weich',
         more: unfrozen
-          ? `${nightText} Steile Hänge wie bei ${at} sind schon morgens weich – Nass- und Gleitschneelawinen möglich. Meiden.`
+          ? `${nightText} Steile Hänge wie bei ${at} sind schon morgens weich, Nass- und Gleitschneelawinen möglich. Meiden.`
           : `${at}: erreicht um ${clock(worst.t)}, weich ab ca. ${clock(worst.softFrom)} (Modell). ${feasible ? 'Früher starten oder diese Hänge meiden.' : 'Diese Hänge meiden oder umdrehen.'}`,
         action: feasible && latest < start && i.setStart ? { label: `Start ${clock(latest)} übernehmen`, icon: <Sunrise size={14} />, onClick: () => i.setStart!(hhmm(latest)) } : undefined,
       });
@@ -568,14 +568,14 @@ export function useSafetyCheck(i: SafetyInput) {
     const at = (l: typeof vfHits) => l.slice(0, 3).map((h) => `km ${num(h.from / 1000, 1)}${h.n ? ` („${h.n}“${h.g ? `, ${h.g}` : ''})` : h.g ? ` (${h.g})` : ''}`).join(', ');
     const vf = vfHits.filter((h) => h.k === 'vf'), rope = vfHits.filter((h) => h.k === 'rope'), alp = vfHits.filter((h) => h.k === 'alpine');
     const winter = i.condition !== 'schneefrei';
-    if (vf.length) checks.push({ kind: 'danger', action: avoidAction(vf), icon: <TriangleAlert size={16} />, text: 'Klettersteig auf der Route', more: `${at(vf)}. Nur mit Set, Helm und Erfahrung${winter ? ' – im Winter meist vereist' : ''}.` });
+    if (vf.length) checks.push({ kind: 'danger', action: avoidAction(vf), icon: <TriangleAlert size={16} />, text: 'Klettersteig auf der Route', more: `${at(vf)}. Nur mit Set, Helm und Erfahrung${winter ? ', im Winter meist vereist' : ''}.` });
     if (rope.length) checks.push({ kind: winter ? 'danger' : 'warn', action: winter ? avoidAction(rope) : undefined, icon: <TriangleAlert size={16} />, text: 'Drahtseil/Leitern auf der Route', more: `${at(rope)}. Trittsicherheit nötig${winter ? '; mit Schnee und Eis gefährlich' : ''}.` });
     if (alp.length) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: 'Alpinweg (T4–T6)', more: `${at(alp)}. Teils weglos und ausgesetzt.` });
   }
   if (protectedHits.length) {
     const names = [...new Set(protectedHits.map((h) => h.name))];
     const km = protectedHits.slice(0, 3).map((h) => `km ${num(h.from / 1000, 1)}${h.to - h.from >= 100 ? `–${num(h.to / 1000, 1)}` : ''}`).join(', ');
-    checks.push({ kind: 'warn', icon: <Footprints size={16} />, text: names.length === 1 ? `Schutzgebiet: ${names[0]}` : `${names.length} Schutzgebiete auf der Route`, more: `${names.length > 1 ? `${names.slice(0, 3).join(', ')}. ` : ''}${km}. Im Winter oft Betretungsverbot abseits markierter Wege – Beschilderung beachten.` });
+    checks.push({ kind: 'warn', icon: <Footprints size={16} />, text: names.length === 1 ? `Schutzgebiet: ${names[0]}` : `${names.length} Schutzgebiete auf der Route`, more: `${names.length > 1 ? `${names.slice(0, 3).join(', ')}. ` : ''}${km}. Im Winter oft Betretungsverbot abseits markierter Wege. Beschilderung beachten.` });
   }
   // Does the chosen condition fit the snow? (It drives the walking time forecast.)
   if (i.setCondition) {
@@ -586,7 +586,7 @@ export function useSafetyCheck(i: SafetyInput) {
     if (depth != null) {
       if (i.condition === 'schneefrei' && depth >= 10) { next = 'winterweg'; why = `Ca. ${num(depth)} cm Schnee am höchsten Punkt (${src})`; }
       else if (i.condition !== 'schneefrei' && depth < 3 && (snowLow?.med ?? 0) < 3) { next = 'schneefrei'; why = `Kaum Schnee am höchsten Punkt (${src})`; }
-      else if (i.condition === 'winterweg' && (wx?.newSnow ?? 0) >= 20) { next = 'tiefschnee'; why = `${num(wx!.newSnow)} cm Neuschnee in 72 h – Spuren oft zugeweht`; }
+      else if (i.condition === 'winterweg' && (wx?.newSnow ?? 0) >= 20) { next = 'tiefschnee'; why = `${num(wx!.newSnow)} cm Neuschnee in 72 h, Spuren oft zugeweht`; }
     }
     if (next) {
       const c = CONDITIONS.find((x) => x.id === next)!;
@@ -599,13 +599,13 @@ export function useSafetyCheck(i: SafetyInput) {
   const tourEnd = arrivalLate ?? start + 8 * 3600_000;
   const tourAlerts = (alerts ?? []).filter((x) => { const on = Date.parse(x.onset), off = x.expires ? Date.parse(x.expires) : Infinity; return (!Number.isFinite(on) || on <= tourEnd) && off >= start; });
   if (tourAlerts.length) checks.push({ kind: tourAlerts[0].level >= 3 ? 'danger' : 'warn', icon: <TriangleAlert size={16} />, text: tourAlerts[0].headline, more: `${alertSrc?.name ?? 'Amtliche Warnung'}${tourAlerts.length > 1 ? `, +${tourAlerts.length - 1} weitere: ${tourAlerts.slice(1, 4).map((x) => x.headline).join(' · ')}` : ''}` });
-  else if (alertSrc && !alertSrc.supported && tb.daysAhead <= 2) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: 'Wetterwarnungen selbst prüfen', more: `Für diese Region bei ${alertSrc.name} – firno kann sie hier nicht abrufen.` });
-  else if (alertFail && tb.daysAhead <= 2) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: 'Wetterwarnungen selbst prüfen', more: 'Die amtlichen Wetterwarnungen konnten gerade nicht geladen werden – beim Wetterdienst des Landes nachsehen.' });
+  else if (alertSrc && !alertSrc.supported && tb.daysAhead <= 2) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: 'Wetterwarnungen selbst prüfen', more: `Für diese Region bei ${alertSrc.name}. firno kann sie hier nicht abrufen.` });
+  else if (alertFail && tb.daysAhead <= 2) checks.push({ kind: 'warn', icon: <TriangleAlert size={16} />, text: 'Wetterwarnungen selbst prüfen', more: 'Die amtlichen Wetterwarnungen konnten gerade nicht geladen werden. Beim Wetterdienst des Landes nachsehen.' });
   if (wx) {
     // Tour hours at the highest point
-    if (wx.gust >= 60) checks.push({ kind: wx.gust >= 80 ? 'danger' : 'warn', icon: <Wind size={16} />, text: `${wx.gust >= 80 ? 'Sturm' : 'Starke Böen'}: bis ${num(wx.gust)} km/h`, more: `Am höchsten Punkt während der Tour.${wx.gust >= 80 ? ' Auf Graten gefährlich – verschieben oder Ziel ändern.' : ' Auf Graten anstrengend und kalt.'}` });
+    if (wx.gust >= 60) checks.push({ kind: wx.gust >= 80 ? 'danger' : 'warn', icon: <Wind size={16} />, text: `${wx.gust >= 80 ? 'Sturm' : 'Starke Böen'}: bis ${num(wx.gust)} km/h`, more: `Am höchsten Punkt während der Tour.${wx.gust >= 80 ? ' Auf Graten gefährlich: verschieben oder Ziel ändern.' : ' Auf Graten anstrengend und kalt.'}` });
     if (wx.precip >= 2) checks.push({ kind: wx.precip >= 10 ? 'danger' : 'warn', icon: <CloudSnow size={16} />, text: wx.snowT >= 1 ? `Schneefall während der Tour (ca. ${num(wx.snowT)} cm)` : `Niederschlag während der Tour (${num(wx.precip)} mm)`, more: `Schlechte Sicht, Spur verweht${wx.snowT >= 10 ? ', Lawinengefahr steigt im Tagesverlauf' : ''}.` });
-    if (wx.chill <= -20) checks.push({ kind: wx.chill <= -28 ? 'danger' : 'warn', icon: <Snowflake size={16} />, text: `Gefühlt bis ${temp(wx.chill)}`, more: `${temp(wx.chillT)} mit Wind am höchsten Punkt – Erfrierungsgefahr. Warme Schichten, Handschuhe, Mütze.` });
+    if (wx.chill <= -20) checks.push({ kind: wx.chill <= -28 ? 'danger' : 'warn', icon: <Snowflake size={16} />, text: `Gefühlt bis ${temp(wx.chill)}`, more: `${temp(wx.chillT)} mit Wind am höchsten Punkt, Erfrierungsgefahr. Warme Schichten, Handschuhe, Mütze.` });
   } else if (day) {
     if (day.gustMax > 60) checks.push({ kind: 'warn', icon: <Wind size={16} />, text: `Sturmböen bis ${num(day.gustMax)} km/h`, more: 'Am Gipfel erwartet.' });
     if (day.snow > 10) checks.push({ kind: 'warn', icon: <CloudSnow size={16} />, text: `${num(day.snow)} cm Neuschnee erwartet`, more: 'Langsameres Vorankommen, Lawinengefahr steigt.' });
@@ -634,7 +634,7 @@ function problemCheck(b: RegionBulletin, samples: SlopeStats['samples'], per: ('
     const hit = problemHits(smp, p, b.provider, 30, b.regionId);
     const asp = p.aspects.length && p.aspects.length < 8 ? [...p.aspects].sort((x, y) => ASPECTS.indexOf(x as (typeof ASPECTS)[number]) - ASPECTS.indexOf(y as (typeof ASPECTS)[number])).map((x) => ASPECT_DE[x] ?? x).join(', ') : 'alle Expositionen';
     const on = hit.n ? `Route quert solche Hänge ≥ 30° (ab km ${num(hit.first! / 1000, 1)}, bis ${Math.round(hit.maxSlope)}°)` : 'Route quert keine solchen Hänge ≥ 30°';
-    return { p, hit, text: `${label(p.type)}${when(p.period)} – ${asp}, ${eleText(p.elevation, b.regionId)}: ${on}. ${PROBLEM_ADVICE[p.type]}` };
+    return { p, hit, text: `${label(p.type)}${when(p.period)}: ${asp}, ${eleText(p.elevation, b.regionId)}: ${on}. ${PROBLEM_ADVICE[p.type]}` };
   });
   const hits = lines.filter((x) => x.hit.n);
   // Old-snow problems and gliding snow matter even without a direct hit (remote triggering, runout from above)
@@ -643,7 +643,7 @@ function problemCheck(b: RegionBulletin, samples: SlopeStats['samples'], per: ('
   const pl = names.length > 1 ? 'e' : '';
   return {
     kind: serious ? 'warn' : 'info', icon: <ShieldAlert size={16} />,
-    text: (hits.length ? `Lawinenproblem${pl} auf der Route: ${names.join(', ')}` : `Lawinenproblem${pl}: ${names.join(', ')} – Route quert die Kernzone nicht`) + (named ? ` (${b.regionName})` : ''),
+    text: (hits.length ? `Lawinenproblem${pl} auf der Route: ${names.join(', ')}` : `Lawinenproblem${pl}: ${names.join(', ')}, Route quert die Kernzone nicht`) + (named ? ` (${b.regionName})` : ''),
     more: lines.map((x) => x.text).join('\n\n'),
   };
 }
@@ -660,7 +660,7 @@ function glideCheck(b: RegionBulletin, samples: SlopeStats['samples'], ground: (
   return {
     kind: 'warn', icon: <ShieldAlert size={16} />,
     text: `Gleitschnee: Route quert steile ${kinds}hänge${named ? ` (${b.regionName})` : ''}`,
-    more: `Ab km ${num(first / 1000, 1)}, bis ${Math.round(max)}°, in den Expositionen und Höhen des Gleitschneeproblems. Auf glattem Grund (Gras, Felsplatten – laut OpenStreetMap, ohne Bäume und Latschen laut Baumhöhenkarte) kann die ganze Schneedecke abgleiten – zu jeder Tageszeit, auch nachts, kaum vorhersagbar. Gleitschneerisse („Fischmäuler“) meiden, nicht darunter aufhalten oder rasten, solche Hänge zügig und einzeln queren.`,
+    more: `Ab km ${num(first / 1000, 1)}, bis ${Math.round(max)}°, in den Expositionen und Höhen des Gleitschneeproblems. Auf glattem Grund (Gras, Felsplatten laut OpenStreetMap, ohne Bäume und Latschen laut Baumhöhenkarte) kann die ganze Schneedecke abgleiten, zu jeder Tageszeit, auch nachts, kaum vorhersagbar. Gleitschneerisse („Fischmäuler“) meiden, nicht darunter aufhalten oder rasten, solche Hänge zügig und einzeln queren.`,
   };
 }
 
@@ -733,13 +733,13 @@ export function SafetyDetails({ sc, date }: { sc: SafetyResult; date: string }) 
             <dt>Neuschnee</dt><dd>Ø {num(climateWx.snowWeek)} cm pro Woche</dd>
             <dt>Sonnenstunden</dt><dd>Ø {num(climateWx.sunshine, 1)} h pro Tag</dd>
           </dl>
-          <p className="small muted" style={{ margin: '4px 0 0' }}>Wettermodell-Rückblick (Open-Meteo-Archiv) – zeigt, womit man rechnen kann, keine Vorhersage.</p>
+          <p className="small muted" style={{ margin: '4px 0 0' }}>Wettermodell-Rückblick (Open-Meteo-Archiv): zeigt, womit man rechnen kann, keine Vorhersage.</p>
         </div>
       )}
       {bulletin && (
         <button type="button" className="card" style={{ display: 'flex', gap: 10, alignItems: 'center', textAlign: 'left', cursor: 'pointer', width: '100%' }} onClick={() => openDialog({ type: 'avalanche', regionId: bulletin.regionId, bulletin })}>
           <DangerBadge level={bulletin.maxLevel} />
-          <span style={{ flex: 1 }}><b>Lawinenbericht {bulletin.regionName}</b><br /><span className="small muted">{tb.mode === 'estimate' ? `Aktueller Bericht – für ${dateLong(date)} noch keiner` : `Bericht für ${dateLong(date)}`} · antippen für Details</span></span>
+          <span style={{ flex: 1 }}><b>Lawinenbericht {bulletin.regionName}</b><br /><span className="small muted">{tb.mode === 'estimate' ? `Aktueller Bericht, für ${dateLong(date)} noch keiner` : `Bericht für ${dateLong(date)}`} · antippen für Details</span></span>
         </button>
       )}
       <p className="small muted" style={{ margin: 0 }}>Planungshilfe: ersetzt weder den amtlichen Lawinenlagebericht noch die eigene Einschätzung vor Ort.</p>

@@ -40,6 +40,6 @@ export const facing = (aspect: number) => norm(aspect + 180);
 
 export const LOOK_LINKS: { label: string; title: string; url: (t: LookTarget) => string }[] = [
   { label: 'Google Earth 3D', title: 'Gelände in 3D ansehen (Google Earth, meist Sommerbilder)', url: earthUrl },
-  { label: 'Google Maps', title: 'Satellitenbild in Google Maps – Street View und Fotos über das gelbe Männchen (im Gebirge selten)', url: googleMapsUrl },
+  { label: 'Google Maps', title: 'Satellitenbild in Google Maps. Street View und Fotos über das gelbe Männchen (im Gebirge selten)', url: googleMapsUrl },
   { label: 'Mapillary', title: 'Fotos von Wegen und Straßen, von Nutzern hochgeladen (Mapillary)', url: mapillaryUrl },
 ];

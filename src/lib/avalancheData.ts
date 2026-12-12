@@ -129,12 +129,12 @@ export function avTitle(p: Pick<AvProps, 'k' | 'v'>): string {
 /** What the object means for someone on skis or snowshoes (variant-specific where it matters). */
 export function avText(p: Pick<AvProps, 'k' | 'v'>): string {
   if (p.k === 'support' && p.v === 'drift') return 'Schneezäune, Kolktafeln und Düsen lenken den Triebschnee im Anrissgebiet einer bekannten Lawine. Sie zeigen: Hier bilden sich Triebschneeansammlungen, und der Hang darunter ist Lawinengelände.';
-  if (p.k === 'support' && p.v === 'protect') return 'Schutzbauwerk gegen Lawinen oder Steinschlag (die Landesvermessung unterscheidet nicht). Beides heißt: gefährliches Gelände darüber. Liegt es hoch und in steilen Hängen, ist es meist Lawinenverbau – dann gilt: Anrissgebiet einer bekannten Lawine, nicht betreten, nicht queren.';
+  if (p.k === 'support' && p.v === 'protect') return 'Schutzbauwerk gegen Lawinen oder Steinschlag (die Landesvermessung unterscheidet nicht). Beides heißt: gefährliches Gelände darüber. Liegt es hoch und in steilen Hängen, ist es meist Lawinenverbau. Dann gilt: Anrissgebiet einer bekannten Lawine, nicht betreten, nicht queren.';
   return AV_TEXT[p.k];
 }
 /** What the object means for someone on skis or snowshoes. */
 export const AV_TEXT: Record<AvKind, string> = {
-  support: 'Steht im Anrissgebiet einer bekannten Lawine und schützt Siedlungen oder Straßen darunter – nicht dich. Bei viel Schnee füllen sich die Werke, zwischen, neben und über ihnen kann es weiter anbrechen. Dazu Absturz- und Verletzungsgefahr an eingeschneiten Trägern und Netzen. Nicht betreten, nicht queren.',
+  support: 'Steht im Anrissgebiet einer bekannten Lawine und schützt Siedlungen oder Straßen darunter, nicht dich. Bei viel Schnee füllen sich die Werke, zwischen, neben und über ihnen kann es weiter anbrechen. Dazu Absturz- und Verletzungsgefahr an eingeschneiten Trägern und Netzen. Nicht betreten, nicht queren.',
   dam: 'Liegt in der Sturzbahn oder im Auslauf einer bekannten Lawine. Der Damm zeigt: Lawinen kommen bis hierher.',
   shed: 'Straße oder Bahn quert hier eine bekannte Lawinenbahn. Hang darüber und Bereich neben der Galerie sind Lawinengelände.',
   blast: 'Hier werden Lawinen gezielt künstlich ausgelöst (meist frühmorgens nach Neuschnee). Der Hang darunter ist ein bekanntes Anrissgebiet. Sperren und Warnleuchten beachten.',

@@ -115,13 +115,13 @@ export function ImportDialog({ files, kind }: { files: File[]; kind?: ImportItem
                     </div>
                     <div className="imp-fields">
                       <label className="imp-f"><span>{it.kind === 'plan' ? 'Geplant für' : 'Datum'}</span><input type="date" className="input" value={it.date} onChange={(e) => e.target.value && upd(it.id, { date: e.target.value })} /></label>
-                      <label className="imp-f"><span>Bedingung <InfoTip label="Warum die Bedingung?"><p>firno lernt getrennt, wie schnell du schneefrei, auf Winterwegen und im Tiefschnee bist. Vorschlag nach Jahreszeit – bitte prüfen.</p></InfoTip></span><select className="input" value={it.condition} onChange={(e) => upd(it.id, { condition: e.target.value as Condition })}>{CONDITIONS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
+                      <label className="imp-f"><span>Bedingung <InfoTip label="Warum die Bedingung?"><p>firno lernt getrennt, wie schnell du schneefrei, auf Winterwegen und im Tiefschnee bist. Vorschlag nach Jahreszeit, bitte prüfen.</p></InfoTip></span><select className="input" value={it.condition} onChange={(e) => upd(it.id, { condition: e.target.value as Condition })}>{CONDITIONS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
                       <label className="imp-f"><span>Aktivität</span><select className="input" value={it.activity} onChange={(e) => upd(it.id, { activity: e.target.value as Activity })}>{ACTIVITIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
                     </div>
                     {(it.warn || noTime || (it.kind === 'plan' && it.hasTime)) && (
                       <div className="imp-notes">
                         {it.warn && <span className="imp-warn"><TriangleAlert size={13} aria-hidden="true" /> {it.warn}</span>}
-                        {noTime && <span><Info size={13} aria-hidden="true" /> Ohne Zeitstempel – wird gespeichert, zählt aber nicht für dein Tempo-Modell.</span>}
+                        {noTime && <span><Info size={13} aria-hidden="true" /> Ohne Zeitstempel: wird gespeichert, zählt aber nicht für dein Tempo-Modell.</span>}
                         {it.kind === 'plan' && it.hasTime && <span><Info size={13} aria-hidden="true" /> Die Datei enthält eine Aufzeichnung. Als Plan wird sie nicht für dein Tempo genutzt.</span>}
                       </div>
                     )}

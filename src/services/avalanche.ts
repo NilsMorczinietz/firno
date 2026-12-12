@@ -23,7 +23,7 @@ export const PROBLEMS: Record<string, { label: string; help: string }> = {
   persistent_weak_layers: { label: 'Altschnee', help: 'Schwache Schichten tief in der Schneedecke. Schwer zu erkennen, Lawinen oft groß.' },
   wet_snow: { label: 'Nassschnee', help: 'Durchfeuchtete Schneedecke, meist im Tagesverlauf bei Wärme und Sonne.' },
   gliding_snow: { label: 'Gleitschnee', help: 'Die ganze Schneedecke gleitet auf glattem Untergrund (Gras, Fels). Zeitpunkt kaum vorhersehbar.' },
-  cornices: { label: 'Wechten', help: 'Überhängende Schneegebilde an Graten – Absturz- und Auslösegefahr.' },
+  cornices: { label: 'Wechten', help: 'Überhängende Schneegebilde an Graten: Absturz- und Auslösegefahr.' },
   favourable_situation: { label: 'Günstige Situation', help: 'Kein ausgeprägtes Lawinenproblem.' },
   no_distinct_avalanche_problem: { label: 'Kein ausgeprägtes Problem', help: 'Kein ausgeprägtes Lawinenproblem.' },
 };
@@ -229,7 +229,7 @@ export function bulletinFor(report: AvalancheReport | null, id: string | null | 
 export function elevationText(e?: { lower?: string; upper?: string }, regionId?: string): string {
   if (!e) return 'alle Höhen';
   const f = (v: string) => (v === 'treeline' ? (regionId ? `Waldgrenze (≈ ${treelineFor(regionId)} m)` : 'Waldgrenze') : `${v} m`);
-  if (e.lower && e.upper) return `${f(e.lower)} – ${f(e.upper)}`;
+  if (e.lower && e.upper) return `${f(e.lower)}–${f(e.upper)}`;
   if (e.lower) return `oberhalb ${f(e.lower)}`;
   if (e.upper) return `unterhalb ${f(e.upper)}`;
   return 'alle Höhen';

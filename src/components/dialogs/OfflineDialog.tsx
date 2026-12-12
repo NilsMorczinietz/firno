@@ -57,7 +57,7 @@ export function OfflineDialog({ bbox: given, name: givenName }: { bbox?: BBox; n
       const a = await saveArea(name.trim() || 'Kartenausschnitt', bbox, plan, setProg, ctrl.current.signal);
       toast({ kind: a.failed ? 'warn' : 'success', text: a.failed ? `„${a.name}“ gespeichert, ${a.failed} Kacheln fehlen (Netz?). Später erneut speichern ergänzt sie.` : `„${a.name}“ ist offline verfügbar (${mb(a.bytes)}).` });
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') setErr('Speichern fehlgeschlagen – ist genug Speicherplatz frei?');
+      if ((e as Error).name !== 'AbortError') setErr('Speichern fehlgeschlagen. Ist genug Speicherplatz frei?');
     }
     setProg(null);
   };

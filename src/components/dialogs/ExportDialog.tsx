@@ -146,7 +146,7 @@ export function ExportDialog({ source }: { source: 'track' | 'plan' | 'share' })
               <label className="field"><span>Kartenstil</span>
                 <select className="input" value={basemap} onChange={(e) => { setBasemap(e.target.value as Basemap); setPreview(null); }}><option value="light">Hell</option><option value="dark">Dunkel</option><option value="winter">Winter</option><option value="standard">Sommer</option><option value="satellite">Satellit</option><option value="aerial">Luftbild Bayern</option></select>
               </label>
-              <label className="field"><span>Maßstab <InfoTip><p>„Einpassen“ zeigt die ganze Tour. Feste Maßstäbe wie auf Wanderkarten (1:25.000) – bei langen Touren passt dann evtl. nicht alles aufs Blatt.</p></InfoTip></span>
+              <label className="field"><span>Maßstab <InfoTip><p>„Einpassen“ zeigt die ganze Tour. Feste Maßstäbe wie auf Wanderkarten (1:25.000). Bei langen Touren passt dann evtl. nicht alles aufs Blatt.</p></InfoTip></span>
                 <select className="input" value={scale} onChange={(e) => { setScale(e.target.value as typeof scale); setPreview(null); }} disabled={!PAPERS.find((p) => p.id === paper)?.mm}><option value="auto">Tour einpassen</option><option value="25000">1:25.000</option><option value="50000">1:50.000</option></select>
               </label>
             </div>
@@ -157,7 +157,7 @@ export function ExportDialog({ source }: { source: 'track' | 'plan' | 'share' })
               {check('profile', 'Höhenprofil')}
               {check('emergency', `Notrufnummern (${em.country})`, 'Druckt die Notrufnummern des Landes am Startpunkt in die Fußzeile.')}
               {check('grid', 'Kilometergitter', 'Hilfslinien im Abstand von 1–5 km zur Orientierung und Entfernungsschätzung.')}
-              {check('pitch3d', '3D-Perspektive', 'Schräge Ansicht mit Gelände – schön als Bild, aber ohne Maßstab und Nordpfeil.')}
+              {check('pitch3d', '3D-Perspektive', 'Schräge Ansicht mit Gelände. Schön als Bild, aber ohne Maßstab und Nordpfeil.')}
             </div>
             <div>
               <div className="label" style={{ margin: '4px 0 6px', display: 'flex', alignItems: 'center', gap: 6 }}>Kartenebenen <InfoTip><p>Was auf der Karte zu sehen sein soll. Die Legende unter der Karte erklärt nur die Ebenen, die im Ausschnitt tatsächlich vorkommen.</p></InfoTip></div>

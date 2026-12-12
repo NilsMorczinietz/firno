@@ -16,7 +16,7 @@ const W_QUESTIONS = [
   ['Was?', 'Was ist passiert? (Sturz, Lawine, Erschöpfung, Verirrt …)'],
   ['Wie viele?', 'Anzahl Verletzte bzw. Betroffene.'],
   ['Welche?', 'Art der Verletzungen, Bewusstsein, Atmung.'],
-  ['Warten!', 'Auf Rückfragen warten – nicht selbst auflegen. Handy danach eingeschaltet lassen.'],
+  ['Warten!', 'Auf Rückfragen warten, nicht selbst auflegen. Handy danach eingeschaltet lassen.'],
 ] as const;
 
 export function EmergencyDialog({ lat, lon }: { lat?: number; lon?: number }) {
@@ -65,7 +65,7 @@ export function EmergencyDialog({ lat, lon }: { lat?: number; lon?: number }) {
     try { await navigator.clipboard.writeText(coordText); toast({ kind: 'success', text: 'Koordinaten kopiert.' }); } catch { toast({ kind: 'error', text: 'Kopieren nicht möglich.' }); }
   };
   const share = async () => {
-    const text = `NOTFALL – mein Standort: ${coordText} https://www.openstreetmap.org/?mlat=${p.lat.toFixed(5)}&mlon=${p.lon.toFixed(5)}#map=15/${p.lat.toFixed(5)}/${p.lon.toFixed(5)}`;
+    const text = `NOTFALL! Mein Standort: ${coordText} https://www.openstreetmap.org/?mlat=${p.lat.toFixed(5)}&mlon=${p.lon.toFixed(5)}#map=15/${p.lat.toFixed(5)}/${p.lon.toFixed(5)}`;
     if (navigator.share) await navigator.share({ title: 'Mein Standort', text }).catch(() => {});
     else { await navigator.clipboard.writeText(text).catch(() => {}); toast({ kind: 'success', text: 'Standort-Text kopiert.' }); }
   };
@@ -79,7 +79,7 @@ export function EmergencyDialog({ lat, lon }: { lat?: number; lon?: number }) {
             <span><span style={{ display: 'block', fontWeight: 600 }}>{n.label}</span>{n.note && <span className="small" style={{ opacity: 0.85 }}>{n.note}</span>}</span>
           </a>
         ))}
-        {country !== 'DE' && <p className="small muted" style={{ margin: 0 }}>Die <b>112</b> funktioniert in ganz Europa – auch ohne SIM-Guthaben und in jedem verfügbaren Netz.</p>}
+        {country !== 'DE' && <p className="small muted" style={{ margin: 0 }}>Die <b>112</b> funktioniert in ganz Europa, auch ohne SIM-Guthaben und in jedem verfügbaren Netz.</p>}
       </div>
 
       <div className="card" style={{ display: 'grid', gap: 8 }}>
@@ -92,7 +92,7 @@ export function EmergencyDialog({ lat, lon }: { lat?: number; lon?: number }) {
           {swiss ? <span>CH-Koordinaten {formatLV95(p.lat, p.lon)}</span> : <span>UTM {toUTM(p.lat, p.lon)}</span>}
           <span className="small muted" style={{ fontFamily: 'inherit' }}>
             {pos?.ele != null && `Höhe ca. ${meters(pos.ele)} · `}
-            {pos?.source === 'gps' ? `GPS, Genauigkeit ± ${meters(pos.acc ?? null)}` : 'Kartenmitte bzw. gewählter Punkt – nicht dein GPS-Standort'}
+            {pos?.source === 'gps' ? `GPS, Genauigkeit ± ${meters(pos.acc ?? null)}` : 'Kartenmitte bzw. gewählter Punkt, nicht dein GPS-Standort'}
           </span>
         </div>
         {geoErr && <Alert kind="warn">{geoErr}</Alert>}
@@ -104,7 +104,7 @@ export function EmergencyDialog({ lat, lon }: { lat?: number; lon?: number }) {
       </div>
 
       <div>
-        <div className="sec-title">Notruf absetzen – die 5 W</div>
+        <div className="sec-title">Notruf absetzen: die 5 W</div>
         <dl className="dl" style={{ margin: 0 }}>
           {W_QUESTIONS.map(([q, a]) => <Fragment key={q}><dt><b>{q}</b></dt><dd style={{ textAlign: 'left' }}>{a}</dd></Fragment>)}
         </dl>
@@ -122,7 +122,7 @@ export function EmergencyDialog({ lat, lon }: { lat?: number; lon?: number }) {
             ))}
           </ul>
         )}
-        <p className="small muted" style={{ marginBottom: 0 }}>Im Notfall immer zuerst die Notrufnummer wählen – nicht die Wache direkt. Die Leitstelle alarmiert Bergwacht und Hubschrauber.</p>
+        <p className="small muted" style={{ marginBottom: 0 }}>Im Notfall immer zuerst die Notrufnummer wählen, nicht die Wache direkt. Die Leitstelle alarmiert Bergwacht und Hubschrauber.</p>
       </div>
 
       <details>

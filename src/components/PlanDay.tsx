@@ -68,7 +68,7 @@ export function PlanDayCard({ t, track = null }: { t: PlanLike; track?: TrackDoc
   else if (bulletin) {
     level = eleRange ? levelForRange(bulletin, eleRange[0], eleRange[1]) : bulletin.maxLevel;
     const probs = [...new Set(bulletin.problems.map((x) => PROBLEMS[x.type]?.label).filter((x): x is string => !!x && !x.includes('Situation') && !x.includes('Kein')))];
-    aval = <><b>Stufe {level} ({DANGER[level].label})</b>{probs.length ? ` · ${probs.join(', ')}` : ''}<br /><span className="muted" style={{ fontWeight: 400 }}>{tb.mode === 'valid' ? `Bericht für ${dateDay(t.date)}` : 'vorläufig – Bericht kommt am Vorabend'}</span></>;
+    aval = <><b>Stufe {level} ({DANGER[level].label})</b>{probs.length ? ` · ${probs.join(', ')}` : ''}<br /><span className="muted" style={{ fontWeight: 400 }}>{tb.mode === 'valid' ? `Bericht für ${dateDay(t.date)}` : 'vorläufig, Bericht kommt am Vorabend'}</span></>;
   } else if (fit && tb.daysAhead > 0) {
     const o = climate ? dangerOutlook(climate) : null;
     aval = <>{o ? <>Erwartet meist <b>Stufe {o.typical}</b>{o.alt ? `, ${o.alt.word} Stufe ${o.alt.level}` : ''}</> : climate === undefined ? <span className="muted"><Spinner size={14} /> Ausblick wird geladen …</span> : 'Noch kein Bericht'}

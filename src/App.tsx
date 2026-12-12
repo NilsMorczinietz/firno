@@ -140,7 +140,7 @@ function useTrackLoading() {
         if (!alive) return;
         s.setShared({ id: shareId, share: r?.share ?? null, points: r?.points ?? [] });
         if (r && r.points.length > 1) flyToBounds(bboxOf(r.points));
-        if (r) document.title = `${r.share.name} · firno`;
+        if (r) document.title = `${r.share.name} | firno`;
       })
       .catch((e) => {
         if (!alive) return;
@@ -323,11 +323,11 @@ export function App() {
           <MapStyleSwitcher />
           <StatusCards />
           {/* Phones: the logo sits small in the map's corner, the header belongs to the search */}
-          <button type="button" className="map-brand" onClick={() => useApp.getState().navigate('/')} aria-label="firno – zur Karte"><Mark size={16} /><Wordmark xHeight={7} /></button>
+          <button type="button" className="map-brand" onClick={() => useApp.getState().navigate('/')} aria-label="firno, zur Karte"><Mark size={16} /><Wordmark xHeight={7} /></button>
           <FirstRunNote />
           <InspectCard />
           <Suspense fallback={null}><BottomProfile /></Suspense>
-          {!online && <div className="offline" role="status"><WifiOff size={16} /> Offline – Touren, Offline-Karten und zuletzt geladene Berichte bleiben verfügbar.</div>}
+          {!online && <div className="offline" role="status"><WifiOff size={16} /> Offline. Touren, Offline-Karten und zuletzt geladene Berichte bleiben verfügbar.</div>}
           <Page path={path} />
         </div>
       </div>

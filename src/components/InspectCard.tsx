@@ -116,7 +116,7 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
   };
   const copy = async () => {
     try { await navigator.clipboard.writeText(`${formatCoord(p.lat, p.lon)} (UTM ${toUTM(p.lat, p.lon)})`); toast({ kind: 'success', text: 'Koordinaten kopiert.' }); }
-    catch { toast({ kind: 'warn', text: 'Kopieren nicht möglich – bitte Koordinaten markieren.' }); }
+    catch { toast({ kind: 'warn', text: 'Kopieren nicht möglich. Bitte Koordinaten markieren.' }); }
   };
 
   const placeEle = p.ele ?? ele;
@@ -150,21 +150,21 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
         {slope && verdict && slope.slope >= 20 ? (
           // Below the limit is a neutral fact (info), not a green all-clear
           <Alert kind={verdict.cls === 2 && !wood && slope.slope < 60 ? 'danger' : verdict.cls ? 'warn' : 'info'}>
-            <b>Lawinen-Check: {slope.slope >= 60 ? 'Fels, zu steil für eine Schneedecke' : verdict.cls === 2 ? (wood ? 'zu steil, aber im Wald' : 'meiden') : verdict.cls === 1 ? (verdict.level <= 1 ? 'extrem steil' : 'Grenzbereich') : 'unter der Neigungsgrenze'}</b> – Hang {Math.round(slope.slope)}°, {verdict.level <= 1 ? `bei Stufe 1 keine Neigungsgrenze, ab ${EXTREME}° extrem steil` : `Grenze ${verdict.limit}° bei Stufe ${verdict.level}`}{verdict.outside ? ` (Bericht: Stufe ${verdict.base}; außerhalb der Kernzone eine Stufe weniger)` : verdict.core ? ' (Kernzone des Lawinenproblems)' : ''}.
+            <b>Lawinen-Check: {slope.slope >= 60 ? 'Fels, zu steil für eine Schneedecke' : verdict.cls === 2 ? (wood ? 'zu steil, aber im Wald' : 'meiden') : verdict.cls === 1 ? (verdict.level <= 1 ? 'extrem steil' : 'Grenzbereich') : 'unter der Neigungsgrenze'}</b>: Hang {Math.round(slope.slope)}°, {verdict.level <= 1 ? `bei Stufe 1 keine Neigungsgrenze, ab ${EXTREME}° extrem steil` : `Grenze ${verdict.limit}° bei Stufe ${verdict.level}`}{verdict.outside ? ` (Bericht: Stufe ${verdict.base}; außerhalb der Kernzone eine Stufe weniger)` : verdict.core ? ' (Kernzone des Lawinenproblems)' : ''}.
             {verdict.core && <><br /><span className="small">Kernzone: {coreText(verdict.core, (t) => PROBLEMS[t]?.label ?? t)}</span></>}
-            {verdict.cls === 2 && wood && slope.slope < 60 && <><br /><span className="small">Laut Baumhöhenkarte dichter Wald: Er verankert die Schneedecke, Schneisen, Lichtungen und Waldränder nicht – vor Ort prüfen.</span></>}
-            {slope.slope >= 60 && <><br /><span className="small">Über 60° hält sich kaum Schnee – er rutscht laufend ab. Darunter Rutsche, Eis- und Steinschlag einplanen.</span></>}
+            {verdict.cls === 2 && wood && slope.slope < 60 && <><br /><span className="small">Laut Baumhöhenkarte dichter Wald: Er verankert die Schneedecke, Schneisen, Lichtungen und Waldränder nicht. Vor Ort prüfen.</span></>}
+            {slope.slope >= 60 && <><br /><span className="small">Über 60° hält sich kaum Schnee, er rutscht laufend ab. Darunter Rutsche, Eis- und Steinschlag einplanen.</span></>}
           </Alert>
         ) : slope && slope.slope >= 30 && <Alert kind="warn">Steiles Gelände ({Math.round(slope.slope)}°): lawinenrelevant bei entsprechender Schneelage.</Alert>}
         {run && (!verdict || verdict.cls < run.cls) && (
           <Alert kind={run.cls === 2 ? 'danger' : 'warn'}>
-            <b>Auslaufbereich{run.cls === 2 ? ' – meiden' : ''}</b>: {runText}
-            <InfoTip label="Wie wird der Auslaufbereich berechnet?"><p>firno sucht Hänge mit 30–60°, die laut Lawinenbericht heute kritisch sind (ab wirksamer Stufe 3), und verfolgt die Lawinenbahn hangabwärts mit dem Pauschalgefälle: rot = Reichweite typischer Schneebretter (α 28°), orange = große Lawinen (α 22°). Anrissgebiete im Wald zählen nur für große Lawinen; Bremswirkung des Waldes, Schneemenge und Lawinengröße sind nicht modelliert – eine Orientierung, keine Gefahrenkarte.</p></InfoTip>
+            <b>Auslaufbereich{run.cls === 2 ? ' (meiden)' : ''}</b>: {runText}
+            <InfoTip label="Wie wird der Auslaufbereich berechnet?"><p>firno sucht Hänge mit 30–60°, die laut Lawinenbericht heute kritisch sind (ab wirksamer Stufe 3), und verfolgt die Lawinenbahn hangabwärts mit dem Pauschalgefälle: rot = Reichweite typischer Schneebretter (α 28°), orange = große Lawinen (α 22°). Anrissgebiete im Wald zählen nur für große Lawinen; Bremswirkung des Waldes, Schneemenge und Lawinengröße sind nicht modelliert. Eine Orientierung, keine Gefahrenkarte.</p></InfoTip>
           </Alert>
         )}
         {ter && !run && (
           <Alert kind="info">
-            <b>Lawinengelände</b>: {ter.cls === 2 ? 'Sturzbahn oder Auslauf' : 'Auslauf großer Lawinen'} – aus einem {ter.slope}° steilen {ASPECT_DE[ASPECTS[aspectIndex(ter.aspect)]]}-Hang ({meters(ter.ele)}, {meters(ter.dist)} entfernt, {meters(ter.drop)} höher) können Lawinen bis hierher laufen. Ob das heute droht, sagt der Lawinenbericht.
+            <b>Lawinengelände</b>: {ter.cls === 2 ? 'Sturzbahn oder Auslauf' : 'Auslauf großer Lawinen'}: Aus einem {ter.slope}° steilen {ASPECT_DE[ASPECTS[aspectIndex(ter.aspect)]]}-Hang ({meters(ter.ele)}, {meters(ter.dist)} entfernt, {meters(ter.drop)} höher) können Lawinen bis hierher laufen. Ob das heute droht, sagt der Lawinenbericht.
           </Alert>
         )}
 
@@ -213,7 +213,7 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
               <dt>Wind letzte 72 h</dt><dd>bis {num(fc.past72.maxWind)} km/h{fc.past72.windFrom != null ? ` aus ${windDirName(fc.past72.windFrom)}` : ''}, Böen {num(fc.past72.maxGust)}</dd></>}
               <dt><Thermometer size={13} /> Nullgradgrenze</dt><dd>{fc.freezingNow != null ? meters(fc.freezingNow) : '–'}</dd>
             </dl>
-            {fc.backup ? <p className="small muted" style={{ margin: 0 }}>Ersatzdaten (MET Norway) – ohne Rückblick.</p> : <DriftNote r={fc.past72} />}
+            {fc.backup ? <p className="small muted" style={{ margin: 0 }}>Ersatzdaten (MET Norway), ohne Rückblick.</p> : <DriftNote r={fc.past72} />}
             <div className="wx-days" aria-label="Vorhersage nächste Tage">
               {fc.days.slice(0, 5).map((d) => (
                 <div className="wx-day" key={d.date} title={weatherLabel(d.code)}>
@@ -239,7 +239,7 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
     const toneLabel = fromRun ? (worst === 2 ? 'Auslauf meiden' : 'Lawinenauslauf') : tone === 'danger' ? 'Hang meiden' : tone === 'warn' ? 'Grenzbereich' : 'unter Neigungsgrenze';
     return (
       <>
-        <div {...head} className={`${head.className} inspect-head`} aria-label="Ortsinfo – ziehen zum Vergrößern">
+        <div {...head} className={`${head.className} inspect-head`} aria-label="Ortsinfo, ziehen zum Vergrößern">
           <div className="grabber" aria-hidden="true" />
           <div className="ins-row">
             <div className="ins-main">

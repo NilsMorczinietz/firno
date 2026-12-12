@@ -174,7 +174,7 @@ export function ElevationProfile({ points, cum, ele, hoverD, onHover, onPick, ti
       )}
       {(fzAbove || fzBelow) && (
         <text x={padL + 8} y={H - padB - 8} style={{ fill: '#1c7ed6', fontWeight: 600, paintOrder: 'stroke', stroke: 'var(--card)', strokeWidth: 3 }}>
-          {fzAbove ? `0 °C-Grenze über der Route (≈ ${meters(fzLo)})` : `0 °C-Grenze unter der Route (≈ ${meters(fzHi)}) – Frost`}
+          {fzAbove ? `0 °C-Grenze über der Route (≈ ${meters(fzLo)})` : `0 °C-Grenze unter der Route (≈ ${meters(fzHi)}), Frost`}
         </text>
       )}
       {slopes && slopes.length > 1 && (

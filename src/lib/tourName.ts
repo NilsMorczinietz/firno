@@ -15,5 +15,5 @@ export function autoTourName(points: (LatLon & { ele: number | null })[], lookup
   if (!atTop) return loop ? null : lookup(end.lat, end.lon, 250);
   if (loop) return atTop;
   const atEnd = lookup(end.lat, end.lon, 250);
-  return atEnd && atEnd !== atTop ? `${atTop} – ${atEnd}` : atTop;
+  return atEnd && atEnd !== atTop ? `${atTop}–${atEnd}` : atTop;
 }

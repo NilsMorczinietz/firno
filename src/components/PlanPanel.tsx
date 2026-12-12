@@ -80,7 +80,7 @@ function PlanEditor() {
     onClick: () => {
       const spots = list.map(spotOf).filter((x): x is AvoidSpot => !!x);
       if (p.routing !== 'winter') useApp.getState().setPlan({ routing: 'winter' });
-      void rerouteAvoiding(spots).then(() => toast({ kind: 'info', text: 'Route neu berechnet – bitte prüfen.' }));
+      void rerouteAvoiding(spots).then(() => toast({ kind: 'info', text: 'Route neu berechnet. Bitte prüfen.' }));
     },
   } : undefined);
   const winterHint = p.routing === 'hiking-mountain' && !p.imported && p.waypoints.length > 1 ? { label: 'Winter-Wegführung nutzen', icon: <Snowflake size={14} />, onClick: () => setRouting('winter') } : undefined;
@@ -131,7 +131,7 @@ function PlanEditor() {
       } else {
         const id = await createTrack(uid, { ...meta, notes: asCopy ? savedTrack?.notes ?? '' : '', plan }, reduced);
         s.setPlan({ savedId: id, savedOwner: null, dirty: false, name: meta.name, nameAuto: false });
-        toast({ kind: 'success', text: asCopy ? `Kopie gespeichert – du bearbeitest jetzt die Kopie.` : 'Plan gespeichert.' });
+        toast({ kind: 'success', text: asCopy ? `Kopie gespeichert. Du bearbeitest jetzt die Kopie.` : 'Plan gespeichert.' });
       }
     } catch (e) { toast({ kind: 'error', text: friendlyError(e, 'Plan konnte nicht gespeichert werden.') }); }
     setSaving(false);
@@ -167,7 +167,7 @@ function PlanEditor() {
       <div className="pane-head">
         <h2>Tour planen</h2>
         <InfoTip label="Wie plane ich eine Tour?">
-          <p><b>Zeichnen:</b> Auf „Zeichnen“ tippen und Punkte auf die Karte setzen – firno folgt automatisch Wanderwegen. Punkte lassen sich ziehen, Doppelklick entfernt sie. Ein Klick auf die Route setzt dort einen neuen Ankerpunkt, den du verschieben kannst.</p>
+          <p><b>Zeichnen:</b> Auf „Zeichnen“ tippen und Punkte auf die Karte setzen. firno folgt automatisch Wanderwegen. Punkte lassen sich ziehen, Doppelklick entfernt sie. Ein Klick auf die Route setzt dort einen neuen Ankerpunkt, den du verschieben kannst.</p>
           <p><b>GPX laden:</b> Eine geplante Route (z. B. aus komoot oder alpenvereinaktiv) öffnen.</p>
           <p>Die Zeit berechnet firno aus deinen hochgeladenen Touren.</p>
         </InfoTip>
@@ -192,13 +192,13 @@ function PlanEditor() {
 
       {!p.imported && !idle && (
         <div>
-          <div className="label" style={{ marginBottom: 6 }}>Wegführung <InfoTip><p><b>Wege</b> nutzt Wanderwege und Bergpfade (BRouter, OpenStreetMap). <b>Winter</b> bevorzugt Skitouren- und Winterwanderwege, Forststraßen und geräumte Wege, meidet Pisten, Loipen und schwierige Sommersteige. <b>Kurz</b> wählt den kürzesten Weg auf allen Wegen. <b>Gerade</b> zieht eine gerade Linie – für weglose Skitouren und Schneeschuhrouten.</p><p>Zeigt der Lawinen-Check kritische Stellen, kann firno eine Umgehung suchen – auf Wegen ist das nicht immer möglich.</p></InfoTip></div>
+          <div className="label" style={{ marginBottom: 6 }}>Wegführung <InfoTip><p><b>Wege</b> nutzt Wanderwege und Bergpfade (BRouter, OpenStreetMap). <b>Winter</b> bevorzugt Skitouren- und Winterwanderwege, Forststraßen und geräumte Wege, meidet Pisten, Loipen und schwierige Sommersteige. <b>Kurz</b> wählt den kürzesten Weg auf allen Wegen. <b>Gerade</b> zieht eine gerade Linie für weglose Skitouren und Schneeschuhrouten.</p><p>Zeigt der Lawinen-Check kritische Stellen, kann firno eine Umgehung suchen. Auf Wegen ist das nicht immer möglich.</p></InfoTip></div>
           <Seg label="Wegführung" value={p.routing} onChange={setRouting} options={[{ id: 'hiking-mountain', label: 'Wege' }, { id: 'winter', label: 'Winter' }, { id: 'shortest', label: 'Kurz' }, { id: 'straight', label: 'Gerade' }]} />
           {p.routing !== 'straight' && (p.drawing || p.free.some(Boolean)) && (
             <label className="switch-row" style={{ marginTop: 8 }}>
               <input type="checkbox" className="switch" checked={p.snap} onChange={(e) => s.setPlan({ snap: e.target.checked })} />
               <span>Am Weg einrasten{p.free.some(Boolean) && <span className="muted"> · {p.free.filter(Boolean).length === 1 ? 'ein Abschnitt' : `${p.free.filter(Boolean).length} Abschnitte`} gerade</span>}</span>
-              <InfoTip><p>Eingeschaltet folgt jeder neue Abschnitt Wegen (gewählte Wegführung). Ausgeschaltet wird er als gerade Linie gezeichnet – für Abschnitte ohne Weg, z. B. über freie Hänge oder Almflächen.</p><p>Einzelne Abschnitte: beim Zeichnen mit gedrückter Umschalttaste klicken, oder später den Abschnitt auf der Karte antippen und umstellen.</p></InfoTip>
+              <InfoTip><p>Eingeschaltet folgt jeder neue Abschnitt Wegen (gewählte Wegführung). Ausgeschaltet wird er als gerade Linie gezeichnet, für Abschnitte ohne Weg, z. B. über freie Hänge oder Almflächen.</p><p>Einzelne Abschnitte: beim Zeichnen mit gedrückter Umschalttaste klicken, oder später den Abschnitt auf der Karte antippen und umstellen.</p></InfoTip>
             </label>
           )}
           {p.avoid.length > 0 && p.routing !== 'straight' && (
@@ -257,7 +257,7 @@ function PlanEditor() {
               {sun && <><dt>Sonne</dt><dd>{clock(sun.sunrise)}–{clock(sun.sunset)}</dd><dt>Dunkel ab</dt><dd>{clock(sun.dusk)}</dd></>}
               <dt>Gehzeit / DAV</dt><dd>{dur(pred.moving)} / {dur(pred.din)}</dd>
             </dl>
-            <p className="small muted" style={{ margin: '4px 0 0' }}>{model.nTracks ? `Persönliche Prognose aus ${model.nTracks} Touren${model.activityFallback ? ' (alle Aktivitäten, da < 3 Touren dieser Art)' : ''}.` : 'Noch keine eigenen Touren – Prognose nach DAV-Formel. Lade Touren hoch, um sie zu personalisieren.'}</p>
+            <p className="small muted" style={{ margin: '4px 0 0' }}>{model.nTracks ? `Persönliche Prognose aus ${model.nTracks} Touren${model.activityFallback ? ' (alle Aktivitäten, da < 3 Touren dieser Art)' : ''}.` : 'Noch keine eigenen Touren. Prognose nach DAV-Formel. Lade Touren hoch, um sie zu personalisieren.'}</p>
           </div>
 
           {mobile && (
@@ -301,14 +301,14 @@ function rateDay(d: WeatherDay): { cls: 'ok' | 'warn' | 'danger'; why: string[] 
 function DayPicker({ days, value, onPick }: { days: WeatherDay[]; value: string; onPick: (date: string) => void }) {
   return (
     <div>
-      <div className="label" style={{ marginBottom: 6 }}>Tourentag wählen <InfoTip><p>Wettermodell (Open-Meteo) am höchsten Punkt der Route: Wetter, Höchst-/Tiefsttemperatur und Böen oder Neuschnee. Der Balken bewertet nur das Wetter – grün ruhig, orange Wind/Niederschlag/kaum Sonne, rot Sturm oder viel Neuschnee.</p><p>Die Lawinenlage für spätere Tage steht erst am Vorabend fest – vor der Tour den aktuellen Lawinenbericht prüfen.</p></InfoTip></div>
+      <div className="label" style={{ marginBottom: 6 }}>Tourentag wählen <InfoTip><p>Wettermodell (Open-Meteo) am höchsten Punkt der Route: Wetter, Höchst-/Tiefsttemperatur und Böen oder Neuschnee. Der Balken bewertet nur das Wetter: grün ruhig, orange Wind/Niederschlag/kaum Sonne, rot Sturm oder viel Neuschnee.</p><p>Die Lawinenlage für spätere Tage steht erst am Vorabend fest. Vor der Tour den aktuellen Lawinenbericht prüfen.</p></InfoTip></div>
       <div className="day-pick" role="radiogroup" aria-label="Tourentag">
         {days.map((d) => {
           const r = rateDay(d);
           const label = `${weekday(d.date)} ${d.date.slice(8, 10)}.${d.date.slice(5, 7)}.`;
           return (
             <button key={d.date} type="button" role="radio" aria-checked={d.date === value} className={`day-chip ${r.cls}`} onClick={() => onPick(d.date)}
-              title={`${label}: ${weatherLabel(d.code)}${r.why.length ? ` – ${r.why.join(', ')}` : ''}`}>
+              title={`${label}: ${weatherLabel(d.code)}${r.why.length ? `: ${r.why.join(', ')}` : ''}`}>
               <span className="dp-day">{weekday(d.date)} {d.date.slice(8, 10)}.</span>
               <WxIcon code={d.code} size={20} />
               <b>{Math.round(d.tmax)}°<span className="dp-min"><span className="dp-sep"> / </span>{Math.round(d.tmin)}°</span></b>

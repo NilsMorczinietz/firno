@@ -34,7 +34,7 @@ export async function parseFiles(files: File[]): Promise<ImportItem[]> {
         const dup = existing.find((t) => Math.abs((t.stats.startTime ?? 0) - g.points[0].t!) < 60_000 && haversine(t.start, g.points[0]) < 200);
         if (dup) item.warn = `Sieht aus wie die bereits gespeicherte Tour „${dup.name}“.`;
       }
-      if (!g.points.some((p) => p.ele != null)) item.warn = (item.warn ? `${item.warn} ` : '') + 'Keine Höhendaten – Höhen werden aus dem Geländemodell ergänzt.';
+      if (!g.points.some((p) => p.ele != null)) item.warn = (item.warn ? `${item.warn} ` : '') + 'Keine Höhendaten, Höhen werden aus dem Geländemodell ergänzt.';
       out.push(item);
     } catch (e) {
       out.push({ ...base, error: e instanceof GpxError ? e.message : 'Die Datei konnte nicht gelesen werden.' });
