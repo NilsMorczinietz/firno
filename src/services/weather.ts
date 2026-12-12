@@ -3,7 +3,7 @@
 import { getJSON, NetError } from '../lib/net';
 import { metnoForecast } from './metno';
 import { countryAt } from './places';
-import { fromLV95 } from '../lib/swiss';
+import { collectStations, unpackStations, type SnowStation } from '../lib/stations';
 import { driftReview, type DriftReview, type PastHour } from '../lib/drift';
 
 const OM = 'https://api.open-meteo.com/v1/forecast';
@@ -309,90 +309,19 @@ async function geosphereAlerts(lat: number, lon: number, signal?: AbortSignal): 
   return { alerts, place: r.properties?.location?.properties?.name ?? null };
 }
 
-// ---------- Snow measuring stations (Tyrol avalanche warning service and others) ----------
-export interface SnowStation { id: string; name: string; lat: number; lon: number; ele: number; hs: number | null; hs24: number | null; hs72: number | null; temp: number | null; tmin: number | null; tmax: number | null; region: string; date: string; operator: string }
+// ---------- Snow measuring stations (src/lib/stations.ts) ----------
+export type { SnowStation } from '../lib/stations';
 
-/** The app's area: the Alps in Bavaria, Austria, Switzerland and South Tyrol (generous rectangle). */
-const AREA = { w: 5.9, e: 17.2, s: 45.8, n: 48.4 };
-const inArea = (lon: number, lat: number) => lon > AREA.w && lon < AREA.e && lat > AREA.s && lat < AREA.n;
+const STATIONS_API = `${import.meta.env.DEV ? 'https://firno-de.web.app' : ''}/api/stations`;
 
-async function lwdStations(): Promise<SnowStation[]> {
-  const r = await getJSON<GeoJSON.FeatureCollection<GeoJSON.Point>>('https://static.avalanche.report/weather_stations/stations.geojson', { ttl: 20 * 60_000, source: 'Messstationen (avalanche.report)' });
-  return r.features
-    .filter((f) => inArea(f.geometry.coordinates[0], f.geometry.coordinates[1]))
-    .map((f, i) => {
-      const p = f.properties as Record<string, number | string | null>;
-      const num = (k: string) => (typeof p[k] === 'number' ? (p[k] as number) : null);
-      return {
-        id: `st${i}`, name: String(p.name ?? 'Station'), lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], ele: f.geometry.coordinates[2] ?? 0,
-        hs: num('HS'), hs24: num('HSD24'), hs72: num('HSD72'), temp: num('LT'), tmin: num('LT_MIN'), tmax: num('LT_MAX'),
-        region: String(p['LWD-Region'] ?? ''), date: String(p.date ?? ''), operator: String(p.operator ?? ''),
-      };
-    })
-    .filter((s) => s.hs != null || s.temp != null);
-}
-
-// GeoSphere Austria (TAWES, 10-min values, CC BY 4.0): snow depth from snow gauges
-const GEOSPHERE = 'https://dataset.api.hub.geosphere.at/v1/station';
-type GsMeta = { stations: { id: string; name: string; lat: number; lon: number; altitude: number; is_active: boolean; state: string }[] };
-type GsData = { timestamps: string[]; features: { geometry: { coordinates: [number, number] }; properties: { station: string; parameters: Record<string, { data: (number | null)[] }> } }[] };
-const lastOf = (a?: (number | null)[]) => { if (!a) return { v: null, i: -1 }; for (let i = a.length - 1; i >= 0; i--) if (a[i] != null) return { v: a[i] as number, i }; return { v: null, i: -1 }; };
-const title = (n: string) => n.toLowerCase().replace(/(^|[\s/(-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase());
-
-async function geosphereStations(): Promise<SnowStation[]> {
-  const meta = await getJSON<GsMeta>(`${GEOSPHERE}/current/tawes-v1-10min/metadata`, { ttl: 24 * 3600_000, source: 'GeoSphere Austria' });
-  const sts = meta.stations.filter((x) => x.is_active && inArea(x.lon, x.lat));
-  if (!sts.length) return [];
-  const ids = sts.map((x) => x.id).join(',');
-  const cur = await getJSON<GsData>(`${GEOSPHERE}/current/tawes-v1-10min?parameters=SCHNEE,TL&station_ids=${ids}&output_format=geojson`, { ttl: 10 * 60_000, source: 'GeoSphere Austria' });
-  // Snow depth 24 h ago for the change (one query for all stations)
-  const latest = cur.timestamps.map((t) => Date.parse(t)).filter(Number.isFinite).sort((a, b) => b - a)[0];
-  const old = new Map<string, number>();
-  if (latest) {
-    const t0 = new Date(latest - 24 * 3600_000), t1 = new Date(latest - 24 * 3600_000 + 10 * 60_000);
-    const iso = (d: Date) => d.toISOString().slice(0, 16);
-    try {
-      const hist = await getJSON<GsData>(`${GEOSPHERE}/historical/tawes-v1-10min?parameters=SCHNEE&station_ids=${ids}&start=${iso(t0)}&end=${iso(t1)}&output_format=geojson`, { ttl: 10 * 60_000, source: 'GeoSphere Austria' });
-      for (const f of hist.features) { const v = lastOf(f.properties.parameters.SCHNEE?.data).v; if (v != null) old.set(f.properties.station, v); }
-    } catch { /* the change is optional */ }
-  }
-  const byId = new Map(sts.map((x) => [x.id, x]));
-  return cur.features.flatMap((f): SnowStation[] => {
-    const m = byId.get(f.properties.station);
-    if (!m) return [];
-    const hs = lastOf(f.properties.parameters.SCHNEE?.data), tl = lastOf(f.properties.parameters.TL?.data);
-    if (hs.v == null && tl.v == null) return [];
-    const ts = cur.timestamps[Math.max(hs.i, tl.i)] ?? '';
-    const o = old.get(m.id);
-    return [{
-      id: `gs${m.id}`, name: title(m.name), lat: m.lat, lon: m.lon, ele: m.altitude, hs: hs.v, hs24: hs.v != null && o != null ? hs.v - o : null, hs72: null,
-      temp: tl.v, tmin: null, tmax: null, region: m.state, date: ts, operator: 'GeoSphere Austria',
-    }];
-  });
-}
-
-/** MeteoSwiss: automatically measured snow depth (10-minute values, ~75 stations, Open Government Data via geo.admin.ch).
- *  The SLF measuring networks (IMIS) cannot be accessed from the browser without permission. */
-async function meteoswissStations(): Promise<SnowStation[]> {
-  type P = { station_name: string; value: number | null; reference_ts: string; altitude: string };
-  const r = await getJSON<GeoJSON.FeatureCollection<GeoJSON.Point, P>>('https://data.geo.admin.ch/ch.meteoschweiz.messwerte-schneehoehe-automatisch-10min/ch.meteoschweiz.messwerte-schneehoehe-automatisch-10min_de.json',
-    { ttl: 10 * 60_000, source: 'MeteoSchweiz (Messwerte)' });
-  return r.features.flatMap((f): SnowStation[] => {
-    const [e, n] = f.geometry.coordinates;
-    const { lat, lon } = fromLV95(e, n);
-    const p = f.properties;
-    if (p.value == null || p.value < 0) return [];
-    return [{ id: `ms${f.id}`, name: p.station_name, lat, lon, ele: Number(p.altitude) || 0, hs: p.value, hs24: null, hs72: null, temp: null, tmin: null, tmax: null, region: 'Schweiz', date: p.reference_ts, operator: 'MeteoSchweiz' }];
-  });
-}
-
-/** Measuring stations: avalanche warning services (avalanche.report), GeoSphere Austria, MeteoSwiss. If one source fails, the others remain. */
+/** Measuring stations: one compact, CDN-cached document from the `stations` function (it collects avalanche.report,
+ *  GeoSphere Austria and MeteoSwiss server-side). If that fails, the app asks the sources itself. */
 export async function snowStations(): Promise<SnowStation[]> {
-  const res = await Promise.allSettled([lwdStations(), geosphereStations(), meteoswissStations()]);
-  const list = res.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
-  const failed = res.find((r) => r.status === 'rejected');
-  if (!list.length && failed) throw (failed as PromiseRejectedResult).reason;
-  return list;
+  try {
+    const list = unpackStations(await getJSON<unknown>(STATIONS_API, { ttl: 5 * 60_000, timeout: 6000, source: 'Messstationen' }));
+    if (list?.length) return list;
+  } catch { /* fall back to the sources */ }
+  return (await collectStations(getJSON)).stations;
 }
 
 // ---------- Weather codes ----------

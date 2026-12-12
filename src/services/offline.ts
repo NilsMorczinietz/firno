@@ -85,6 +85,7 @@ export async function planArea(b: BBox, opts: { trailsOverlay?: boolean } = {}):
     add(tilesFor(b, 8, 13).map((t) => fill(`${location.origin}/data/trails/{z}/{x}/{y}.pbf`, t)), 15_000);
     add(tilesFor(b, 10, 13).map((t) => fill(`${location.origin}/data/contours/{z}/{x}/{y}.pbf`, t)), 60_000);
     add(tilesFor(b, 11, 13).map((t) => fill(`${location.origin}/data/via-ferrata/{z}/{x}/{y}.pbf`, t)), 1_500);
+    add(tilesFor(b, 10, 13).map((t) => fill(`${location.origin}/data/pistes/{z}/{x}/{y}.pbf`, t)), 4_000);
   }
   // Forest density (canopy height map) for the forest layer and the avalanche check: index + the z9–11 tiles that exist
   try {

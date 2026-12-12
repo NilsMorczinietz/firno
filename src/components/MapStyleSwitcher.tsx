@@ -51,7 +51,7 @@ export function MapStyleSwitcher() {
           </div>
           <div className="bm-grid">
             {STYLES.map((st) => (
-              <button key={st.id} type="button" className="bm-opt" aria-pressed={basemap === st.id} onClick={() => setBasemap(st.id)}>
+              <button key={st.id} type="button" className="bm-opt" data-intent={`basemap:${st.id}`} aria-pressed={basemap === st.id} onClick={() => setBasemap(st.id)}>
                 <img src={thumb(st.id)} alt="" width={64} height={64} loading="lazy" />
                 <span>{st.label}</span>
               </button>

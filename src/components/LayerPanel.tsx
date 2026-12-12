@@ -43,7 +43,7 @@ function Category({ title, items, state, badge, children, defaultOpen = true }: 
             const hidden = mz != null && zoom < mz - 0.01;
             return (
             <div key={it.id}>
-              <div className={`row${hidden ? ' dim' : ''}`}>
+              <div className={`row${hidden ? ' dim' : ''}`} data-intent={`layer:${it.id}`}>
                 <label>
                   <input type="checkbox" className="check" checked={!!layers[it.id]} onChange={() => toggle(it.id)} />
                   <span className="ico" aria-hidden="true">{it.icon}</span>

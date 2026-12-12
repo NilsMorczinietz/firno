@@ -229,7 +229,7 @@ export function TrackDetail() {
         )}
         <div className="small muted">{t.kind === 'plan' ? `Geplant für ${dateLong(t.date)}` : dateLong(t.date)}{t.kind !== 'plan' && t.stats.startTime ? ` · ${clock(t.stats.startTime)}–${clock(t.stats.endTime)} Uhr` : ''}{timingText(timing)}</div>
         <div className="detail-actions">
-          <button type="button" className="btn primary sm" onClick={() => s.openDialog({ type: 'export', source: 'track' })}><Download size={16} /> Exportieren</button>
+          <button type="button" className="btn primary sm" data-intent="export" onClick={() => s.openDialog({ type: 'export', source: 'track' })}><Download size={16} /> Exportieren</button>
           {t.kind === 'track' ? (
             <MenuButton className="btn primary sm" items={[
               { label: t.shareId ? 'Link teilen (geteilt)' : 'Link teilen', hint: 'Ansehen oder gemeinsam bearbeiten', icon: <Link2 size={18} />, onClick: () => s.openDialog({ type: 'share' }) },

@@ -158,19 +158,6 @@ export async function renderPrint(o: PrintOptions, onStatus: (s: string) => void
       const fc = data.get(id);
       if (fc) set(id, fc);
     }
-    // Pistes & cross-country tracks only load in the app when switched on – fetch them for the export if needed
-    if (layers.pistes) {
-      try {
-        const fc = data.get('pistes')?.features.length ? data.get('pistes')! : await (await fetch('/data/pistes.geojson')).json() as GeoJSON.FeatureCollection;
-        // large GeoJSON file: wait until the worker has processed it, otherwise it's missing from the image
-        const ready = new Promise<void>((res) => {
-          const on = (e: maplibregl.MapSourceDataEvent) => { if (e.sourceId === 'pistes' && e.isSourceLoaded && e.sourceDataType !== 'metadata') { map.off('sourcedata', on); res(); } };
-          map.on('sourcedata', on); setTimeout(res, 20000);
-        });
-        set('pistes', fc);
-        await ready;
-      } catch { /* continue without pistes */ }
-    }
     const hide = new Set(['mytracks', 'mytracks-hit', 'hover', 'inspect', 'stations', 'aed', 'plan-case', 'plan-line', 'plan-free', 'plan-hit', 'routerisk', 'routeways', 'routeways-case', 'routeways-off']);
     for (const l of map.getStyle().layers) {
       const md = (l as { metadata?: { g?: LayerId; b?: string } }).metadata;

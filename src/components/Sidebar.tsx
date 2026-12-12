@@ -118,7 +118,7 @@ export function Sidebar() {
             <div {...headProps}>
               <div className="grabber" role="button" tabIndex={0} aria-label="Bereich vergrößern oder verkleinern"
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); s.setSheet(s.sheet === 'peek' ? 'half' : s.sheet === 'half' ? 'full' : 'peek'); } }} />
-              <div className="tabs" role="tablist" aria-label="Bereiche">
+              <div className="tabs" role="tablist" aria-label="Bereiche" data-intent="ui">
                 {TABS.map((t) => (
                   <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} aria-controls="side-panel" aria-selected={s.tab === t.id} className="tab" onClick={() => onTab(t.id)}>
                     <t.icon size={17} aria-hidden="true" /> {t.label}

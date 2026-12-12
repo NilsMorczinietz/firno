@@ -101,14 +101,25 @@ async function doFetch(url: string, o: FetchOpts): Promise<Response> {
 
 const inflight = new Map<string, Promise<unknown>>();
 
+function untilAbort<T>(p: Promise<T>, signal: AbortSignal, source?: string): Promise<T> {
+  const aborted = () => new NetError('Abgebrochen', 'aborted', undefined, source);
+  if (signal.aborted) return Promise.reject(aborted());
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(aborted());
+    signal.addEventListener('abort', onAbort, { once: true });
+    p.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
 export async function getJSON<T>(url: string, o: FetchOpts = {}): Promise<T> {
   if (o.ttl) {
     const hit = memo.get(url);
     if (hit && Date.now() - hit.t < o.ttl) return hit.v as T;
   }
-  // The same request already running (e.g. two panels asking for the same summit) → share it
-  const running = !o.signal && inflight.get(url);
-  if (running) return running as Promise<T>;
+  // The same request already running (e.g. two panels asking for the same summit, or a prefetch on hover) → share it.
+  // A caller with its own signal joins too, but its abort only stops its own wait, not the shared request.
+  const running = inflight.get(url) as Promise<T> | undefined;
+  if (running) return o.signal ? untilAbort(running, o.signal, o.source) : running;
   const job = load<T>(url, o);
   if (!o.signal) { inflight.set(url, job); void job.finally(() => inflight.delete(url)).catch(() => {}); }
   return job;

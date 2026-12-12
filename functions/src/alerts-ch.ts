@@ -6,8 +6,9 @@
 //
 // Terms (meteoalarm.org/en/live/page/terms-and-conditions, § 5): CC BY 4.0-equivalent; name the national service
 // (MeteoSchweiz), show the time of issue, link to www.meteoalarm.org, publish their delay disclaimer (sources page), pass
-// the texts unmodified, and stay real-time: delay on average < 5 min, never > 10 min. Here: feed ≤ 2 min old, CDN 1 min,
-// app 1 min. If the feed cannot be refreshed for 6 min, the function fails (the app then says so) rather than serving
+// the texts unmodified, and stay real-time: delay on average < 5 min, never > 10 min. Here: the feed is refreshed every
+// 3 min during the day (keepWarm) and on requests once it is 2 min old, CDN 1 min, app 1 min: on average ≈ 3 min, at most
+// 8 min. If the feed cannot be refreshed for 6 min, the function fails (the app then says so) rather than serving
 // outdated warnings or a wrong "no warnings".
 import { onRequest } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions/v2';
@@ -75,23 +76,35 @@ export function parseFeed(f: Feed): ChWarning[] {
 
 let cache: { t: number; list: ChWarning[] } | null = null;
 let loading: Promise<void> | null = null;
-async function warnings(): Promise<{ t: number; list: ChWarning[] }> {
-  if (!cache || Date.now() - cache.t > FRESH) {
-    loading ??= (async () => {
-      try {
-        const res = await fetch(FEED, { signal: AbortSignal.timeout(25_000), headers: { 'User-Agent': 'firno.de (alpine tour planner)' } });
-        if (!res.ok) throw new Error(`MeteoAlarm HTTP ${res.status}`);
-        cache = { t: Date.now(), list: parseFeed((await res.json()) as Feed) };
-      } catch (e) { logger.warn('MeteoAlarm feed failed', String(e)); }
-      finally { loading = null; }
-    })();
-    await loading;
+function refresh(): Promise<void> {
+  return (loading ??= (async () => {
+    try {
+      const res = await fetch(FEED, { signal: AbortSignal.timeout(25_000), headers: { 'User-Agent': 'firno.de (alpine tour planner)' } });
+      if (!res.ok) throw new Error(`MeteoAlarm HTTP ${res.status}`);
+      cache = { t: Date.now(), list: parseFeed((await res.json()) as Feed) };
+    } catch (e) { logger.warn('MeteoAlarm feed failed', String(e)); }
+    finally { loading = null; }
+  })());
+}
+/** The feed is 12 MB and takes ~8 s to load, so requests never wait for it while the copy in memory is still within
+ *  MAX_AGE: the keepWarm schedule (index.ts) refreshes it every few minutes (`wait`), and an older copy only starts a
+ *  refresh. */
+async function warnings(wait = false): Promise<{ t: number; list: ChWarning[] }> {
+  const age = cache ? Date.now() - cache.t : Infinity;
+  if (age > FRESH) {
+    const p = refresh();
+    if (wait || age > MAX_AGE) await p;
   }
   if (!cache || Date.now() - cache.t > MAX_AGE) throw new Error('feed unavailable');
   return cache;
 }
 
 export const alertsCH = onRequest({ region: 'europe-west1', memory: '512MiB', cors: [/^http:\/\/localhost(:\d+)?$/, 'https://firno.de', 'https://firno-de.web.app'] }, async (req, res) => {
+  if (req.query.warm != null) { // keepWarm schedule: refresh the feed, answer nothing
+    await warnings(true).catch(() => {});
+    res.set('Cache-Control', 'no-store').status(204).end();
+    return;
+  }
   const lat = Number(req.query.lat), lon = Number(req.query.lon);
   if (!(lat > 45 && lat < 48.5 && lon > 5.5 && lon < 11)) { res.status(400).json({ error: 'lat/lon outside Switzerland' }); return; }
   try {

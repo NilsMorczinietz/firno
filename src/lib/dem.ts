@@ -3,7 +3,9 @@
 import { SLOPE_Z } from './slopeGrid';
 import type { LatLon } from './geo';
 
-export const DEM_URL = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';
+import { demBytes } from './demFetch';
+
+export { DEM_URL } from './demFetch';
 export const DEM_TILE = 512;
 
 const cache = new Map<string, Promise<Float32Array | null>>();
@@ -20,9 +22,9 @@ async function loadTile(z: number, x: number, y: number): Promise<Float32Array |
   let p = cache.get(key);
   if (!p) {
     p = (async () => {
-      const res = await fetch(DEM_URL.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)));
-      if (!res.ok) return null;
-      const bmp = await createImageBitmap(await res.blob());
+      const buf = await demBytes(z, x, y);
+      if (!buf) return null;
+      const bmp = await createImageBitmap(new Blob([buf], { type: 'image/webp' }));
       const c = new OffscreenCanvas(bmp.width, bmp.height);
       const ctx = c.getContext('2d', { willReadFrequently: true })!;
       ctx.drawImage(bmp, 0, 0);

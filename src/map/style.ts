@@ -58,6 +58,8 @@ export function palette(theme: ThemeName, basemap: Basemap, relief3d = false): P
 }
 
 export const DEM_TILES = ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'];
+/** Same tiles through the shared download broker (src/lib/demFetch.ts, protocol registered in controller.ts) */
+const DEM_SHARED = ['demtile://{z}/{x}/{y}'];
 const FONT = ['Noto Sans Regular'];
 const FONT_B = ['Noto Sans Bold'];
 const FONT_I = ['Noto Sans Italic'];
@@ -187,15 +189,15 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
     // Pistes & cross-country tracks as vectors (OpenStreetMap, bundled) – sharp at every zoom, colors as on piste maps
     // outside the core area: OpenSnowMap raster tiles (the ext:// protocol skips the core area)
     { id: 'pistes-ext', type: 'raster', source: 'pistes-ext', minzoom: 9, paint: { 'raster-opacity': 0.9, 'raster-fade-duration': 150 }, metadata: { g: 'pistes' } },
-    { id: 'pistes-area', type: 'fill', source: 'pistes', minzoom: 11, filter: ['==', ['get', 'a'], 1], paint: { 'fill-color': pisteColor, 'fill-opacity': theme === 'dark' ? 0.16 : 0.12 }, metadata: g('pistes') },
-    { id: 'pistes-down-case', type: 'line', source: 'pistes', minzoom: 10, filter: pisteLine('downhill'), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': p.halo, 'line-opacity': 0.9, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.4, 13, 3.8, 16, 6.5] }, metadata: g('pistes') },
-    { id: 'pistes-down', type: 'line', source: 'pistes', minzoom: 10, filter: ['all', pisteLine('downhill'), ['!', ['in', ['coalesce', ['get', 'd'], ''], ['literal', ['freeride', 'extreme']]]]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': pisteColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.2, 13, 2.2, 16, 4] }, metadata: g('pistes') },
-    { id: 'pistes-free', type: 'line', source: 'pistes', minzoom: 11, filter: ['all', pisteLine('downhill'), ['in', ['coalesce', ['get', 'd'], ''], ['literal', ['freeride', 'extreme']]]], paint: { 'line-color': pisteColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 16, 3], 'line-dasharray': [2.5, 1.5] }, metadata: g('pistes') },
-    { id: 'pistes-nordic', type: 'line', source: 'pistes', minzoom: 10, filter: pisteLine('nordic'), paint: { 'line-color': pc.nordic, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 13, 1.8, 16, 3], 'line-dasharray': [3, 1.6] }, metadata: g('pistes') },
-    { id: 'pistes-hike', type: 'line', source: 'pistes', minzoom: 11, filter: pisteLine('hike'), layout: { 'line-cap': 'round' }, paint: { 'line-color': pc.hike, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.6, 16, 3.4], 'line-dasharray': [0.1, 1.8] }, metadata: g('pistes') },
-    { id: 'pistes-skitour', type: 'line', source: 'pistes', minzoom: 11, filter: pisteLine('skitour'), paint: { 'line-color': pc.skitour, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.1, 16, 2.6], 'line-dasharray': [1.6, 1.6] }, metadata: g('pistes') },
-    { id: 'pistes-sled', type: 'line', source: 'pistes', minzoom: 11, filter: ['any', pisteLine('sled'), pisteLine('snow_park')], paint: { 'line-color': pc.sled, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 16, 3], 'line-dasharray': [2, 1] }, metadata: g('pistes') },
-    { id: 'pistes-label', type: 'symbol', source: 'pistes', minzoom: 13.5, filter: ['all', ['has', 'n'], ['!=', ['get', 'a'], 1]], layout: { 'symbol-placement': 'line', 'symbol-spacing': 320, 'text-field': ['get', 'n'], 'text-font': FONT_B, 'text-size': 10.5, 'text-max-angle': 30 }, paint: { 'text-color': ['match', ['get', 't'], 'downhill', pisteColor, 'nordic', pc.nordic, 'hike', pc.hike, 'skitour', pc.skitour, pc.sled], ...halo }, metadata: g('pistes') },
+    { id: 'pistes-area', type: 'fill', source: 'pistes', 'source-layer': 'pistes', minzoom: 11, filter: ['==', ['get', 'a'], 1], paint: { 'fill-color': pisteColor, 'fill-opacity': theme === 'dark' ? 0.16 : 0.12 }, metadata: g('pistes') },
+    { id: 'pistes-down-case', type: 'line', source: 'pistes', 'source-layer': 'pistes', minzoom: 10, filter: pisteLine('downhill'), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': p.halo, 'line-opacity': 0.9, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.4, 13, 3.8, 16, 6.5] }, metadata: g('pistes') },
+    { id: 'pistes-down', type: 'line', source: 'pistes', 'source-layer': 'pistes', minzoom: 10, filter: ['all', pisteLine('downhill'), ['!', ['in', ['coalesce', ['get', 'd'], ''], ['literal', ['freeride', 'extreme']]]]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': pisteColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.2, 13, 2.2, 16, 4] }, metadata: g('pistes') },
+    { id: 'pistes-free', type: 'line', source: 'pistes', 'source-layer': 'pistes', minzoom: 11, filter: ['all', pisteLine('downhill'), ['in', ['coalesce', ['get', 'd'], ''], ['literal', ['freeride', 'extreme']]]], paint: { 'line-color': pisteColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 16, 3], 'line-dasharray': [2.5, 1.5] }, metadata: g('pistes') },
+    { id: 'pistes-nordic', type: 'line', source: 'pistes', 'source-layer': 'pistes', minzoom: 10, filter: pisteLine('nordic'), paint: { 'line-color': pc.nordic, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 13, 1.8, 16, 3], 'line-dasharray': [3, 1.6] }, metadata: g('pistes') },
+    { id: 'pistes-hike', type: 'line', source: 'pistes', 'source-layer': 'pistes', minzoom: 11, filter: pisteLine('hike'), layout: { 'line-cap': 'round' }, paint: { 'line-color': pc.hike, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.6, 16, 3.4], 'line-dasharray': [0.1, 1.8] }, metadata: g('pistes') },
+    { id: 'pistes-skitour', type: 'line', source: 'pistes', 'source-layer': 'pistes', minzoom: 11, filter: pisteLine('skitour'), paint: { 'line-color': pc.skitour, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.1, 16, 2.6], 'line-dasharray': [1.6, 1.6] }, metadata: g('pistes') },
+    { id: 'pistes-sled', type: 'line', source: 'pistes', 'source-layer': 'pistes', minzoom: 11, filter: ['any', pisteLine('sled'), pisteLine('snow_park')], paint: { 'line-color': pc.sled, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 16, 3], 'line-dasharray': [2, 1] }, metadata: g('pistes') },
+    { id: 'pistes-label', type: 'symbol', source: 'pistes', 'source-layer': 'pistes', minzoom: 13.5, filter: ['all', ['has', 'n'], ['!=', ['get', 'a'], 1]], layout: { 'symbol-placement': 'line', 'symbol-spacing': 320, 'text-field': ['get', 'n'], 'text-font': FONT_B, 'text-size': 10.5, 'text-max-angle': 30 }, paint: { 'text-color': ['match', ['get', 't'], 'downhill', pisteColor, 'nordic', pc.nordic, 'hike', pc.hike, 'skitour', pc.skitour, pc.sled], ...halo }, metadata: g('pistes') },
     { id: 'aerialway-case', type: 'line', source: 'ofm', 'source-layer': 'transportation', minzoom: 10, filter: roads(['aerialway']), paint: { 'line-color': p.halo, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.5, 16, 5] }, metadata: g('lifts') },
     { id: 'aerialway', type: 'line', source: 'ofm', 'source-layer': 'transportation', minzoom: 10, filter: roads(['aerialway']), paint: { 'line-color': p.aerial, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 16, 2], 'line-dasharray': ['match', ['get', 'subclass'], ['drag_lift', 't-bar', 'j-bar', 'platter', 'rope_tow', 'magic_carpet'], ['literal', [1, 1.5]], ['literal', [6, 1]]] }, metadata: g('lifts') },
 
@@ -301,8 +303,8 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
     glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: {
       ofm: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> Daten © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a>' },
-      terrain: { type: 'raster-dem', tiles: DEM_TILES, tileSize: 512, encoding: 'terrarium', maxzoom: 13, attribution: '<a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a>' },
-      hillshade: { type: 'raster-dem', tiles: DEM_TILES, tileSize: 512, encoding: 'terrarium', maxzoom: 14 },
+      terrain: { type: 'raster-dem', tiles: DEM_SHARED, tileSize: 512, encoding: 'terrarium', maxzoom: 13, attribution: '<a href="https://mapterhorn.com/attribution" target="_blank" rel="noopener">© Mapterhorn</a>' },
+      hillshade: { type: 'raster-dem', tiles: DEM_SHARED, tileSize: 512, encoding: 'terrarium', maxzoom: 14 },
       satnow: { type: 'raster', tiles: [sat?.tiles[0] ?? 'https://gibs.earthdata.nasa.gov/empty/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: sat?.maxzoom ?? 12, attribution: 'Satellit: NASA GIBS/ESDIS' },
       satnow2: { type: 'raster', tiles: [sat?.tiles[1] ?? sat?.tiles[0] ?? 'https://gibs.earthdata.nasa.gov/empty/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: sat?.maxzoom ?? 12 },
       radar: { type: 'image', url: BLANK_PNG, coordinates: [[0, 1], [1, 1], [1, 0], [0, 0]] },
@@ -322,7 +324,7 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
       'trails-ext': { type: 'raster', tiles: ['ext://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png'], tileSize: 256, minzoom: 8, maxzoom: 17, attribution: 'Wanderwege außerhalb des Allgäus: <a href="https://hiking.waymarkedtrails.org" target="_blank" rel="noopener">Waymarked Trails</a> (CC BY-SA)' },
       'pistes-ext': { type: 'raster', tiles: ['ext://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png'], tileSize: 256, minzoom: 9, maxzoom: 18, attribution: 'Pisten außerhalb des Allgäus: <a href="https://www.opensnowmap.org" target="_blank" rel="noopener">OpenSnowMap</a> (CC BY-SA)' },
       'contours-pre': { type: 'vector', tiles: [`${location.origin}/data/contours/{z}/{x}/{y}.pbf`], minzoom: 10, maxzoom: 13, bounds: CORE_BOUNDS },
-      pistes: empty,
+      pistes: { type: 'vector', tiles: [`${location.origin}/data/pistes/{z}/{x}/{y}.pbf`], minzoom: 10, maxzoom: 13, bounds: CORE_BOUNDS, attribution: 'Pisten: © OpenStreetMap-Mitwirkende' },
       avalanche: { ...empty, attribution: 'Lawinenlage: LWD Bayern, LWD Tirol, LWZ Vorarlberg (EAWS)' },
       emergency: empty, stations: empty, incidents: empty, profiles: empty, webcams: empty, webcamcone: empty, mytracks: empty, plan: empty, selected: { ...empty, lineMetrics: true }, markers: empty, timeticks: empty, routerisk: empty, routeways: empty, endpoints: empty, hover: empty, inspect: empty,
     },

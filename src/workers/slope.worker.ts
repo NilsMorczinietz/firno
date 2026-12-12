@@ -18,7 +18,14 @@ import { forestMask, decodeCover, cutCover, groundAt, COVER_DENSE, COVER_Z, COVE
 import { pointInGeometry } from '../lib/geo';
 import { SLOPE_Z, slopeBias } from '../lib/slopeGrid';
 
-const DEM_URL = 'https://tiles.mapterhorn.com/{z}/{x}/{y}.webp';
+// Elevation tiles come from the main thread (lib/demFetch.ts): one download per tile shared by all workers and MapLibre
+let demSeq = 0;
+const demWait = new Map<number, (b: ArrayBuffer | null) => void>();
+const demBytes = (z: number, x: number, y: number) => new Promise<ArrayBuffer | null>((res) => {
+  const id = ++demSeq;
+  demWait.set(id, res);
+  (self as unknown as Worker).postMessage({ type: 'dem-req', id, z, x, y });
+});
 const T = 512;
 
 // Color classes as in common avalanche slope-angle maps
@@ -48,6 +55,7 @@ let regions: RiskRegion[] = [];
 
 type Msg =
   | { type: 'config'; regions: RiskRegion[] }
+  | { type: 'dem-res'; id: number; buf: ArrayBuffer | null }
   | { type: 'runout-pts'; id: number; pts: [number, number][]; params?: RiskParams; key?: string; terrain?: boolean; /** add the alpha-beta assessment (place info) */ ab?: boolean }
   | { type: 'forest-pts'; id: number; pts: [number, number][] }
   | { type: 'ground-pts'; id: number; pts: [number, number][] }
@@ -79,9 +87,9 @@ function demRaw(z: number, x: number, y: number): Promise<Uint16Array | null> {
   let p = demCache.get(key);
   if (p) { demCache.delete(key); demCache.set(key, p); return p; }
   p = (async () => {
-    const res = await fetch(DEM_URL.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)));
-    if (!res.ok) return null;
-    const bmp = await createImageBitmap(await res.blob());
+    const buf = await demBytes(z, x, y);
+    if (!buf) return null;
+    const bmp = await createImageBitmap(new Blob([buf], { type: 'image/webp' }));
     const c = new OffscreenCanvas(bmp.width, bmp.height);
     const ctx = c.getContext('2d', { willReadFrequently: true })!;
     ctx.drawImage(bmp, 0, 0);
@@ -393,6 +401,7 @@ const emptyPng = async () => (await (emptyBlob ??= new OffscreenCanvas(1, 1).con
 
 self.onmessage = async (e: MessageEvent<Msg>) => {
   const m = e.data;
+  if (m.type === 'dem-res') { demWait.get(m.id)?.(m.buf); demWait.delete(m.id); return; }
   if (m.type === 'config') { regions = m.regions; runCache = new Map(); return; }
   if (m.type === 'runout-pts') {
     const out = await Promise.all(m.pts.map(async ([lat, lon]) => {

@@ -32,6 +32,23 @@ describe('request sharing', () => {
     expect(a).toEqual({ ok: 1 }); expect(b).toEqual({ ok: 1 });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+
+  it('a caller with a signal joins a running prefetch; its abort does not cancel it', async () => {
+    let release!: () => void;
+    const fetch = vi.fn(() => new Promise<Response>((r) => { release = () => r(new Response(JSON.stringify({ ok: 2 }))); }));
+    vi.stubGlobal('fetch', fetch);
+    const pre = getJSON('https://share.example/sig', { ttl: 1000 });
+    const ctrl = new AbortController();
+    const joined = getJSON('https://share.example/sig', { ttl: 1000, signal: ctrl.signal });
+    const other = new AbortController();
+    const aborted = getJSON('https://share.example/sig', { ttl: 1000, signal: other.signal });
+    other.abort();
+    await expect(aborted).rejects.toMatchObject({ kind: 'aborted' });
+    release();
+    await expect(joined).resolves.toEqual({ ok: 2 });
+    await expect(pre).resolves.toEqual({ ok: 2 });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('relative URLs', () => {

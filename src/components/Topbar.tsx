@@ -4,6 +4,7 @@ import { useApp, toast } from '../store/app';
 import { useShallow } from 'zustand/react/shallow';
 import { searchPlaces, type Place } from '../services/places';
 import { flyTo, flyToBounds } from '../map/controller';
+import { fireIntent } from '../lib/intent';
 import { signOut, chooseTheme } from '../services/auth';
 import { friendlyError } from '../lib/net';
 import { Mark, Spinner, Wordmark } from './ui';
@@ -41,6 +42,15 @@ function SearchBox() {
     return () => { document.removeEventListener('mousedown', onDoc); document.removeEventListener('keydown', onKey); };
   }, []);
 
+  // The highlighted result is what Enter picks (the first one by default): once it stays highlighted briefly, start
+  // loading what the place card and the map at the destination will need.
+  useEffect(() => {
+    const p = open ? res[sel] : undefined;
+    if (!p) return;
+    const t = setTimeout(() => fireIntent(placeIntent(p)), 250);
+    return () => clearTimeout(t);
+  }, [open, res, sel]);
+
   const go = (p: Place) => {
     if (p.extent && p.kind !== 'Gipfel') flyToBounds(p.extent, { maxZoom: 14 }); else flyTo(p.lat, p.lon, p.kind === 'Gipfel' ? 14 : 13);
     useApp.getState().setInspect({ lat: p.lat, lon: p.lon, ...(p.id !== 'coord' ? { name: p.name } : {}) });
@@ -71,7 +81,7 @@ function SearchBox() {
           {err && <div style={{ padding: 14 }} className="err-text">{err}</div>}
           {!err && res.length === 0 && <div style={{ padding: 14 }} className="muted">Nichts gefunden. Tipp: auch Koordinaten wie „47.42, 10.34“ funktionieren.</div>}
           {res.map((p, i) => (
-            <button key={p.id + i} id={`qr${i}`} type="button" role="option" aria-selected={i === sel} className="result" onMouseEnter={() => setSel(i)} onClick={() => go(p)}>
+            <button key={p.id + i} id={`qr${i}`} type="button" role="option" aria-selected={i === sel} className="result" data-intent={placeIntent(p)} onMouseEnter={() => setSel(i)} onClick={() => go(p)}>
               <b>{p.name}</b><small>{p.detail}</small><span className="chip k">{p.kind}</span>
             </button>
           ))}
@@ -120,6 +130,11 @@ function UserMenu({ onClose }: { onClose: () => void }) {
   );
 }
 
+// zoom the map lands on (see go())
+const placeZoom = (p: Place) => (p.kind === 'Gipfel' ? 14 : 13);
+// exact coordinates: the place card asks for the same elevation and forecast URLs
+const placeIntent = (p: Place) => `place:${p.lat},${p.lon},${placeZoom(p)}`;
+
 export function Topbar() {
   const s = useApp(useShallow((st) => ({ navigate: st.navigate, openDialog: st.openDialog, profile: st.profile, theme: st.theme, user: st.user })));
   const [menu, setMenu] = useState(false);
@@ -139,7 +154,7 @@ export function Topbar() {
         if (files.length) s.openDialog({ type: 'import', files });
       }} />
       <button type="button" className="tbtn icon hide-xs" onClick={() => s.navigate('/hilfe')} aria-label="Hilfe" title="Hilfe"><CircleHelp size={20} /></button>
-      <button type="button" className="tbtn icon usr-btn" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)} aria-label={s.user ? 'Kontomenü' : 'Anmelden und Einstellungen'} title={s.user ? 'Konto' : 'Anmelden'}>
+      <button type="button" className="tbtn icon usr-btn" data-intent="auth" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)} aria-label={s.user ? 'Kontomenü' : 'Anmelden und Einstellungen'} title={s.user ? 'Konto' : 'Anmelden'}>
         {s.user ? <span className="avatar">{s.user.photoURL ? <img src={s.user.photoURL} alt="" referrerPolicy="no-referrer" /> : initials}</span> : <User size={20} />}
       </button>
       {menu && <UserMenu onClose={() => setMenu(false)} />}

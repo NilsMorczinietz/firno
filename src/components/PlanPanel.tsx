@@ -278,7 +278,7 @@ function PlanEditor() {
               {saving ? <Spinner size={18} label="Wird gespeichert" /> : isSaved && !p.dirty ? <CheckIcon size={18} /> : <Save size={18} />}{' '}
               {saving ? 'Wird gespeichert …' : !isSaved ? 'Plan speichern' : p.dirty ? 'Änderungen speichern' : 'Gespeichert'}
             </button>
-            <button type="button" className="btn icon" aria-label="Export" title="Export (GPX, KML, PDF …)" onClick={() => s.openDialog({ type: 'export', source: 'plan' })}><Download size={18} /></button>
+            <button type="button" className="btn icon" data-intent="export" aria-label="Export" title="Export (GPX, KML, PDF …)" onClick={() => s.openDialog({ type: 'export', source: 'plan' })}><Download size={18} /></button>
           </div>
           {isSaved && <button type="button" className="btn ghost sm" style={{ justifySelf: 'start' }} onClick={() => void save(true)} disabled={saving}><Copy size={16} /> Als neuen Plan speichern</button>}
           <EmergencyBox lat={a.points[0].lat} lon={a.points[0].lon} regionId={region?.id} />

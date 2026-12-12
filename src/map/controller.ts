@@ -1,6 +1,8 @@
 // Connects the app state to the MapLibre map (one map instance for the whole app).
 import type { Ground } from '../lib/forest';
 import type { AlphaBeta } from '../lib/runout';
+import { demBytes } from '../lib/demFetch';
+import { preconnect } from '../lib/intent';
 import maplibregl, { type Map as MLMap, type GeoJSONSource, type MapMouseEvent, type ExpressionSpecification } from 'maplibre-gl';
 import { sheetVisible } from '../lib/sheet';
 import mlcontour from 'maplibre-contour';
@@ -18,7 +20,8 @@ import { loadIncidents, loadProfiles, type Incident, type SnowProfile } from '..
 import { incidentPopup, profilePopup, webcamPopup, avalanchePopup } from './popups';
 import { avFeaturesIn } from '../services/avalancheData';
 import { emergencyData, EMERGENCY_KINDS, type EmergencyKind } from '../services/places';
-import { snowStations } from '../services/weather';
+import { snowStations, forecastAt } from '../services/weather';
+import { elevationAt } from '../lib/dem';
 import { MARKER_TYPES } from '../services/db';
 import { planPoints, addWaypoint, moveWaypoint, removeWaypoint, setLegFree, insertWaypoint } from '../services/planner';
 import { friendlyError, getJSON } from '../lib/net';
@@ -63,7 +66,13 @@ function workers(): Worker[] {
   if (pool.length) return pool;
   pool = Array.from({ length: Math.min(3, Math.max(1, (navigator.hardwareConcurrency ?? 4) - 2)) }, () => new SlopeWorker());
   for (const w of pool) {
-    w.onmessage = (e: MessageEvent<{ id: number; buf?: ArrayBuffer; data?: unknown; error?: string }>) => {
+    w.onmessage = (e: MessageEvent<{ id: number; buf?: ArrayBuffer; data?: unknown; error?: string; type?: string; z?: number; x?: number; y?: number }>) => {
+      // a worker asks for an elevation tile: served from the shared broker (a copy per worker, the original stays cached)
+      if (e.data.type === 'dem-req') {
+        const { id, z, x, y } = e.data;
+        void demBytes(z!, x!, y!).then((b) => { const buf = b ? b.slice(0) : null; w.postMessage({ type: 'dem-res', id, buf }, buf ? [buf] : []); });
+        return;
+      }
       const p = pending.get(e.data.id);
       if (!p) return;
       pending.delete(e.data.id);
@@ -202,6 +211,13 @@ function setupProtocols() {
   if (protocolsReady) return;
   protocolsReady = true;
   resolveProtocols();
+  // Elevation tiles for hillshade and 3D terrain: shared with the workers, one download per tile (lib/demFetch.ts)
+  maplibregl.addProtocol('demtile', async (params) => {
+    const [z, x, y] = params.url.slice('demtile://'.length).split('/').map(Number);
+    const buf = await demBytes(z, x, y);
+    if (!buf) throw new Error('404 elevation tile');
+    return { data: buf.slice(0) }; // MapLibre transfers the buffer – keep the shared one intact
+  });
   maplibregl.addProtocol('ortho', orthoProtocol);
   maplibregl.addProtocol('ext', extProtocol);
   maplibregl.addProtocol('cover', coverProtocol);
@@ -416,7 +432,7 @@ async function syncAvData() {
   }
 }
 
-let emergencyLoaded = false, stationsLoaded = false, pistesLoaded = false, incidentsLoaded = false, profilesLoaded = false, webcamsLoaded = false;
+let emergencyLoaded = false, stationsLoaded = false, incidentsLoaded = false, profilesLoaded = false, webcamsLoaded = false;
 const incidents = new Map<string, Incident>();
 const profiles = new Map<string, SnowProfile>();
 const ageDays = (iso: string) => Math.max(0, (Date.now() - Date.parse(iso)) / 86400_000);
@@ -425,15 +441,6 @@ const SIZE_IDX: Record<string, number> = { small: 0.85, medium: 1, large: 1.15, 
 async function ensureLayerData() {
   const s = useApp.getState();
   void syncAvData();
-  if (s.layers.pistes && !pistesLoaded) {
-    pistesLoaded = true; busy(['pistes'], true);
-    try {
-      const r = await fetch('/data/pistes.geojson');
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      setData('pistes', await r.json());
-    } catch (e) { pistesLoaded = false; toast({ kind: 'error', text: friendlyError(e, 'Pisten konnten nicht geladen werden.') }); }
-    busy(['pistes'], false);
-  }
   if ((s.layers.emergency || s.layers.aed) && !emergencyLoaded) {
     emergencyLoaded = true; busy(['emergency', 'aed'], true);
     try { setData('emergency', await emergencyData()); } catch (e) { emergencyLoaded = false; toast({ kind: 'error', text: friendlyError(e) }); }
@@ -461,7 +468,7 @@ async function ensureLayerData() {
   }
   if (s.layers.webcams && !webcamsLoaded) {
     webcamsLoaded = true; busy(['webcams'], true);
-    try { setData('webcams', await getJSON<GeoJSON.FeatureCollection>('/data/webcams.geojson', { source: 'Webcams' })); }
+    try { setData('webcams', await getJSON<GeoJSON.FeatureCollection>('/data/webcams.geojson', WEBCAMS_OPTS)); }
     catch (e) { webcamsLoaded = false; toast({ kind: 'error', text: friendlyError(e) }); }
     busy(['webcams'], false);
   }
@@ -472,6 +479,109 @@ async function ensureLayerData() {
       setData('stations', { type: 'FeatureCollection', features: st.map((x) => point(x.lon, x.lat, { ...x })) });
     } catch (e) { stationsLoaded = false; toast({ kind: 'error', text: friendlyError(e) }); }
     busy(['stations'], false);
+  }
+}
+
+const WEBCAMS_OPTS = { source: 'Webcams', ttl: 30 * 60_000 };
+
+// ---------- Prefetch on intent (lib/intent.ts) ----------
+// Called when the pointer is on or heading for a layer switch: starts the same (memoized) loads the layer will make, so
+// the data is there or on its way when the click arrives. Never sets map data itself.
+const prefetched = new Map<string, number>();
+const tileXY = (lon: number, lat: number, z: number): [number, number] => {
+  const n = 2 ** z, s = Math.sin((lat * Math.PI) / 180);
+  return [Math.floor(((lon + 180) / 360) * n), Math.floor((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n)];
+};
+/** Tiles of the current view at zoom z (clamped), at most `max`. */
+function viewTiles(zmin: number, zmax: number, max = 24): [number, number, number][] {
+  if (!map) return [];
+  const z = Math.max(zmin, Math.min(zmax, Math.floor(map.getZoom())));
+  const b = map.getBounds();
+  const [x0, y0] = tileXY(b.getWest(), b.getNorth(), z), [x1, y1] = tileXY(b.getEast(), b.getSouth(), z);
+  const out: [number, number, number][] = [];
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (out.length < max) out.push([z, x, y]);
+  return out;
+}
+const warm = (url: string) => { void fetch(url, { priority: 'low' } as RequestInit).catch(() => {}); };
+const ownTiles = (dir: string, zmin: number, zmax: number) => {
+  for (const [z, x, y] of viewTiles(zmin, zmax)) if (tileInCore(z, x, y)) warm(`/data/${dir}/${z}/${x}/${y}.pbf`);
+};
+export function prefetchLayer(id: string) {
+  if (!map) return;
+  const s = useApp.getState();
+  if (s.layers[id as LayerId]) return; // already on: nothing to win
+  const key = `${id}@${Math.round(map.getZoom())}/${map.getCenter().lng.toFixed(1)}/${map.getCenter().lat.toFixed(1)}`;
+  if (Date.now() - (prefetched.get(key) ?? 0) < 120_000) return;
+  prefetched.set(key, Date.now());
+  const quiet = (p: Promise<unknown>) => { void p.catch(() => {}); };
+  switch (id) {
+    case 'incidents': quiet(loadIncidents()); break;
+    case 'profiles': quiet(loadProfiles()); quiet(import('fflate')); break;
+    case 'webcams': quiet(getJSON('/data/webcams.geojson', WEBCAMS_OPTS)); break;
+    case 'stations': quiet(snowStations()); break;
+    case 'emergency': case 'aed': quiet(emergencyData()); break;
+    case 'radar': case 'snowFc': preconnect('https://maps.dwd.de'); quiet(wxCaps(id)); break;
+    case 'satNow': preconnect('https://gibs.earthdata.nasa.gov'); break;
+    case 'avStructures': case 'avPaths': {
+      if (map.getZoom() < AV_MINZOOM - 0.5) break;
+      const b = map.getBounds();
+      quiet(avFeaturesIn(b.getWest(), b.getSouth(), b.getEast(), b.getNorth()));
+      break;
+    }
+    case 'pistes': ownTiles('pistes', 10, 13); break;
+    case 'trails': ownTiles('trails', 8, 13); break;
+    case 'viaFerrata': ownTiles('via-ferrata', 11, 13); break;
+    case 'contours': ownTiles('contours', 10, 13); break;
+    case 'slope': case 'risk': case 'avTerrain': case 'sunshade': case 'forest':
+      // start the worker pool (script load + setup) and fetch the elevation tiles the workers will ask for
+      if (id !== 'sunshade') workers();
+      for (const [z, x, y] of viewTiles(11, 12, 16)) void demBytes(z, x, y);
+      break;
+  }
+}
+
+/** Pointer on a basemap choice: fetch the tiles of the current view for that style's raster sources (into the HTTP
+ *  cache, where MapLibre's own request finds them). Vector basemaps share sources already on screen. */
+export function prefetchBasemap(id: string) {
+  if (!map || useApp.getState().basemap === id) return;
+  const key = `bm:${id}@${Math.round(map.getZoom())}/${map.getCenter().lng.toFixed(2)}/${map.getCenter().lat.toFixed(2)}`;
+  if (Date.now() - (prefetched.get(key) ?? 0) < 120_000) return;
+  prefetched.set(key, Date.now());
+  const style = map.getStyle();
+  const srcIds = new Set(style.layers.filter((l) => (l.metadata as { b?: string } | undefined)?.b === id && 'source' in l).map((l) => (l as { source: string }).source));
+  for (const sid of srcIds) {
+    const src = style.sources[sid];
+    if (src?.type !== 'raster') continue;
+    const tpl = src.tiles?.[0];
+    // plain XYZ over http only (custom protocols and WMS bbox templates do their own loading)
+    if (!tpl || !/^https?:/.test(tpl) || /\{(?![zxy]\})/.test(tpl)) continue;
+    const zoom = map.getZoom() + ((src.tileSize ?? 512) === 256 ? 1 : 0);
+    const z = Math.max(src.minzoom ?? 0, Math.min(src.maxzoom ?? 22, Math.round(zoom)));
+    const [w, s, e, n] = src.bounds ?? [-180, -85, 180, 85];
+    for (const [tz, x, y] of viewTiles(z, z, 20)) {
+      // skip tiles outside the source's coverage (e.g. the Swiss aerial images)
+      const lon0 = (x / 2 ** tz) * 360 - 180, lon1 = ((x + 1) / 2 ** tz) * 360 - 180;
+      const lat = (yy: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * yy) / 2 ** tz))) * 180) / Math.PI;
+      if (lon1 < w || lon0 > e || lat(y) < s || lat(y + 1) > n) continue;
+      warm(tpl.replace('{z}', String(tz)).replace('{x}', String(x)).replace('{y}', String(y)));
+    }
+  }
+}
+
+/** Pointer on (or keyboard highlight of) a search result: elevation and forecast for the place card, and the elevation
+ *  and basemap tiles around the destination, so the flight ends on a finished map. */
+export function prefetchPlace(arg: string) {
+  const [lat, lon, zoom] = arg.split(',').map(Number);
+  if (!map || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
+  void elevationAt(lat, lon).then((e) => forecastAt(lat, lon, e)).catch(() => {});
+  const z = Math.min(14, Math.floor(zoom || 13));
+  const n = 2 ** z, s = Math.sin((lat * Math.PI) / 180);
+  const fx = ((lon + 180) / 360) * n, fy = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n;
+  const tx = Math.floor(fx), ty = Math.floor(fy), dx = fx - tx < 0.5 ? -1 : 1, dy = fy - ty < 0.5 ? -1 : 1;
+  const ofm = (map.getSource('ofm') as { tiles?: string[] } | undefined)?.tiles?.[0];
+  for (const [x, y] of [[tx, ty], [tx + dx, ty], [tx, ty + dy], [tx + dx, ty + dy]]) {
+    void demBytes(z, x, y);
+    if (ofm) warm(ofm.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)));
   }
 }
 

@@ -8,7 +8,9 @@ import { loadGeometry, loadShare } from './services/db';
 import { undo as undoPlan } from './services/planner';
 import { friendlyError } from './lib/net';
 import { bboxOf } from './lib/geo';
-import { flyToBounds, setMapFullscreen } from './map/controller';
+import { flyToBounds, setMapFullscreen, prefetchLayer, prefetchBasemap, prefetchPlace } from './map/controller';
+import { installIntent, registerIntent } from './lib/intent';
+import { fb } from './services/fb';
 import { Topbar } from './components/Topbar';
 import { Sidebar } from './components/Sidebar';
 import { MapView } from './components/MapView';
@@ -49,6 +51,14 @@ const HelpPage = lazy(() => pagesMod().then((m) => ({ default: m.HelpPage })));
 /** After the map has started (when idle), prefetch dialogs and pages so they open without delay later. */
 function usePrefetch() {
   useEffect(() => {
+    // intent prefetch (lib/intent.ts): data and code a control needs start loading when the pointer heads for it
+    registerIntent('layer', prefetchLayer);
+    registerIntent('basemap', prefetchBasemap);
+    registerIntent('place', prefetchPlace);
+    registerIntent('auth', () => { void fb().catch(() => {}); });
+    registerIntent('export', () => { void import('jspdf').catch(() => {}); void dialogsMod().catch(() => {}); });
+    registerIntent('ui', () => { void panelsMod().catch(() => {}); void dialogsMod().catch(() => {}); });
+    installIntent();
     let done = false;
     const run = () => { if (done) return; done = true; void panelsMod().catch(() => {}); void dialogsMod().catch(() => {}); void pagesMod().catch(() => {}); };
     const idle = (cb: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(cb, { timeout: 3000 }) : setTimeout(cb, 1000));

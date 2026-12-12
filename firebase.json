@@ -16,6 +16,13 @@
         }
       },
       {
+        "source": "/api/stations",
+        "function": {
+          "functionId": "stations",
+          "region": "europe-west1"
+        }
+      },
+      {
         "source": "/s/**",
         "function": {
           "functionId": "sharePage",
