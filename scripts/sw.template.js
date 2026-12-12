@@ -57,6 +57,8 @@ self.addEventListener('fetch', (e) => {
     if (req.mode === 'navigate') { e.respondWith(navigate(req)); return; }
     if (url.pathname.startsWith('/assets/')) { e.respondWith(cacheFirst(req, SHELL)); return; }
     if (/^\/data\/(trails|contours)\//.test(url.pathname)) { e.respondWith(tile(req, url)); return; }
+    // data indexes list which files exist → always check for a newer build first, so fresh data shows up right after a deploy
+    if (/^\/data\/.*\/index\.json$/.test(url.pathname)) { e.respondWith(networkFirst(req, DATA, 4000)); return; }
     if (url.pathname.startsWith('/data/') || url.pathname.startsWith('/brouter/')) { e.respondWith(staleWhileRevalidate(req, DATA, e)); return; }
     e.respondWith(cacheFirst(req, SHELL));
     return;
@@ -133,20 +135,24 @@ async function ofmFallback(zxy) {
   return null;
 }
 
-async function networkFirst(req, name) {
-  try {
-    const res = await fetch(req);
+async function networkFirst(req, name, wait = 0) {
+  const net = fetch(req).then(async (res) => {
     if (res.ok && (res.type === 'cors' || res.type === 'basic')) {
       const c = await caches.open(name);
       await c.put(req, res.clone());
       if (name === API && ++puts % 50 === 0) trim(API, API_LIMIT);
     }
     return res;
-  } catch (err) {
+  });
+  const fallback = async (err) => {
     const hit = await caches.match(req, { ignoreVary: true });
     if (hit) return hit;
     throw err;
-  }
+  };
+  if (!wait) return net.catch(fallback);
+  // with `wait`: answer from the cache if the network is slower than that (weak signal in the mountains)
+  const slow = new Promise((resolve) => setTimeout(resolve, wait)).then(() => caches.match(req, { ignoreVary: true }));
+  return Promise.race([net, slow.then((hit) => hit ?? net)]).catch(fallback);
 }
 
 async function trim(name, max) {

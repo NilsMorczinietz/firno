@@ -5,6 +5,7 @@ import { getJSON } from '../lib/net';
 import { cellsIn, type AvFeature, type AvIndex } from '../lib/avalancheData';
 
 const BASE = '/data/avalanche/';
+const MIN = 60_000;
 const DAY = 86400_000;
 const SOURCE = 'Lawinenverbauungen';
 
@@ -15,9 +16,10 @@ export function avSourceInfo(src: string): { attribution: string; url: string } 
   const x = indexNow?.sources[src];
   return x ? { attribution: x.attribution, url: x.url } : null;
 }
-/** The index (which source has data in which cell). Cached for the session; offline the last copy is used. */
+/** The index (which source has data in which cell). Re-checked after 10 min so a new data build shows up right
+ * after a deploy (cell URLs carry the build time); offline the last copy is used. */
 export function avIndex(): Promise<AvIndex> {
-  indexJob ??= getJSON<AvIndex>(`${BASE}index.json`, { source: SOURCE, ttl: DAY, persist: true, staleOk: 60 * DAY })
+  indexJob ??= getJSON<AvIndex>(`${BASE}index.json`, { source: SOURCE, ttl: 10 * MIN, persist: true, staleOk: 60 * DAY })
     .then((idx) => {
       if (!idx || idx.v !== 1 || typeof idx.cells !== 'object') throw new Error('Lawinenverbauungen: ungültige Daten.');
       indexNow = idx;
