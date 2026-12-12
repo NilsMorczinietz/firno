@@ -216,15 +216,16 @@ export function PrivacyPage() {
       </section>
       <section>
         <h2>4. Externe Datendienste</h2>
-        <p>Für Karten, Wetter und Lawineninformationen ruft dein Browser Daten direkt bei folgenden Diensten ab. Dabei wird deine IP-Adresse übertragen; bei Wetterabfragen außerdem die Koordinate des betrachteten Punkts:</p>
+        <p>Für Karten, Wetter, Suche und Lawineninformationen ruft dein Browser Daten direkt bei folgenden Diensten ab. Dabei wird deine IP-Adresse übertragen, bei Wetter und Warnungen außerdem die Koordinate des betrachteten Punkts, bei der Ortssuche der Suchbegriff:</p>
         <ul>
-          <li>OpenFreeMap (Vektorkarten), Mapterhorn (Höhenmodell), EOX (Satellitenbild), Bayerische Vermessungsverwaltung (Luftbild)</li>
-          <li>Open-Meteo (Wetter), Bright Sky / Deutscher Wetterdienst (Warnungen)</li>
-          <li>avalanche.report / EAWS (Lawinenlageberichte, Schneestationen, Lawinenabgänge, Schneeprofile)</li>
-          <li>GeoSphere Austria (Messstationen), Deutscher Wetterdienst, maps.dwd.de (Niederschlagsradar, Neuschnee-Vorhersage), NASA GIBS (aktuelle Satellitenbilder)</li>
+          <li>Karten: OpenFreeMap (Vektorkarten), Mapterhorn (Höhenmodell), EOX (Satellitenbild), Luftbilder der Bayerischen Vermessungsverwaltung, von basemap.at (Österreich) und swisstopo (Schweiz); außerhalb der Alpen Wanderwege von Waymarked Trails und Pisten von OpenSnowMap</li>
+          <li>Wetter: Open-Meteo, ersatzweise MET Norway; Warnungen: Bright Sky / Deutscher Wetterdienst, GeoSphere Austria</li>
+          <li>Lawinen: avalanche.report / EAWS (Lageberichte, Schneestationen, Lawinenabgänge, Schneeprofile), SLF (Lawinenbulletin Schweiz)</li>
+          <li>Messwerte und Bilder: GeoSphere Austria und MeteoSchweiz (Messstationen), Deutscher Wetterdienst, maps.dwd.de (Niederschlagsradar, Neuschnee-Vorhersage), NASA GIBS (aktuelle Satellitenbilder)</li>
           <li>foto-webcam.eu und Panomax (Webcam-Bild, erst beim Antippen einer Webcam)</li>
-          <li>Photon by Komoot (Ortssuche), BRouter (Routenberechnung)</li>
+          <li>Ortssuche: Photon by Komoot; antwortet Photon nicht schnell genug, zusätzlich Nominatim der OpenStreetMap Foundation (Vereinigtes Königreich, Angemessenheitsbeschluss der EU-Kommission). Routenberechnung: BRouter</li>
         </ul>
+        <p>Wetterwarnungen für die Schweiz und Liechtenstein fragt dein Browser bei einer Funktion von firno ab (Google Cloud Functions, Rechenzentrum in Belgien). Sie erhält die auf etwa 100 m gerundete Koordinate, gleicht sie mit den Warnungen von MeteoAlarm ab und speichert sie nicht. Google protokolliert die Aufrufe technisch bedingt (Adresse der Anfrage samt Koordinate, IP-Adresse) und löscht diese Protokolle standardmäßig nach 30 Tagen.</p>
         <p>Schriften werden lokal ausgeliefert, nicht von Google Fonts.</p>
       </section>
       <section>
@@ -258,16 +259,18 @@ const SOURCES: [string, string, string, string][] = [
   ['Wetterwarnungen Österreich', 'GeoSphere Austria', 'CC BY 4.0', 'https://warnungen.zamg.at'],
   ['Wetterwarnungen Schweiz/Liechtenstein', 'MeteoSchweiz via EUMETNET MeteoAlarm', 'CC BY 4.0 (MeteoAlarm-Bedingungen)', 'https://www.meteoalarm.org'],
   ['Lawinenlagebericht Bayern', 'Lawinenwarnzentrale im Bayerischen Landesamt für Umwelt (abgerufen über avalanche.report)', '© Lawinenwarnzentrale Bayern', 'https://lawinenwarndienst.bayern.de/impressum/'],
-  ['Lawinenlageberichte Österreich, Südtirol', 'Lawinenwarndienste Österreich und Südtirol (EAWS) · avalanche.report', 'CC BY 4.0', 'https://avalanche.report'],
+  ['Lawinenlageberichte Tirol, Südtirol, Kärnten', 'Lawinenwarndienst des Landes Tirol, Lawinenwarndienst der Autonomen Provinz Bozen, Lawinenwarndienst Kärnten (Amt der Kärntner Landesregierung), über lawinen.report', 'CC BY 4.0', 'https://avalanche.report/more/open-data'],
+  ['Lawinenlageberichte Salzburg, Steiermark, Ober- und Niederösterreich, Vorarlberg', 'die jeweiligen Lawinenwarndienste (EAWS), abgerufen über avalanche.report', 'Rechte bei den Lawinenwarndiensten', 'https://www.avalanches.org'],
   ['Lawinenbulletin Schweiz', 'WSL-Institut für Schnee- und Lawinenforschung SLF', 'frei, Quellenangabe', 'https://www.slf.ch'],
-  ['Schneestationen', 'Lawinenwarndienst Tirol', 'CC BY 4.0', 'https://lawinen.report'],
+  ['Schneestationen', 'Lawinenwarndienste (Euregio, Kärnten) und weitere Betreiber, über lawinen.report', 'CC BY 4.0 für Stationen der Lawinenwarndienste, sonst Rechte beim Betreiber', 'https://avalanche.report/more/open-data'],
   ['Messstationen Österreich', 'GeoSphere Austria, Data Hub (TAWES)', 'CC BY 4.0', 'https://data.hub.geosphere.at'],
   ['Lawinenstriche Bayern', 'Datenquelle: Bayerisches Landesamt für Umwelt, www.lfu.bayern.de (Lawinenkataster, von firno vereinfacht und in Kacheln umgerechnet)', 'CC BY 4.0', 'https://www.lfu.bayern.de/umweltdaten/geodatendienste/index_detail.htm?id=799b93a0-e137-43d7-8b59-aebae11d43a4&profil=Download'],
   ['Lawinenstriche, Gefahrenzonen & Ereignisse Österreich', 'Wildbach- und Lawinenverbauung (WLV) / BMLUK', 'frei, ohne Bedingungen (INSPIRE)', 'https://www.data.gv.at/datasets/?q=WLV'],
   ['Lawinenkataster & Verbauungen Südtirol', 'Agentur für Bevölkerungsschutz, Autonome Provinz Bozen', 'CC0', 'https://geoservices2.civis.bz.it'],
   ['Schutzverbauungen Schweiz', 'Bundesamt für Landestopografie swisstopo (swissTLM3D)', 'frei, Quellenangabe (OGD)', 'https://www.swisstopo.admin.ch'],
   ['Lawinenverbauungen', 'OpenStreetMap-Mitwirkende', 'ODbL', 'https://www.openstreetmap.org/copyright'],
-  ['Lawinenabgänge & Schneeprofile', 'Lawinenwarndienste in Bayern, Österreich und Südtirol · avalanche.report', 'CC BY 4.0', 'https://avalanche.report'],
+  ['Lawinenabgänge', 'Lawinenwarndienst des Landes Tirol, Lawinenwarndienst Kärnten, über lawinen.report', 'CC BY 4.0', 'https://avalanche.report/more/open-data'],
+  ['Schneeprofile', 'Beobachterinnen und Beobachter der Lawinenwarndienste, über avalanche.report', 'Rechte bei den Urhebern (CC BY 4.0 nur bei Kennzeichnung durch einen Euregio-Lawinenwarndienst)', 'https://avalanche.report/more/open-data'],
   ['Niederschlagsradar & Neuschnee-Vorhersage', 'Deutscher Wetterdienst (Radarkomposit, ICON-EU), maps.dwd.de', 'DWD-Nutzungsbedingungen (Quellenangabe)', 'https://maps.dwd.de'],
   ['Satellitenbilder aktuell', 'NASA EOSDIS GIBS: HLS (Landsat/Sentinel-2), VIIRS NOAA-20', 'frei, Quellenangabe', 'https://earthdata.nasa.gov/gibs'],
   ['Webcams', 'foto-webcam.eu (Rechte bei den Kamerabetreibern)', 'Bilder nur verlinkt/angezeigt', 'https://www.foto-webcam.eu'],

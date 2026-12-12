@@ -1077,7 +1077,7 @@ a.scard, a.chipbtn { color: inherit; text-decoration: none; }
 @media (min-width: 760px) and (max-width: 1199px) { .firstrun { bottom: 64px; } } /* clear the scale bar / style button */
 .linklike { appearance: none; border: 0; background: none; padding: 0; font: inherit; color: var(--accent, var(--top)); text-decoration: underline; cursor: pointer; }
 @media (max-width: 759px) {
-  .firstrun, .side.closed ~ .firstrun { top: 52px; bottom: auto; left: 8px; right: 8px; width: auto; transform: none; align-items: flex-start; }
+  .firstrun, .side.closed ~ .firstrun { top: calc(var(--chips-h, 38px) + 14px); bottom: auto; left: 8px; right: 8px; width: auto; transform: none; align-items: flex-start; }
   .firstrun p { font-size: 13px; }
 }
 
@@ -1140,20 +1140,8 @@ a.scard, a.chipbtn { color: inherit; text-decoration: none; }
 .aval-lvl5 { background: repeating-conic-gradient(#d00 0 25%, #111 0 50%) 0 0 / 10px 10px; color: #fff; text-shadow: 0 0 2px #000; }
 .aval-src li { line-height: 1.45; }
 
-/* Import menu in the header (desktop) */
-.imp-menu { right: 104px; width: 340px; padding: 8px; }
-.imp-h { padding: 8px 10px 6px; font-weight: 700; font-size: 15px; }
-.menu .imp-main { min-height: 60px; gap: 12px; padding: 10px 12px; border: 1px dashed var(--line-2); margin: 2px 0; }
-.menu .imp-main:hover { border-color: var(--ink-3); }
-.imp-main > span { display: grid; gap: 1px; font-size: 13px; }
-.imp-main b { font-size: 14.5px; }
-.imp-hint { margin: 6px 10px 2px; font-size: 12.5px; color: var(--ink-3); }
-.imp-link { display: grid; gap: 6px; padding: 4px 10px 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
-.imp-link > span { display: flex; align-items: center; gap: 6px; }
-.imp-steps { margin: 0 10px 6px; padding: 10px 12px; background: var(--bg-2); font-size: 13.5px; line-height: 1.45; }
-.imp-steps p { margin: 0 0 8px; }
-.imp-row { display: flex; gap: 6px; flex-wrap: wrap; }
-@media (max-width: 1100px) { .imp-btn .imp-l { display: none; } .imp-btn { width: 40px; padding: 0; } .imp-menu { right: 56px; } }
+/* GPX import button in the header (desktop) */
+@media (max-width: 1100px) { .imp-btn .imp-l { display: none; } .imp-btn { width: 40px; padding: 0; } }
 
 /* Help page */
 .help-wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, 4vw); padding-right: max(16px, 4vw); }

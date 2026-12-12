@@ -290,3 +290,41 @@ export function relativeHeight(dz: number | null): 'above' | 'level' | 'below' |
   if (dz == null || !Number.isFinite(dz)) return null;
   return dz >= 25 ? 'above' : dz <= -25 ? 'below' : 'level';
 }
+
+// ---------- Modelled runout vs. official avalanche paths ----------
+
+/** Short source names for notes in the place info. */
+export const AV_SOURCE_SHORT: Record<string, string> = { lfu: 'LfU Bayern', wlv: 'WLV', bz: 'Lawinenkataster Südtirol' };
+
+/**
+ * Where does the official avalanche path on the line release cell → spot end, if the spot itself lies outside it?
+ * Walks the straight line from the modelled release cell to the spot and looks for an official path or hazard zone
+ * (polygon) that the line enters in its first 40 % (i.e. the same avalanche track, not a neighbouring path that
+ * merely crosses it). Returns how far before the spot the last such path ends, or null if the spot is inside one,
+ * no path follows the line or the gap is under `minGap` metres. Pure context: absence of a mapped path never
+ * means safe, so callers must not use this to lower a warning.
+ */
+export function officialPathEnd(src: { lat: number; lon: number }, spot: { lat: number; lon: number }, feats: AvFeature[], minGap = 100):
+  { gap: number; n: string; s: string } | null {
+  const polys = feats.filter((f) => (f.properties.k === 'path' || f.properties.k === 'zone') && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon'));
+  if (!polys.length) return null;
+  const { kx, ky } = metricScale((src.lat + spot.lat) / 2);
+  const len = Math.hypot((spot.lon - src.lon) * kx, (spot.lat - src.lat) * ky);
+  if (len < minGap) return null;
+  const steps = Math.max(2, Math.ceil(len / 20));
+  let best: { gap: number; n: string; s: string } | null = null;
+  for (const f of polys) {
+    const b = bboxOf(f.geometry);
+    let first = -1, last = -1;
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps, lon = src.lon + (spot.lon - src.lon) * t, lat = src.lat + (spot.lat - src.lat) * t;
+      if (lon < b[0] || lon > b[2] || lat < b[1] || lat > b[3]) continue;
+      if (distanceTo(lon, lat, f.geometry).d === 0) { if (first < 0) first = k; last = k; }
+    }
+    if (last === steps) return null; // the spot lies inside an official path or zone of this track
+    if (first < 0 || first / steps > 0.4) continue;
+    const gap = Math.round(len * (1 - last / steps));
+    if (!best || gap < best.gap) best = { gap, n: f.properties.n ?? '', s: f.properties.s };
+  }
+  return best && best.gap >= minGap ? best : null;
+}

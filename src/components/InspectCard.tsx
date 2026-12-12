@@ -9,7 +9,7 @@ import { regionAt, bulletinFor, DANGER, PROBLEMS } from '../services/avalanche';
 import { riskParams, judge, coreText, EXTREME, ASPECTS, ASPECT_DE, aspectIndex, type RunoutInfo } from '../lib/risk';
 import { runoutAt, coverAt, groundAt, terrainAt, type Cover } from '../map/controller';
 import type { Ground } from '../lib/forest';
-import { avalancheAlong, avTitle, avText, type AvHit } from '../lib/avalancheData';
+import { avalancheAlong, avTitle, avText, officialPathEnd, AV_SOURCE_SHORT, type AvHit } from '../lib/avalancheData';
 import { avFeaturesAlong } from '../services/avalancheData';
 import { sunTimes } from '../lib/sun';
 import { formatCoord, toUTM } from '../lib/geo';
@@ -102,6 +102,27 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
     avFeaturesAlong([p], 300).then((r) => alive && setKnown(avalancheAlong([{ lat: p.lat, lon: p.lon, d: 0 }], r.features))).catch(() => alive && setKnown([]));
     return () => { alive = false; };
   }, [p]);
+  // Modelled large-avalanche runout: compare with the official path of the same track (context only, never lowers it)
+  const model = run ?? ter;
+  const [pathEnd, setPathEnd] = useState<ReturnType<typeof officialPathEnd>>(null);
+  useEffect(() => {
+    setPathEnd(null);
+    if (!model || model.cls !== 1 || model.lat == null || model.lon == null) return;
+    let alive = true;
+    const src = { lat: model.lat, lon: model.lon! };
+    avFeaturesAlong([src, p], 100).then((r) => alive && setPathEnd(officialPathEnd(src, p, r.features))).catch(() => {});
+    return () => { alive = false; };
+  }, [p, model?.cls, model?.lat, model?.lon]);
+  const largeNote = (i: RunoutInfo) => {
+    if (i.cls !== 1 || !i.dist) return null;
+    const alpha = Math.round((Math.atan(i.drop / i.dist) * 180) / Math.PI);
+    if (alpha >= 27) return null; // within the reach of ordinary slabs: the note would understate it
+    return (
+      <><br /><span className="small">Pauschalgefälle bis hierher {alpha}°: So weit kommen nur sehr große, seltene Lawinen, typische Schneebretter enden bei etwa 28°.
+        {pathEnd && <> Der amtlich kartierte Lawinenstrich{pathEnd.n ? ` „${pathEnd.n}“` : ''} auf dieser Bahn endet rund {meters(Math.round(pathEnd.gap / 50) * 50)} vorher ({AV_SOURCE_SHORT[pathEnd.s] ?? 'amtliche Daten'}). Das Modell zeigt die äußerste mögliche Reichweite.</>}
+      </span></>
+    );
+  };
   const runText = run && `${run.cls === 2 ? 'Lawinen' : 'Große Lawinen'} aus einem ${run.slope}° steilen ${ASPECT_DE[ASPECTS[aspectIndex(run.aspect)]]}-Hang (${meters(run.ele)}, ${meters(run.dist)} entfernt, ${meters(run.drop)} höher) können diese Stelle erreichen.`;
   // A plan is being drawn: add this place as its next point; otherwise start a new route here
   const appendable = useApp((s) => s.plan.waypoints.length > 0 && !s.plan.imported);
@@ -159,12 +180,14 @@ export function InspectView({ p, head }: { p: Inspect; head?: SheetHeadProps }) 
         {run && (!verdict || verdict.cls < run.cls) && (
           <Alert kind={run.cls === 2 ? 'danger' : 'warn'}>
             <b>Auslaufbereich{run.cls === 2 ? ' (meiden)' : ''}</b>: {runText}
+            {largeNote(run)}
             <InfoTip label="Wie wird der Auslaufbereich berechnet?"><p>firno sucht Hänge mit 30–60°, die laut Lawinenbericht heute kritisch sind (ab wirksamer Stufe 3), und verfolgt die Lawinenbahn hangabwärts mit dem Pauschalgefälle: rot = Reichweite typischer Schneebretter (α 28°), orange = große Lawinen (α 22°). Anrissgebiete im Wald zählen nur für große Lawinen; Bremswirkung des Waldes, Schneemenge und Lawinengröße sind nicht modelliert. Eine Orientierung, keine Gefahrenkarte.</p></InfoTip>
           </Alert>
         )}
         {ter && !run && (
           <Alert kind="info">
             <b>Lawinengelände</b>: {ter.cls === 2 ? 'Sturzbahn oder Auslauf' : 'Auslauf großer Lawinen'}: Aus einem {ter.slope}° steilen {ASPECT_DE[ASPECTS[aspectIndex(ter.aspect)]]}-Hang ({meters(ter.ele)}, {meters(ter.dist)} entfernt, {meters(ter.drop)} höher) können Lawinen bis hierher laufen. Ob das heute droht, sagt der Lawinenbericht.
+            {largeNote(ter)}
           </Alert>
         )}
 

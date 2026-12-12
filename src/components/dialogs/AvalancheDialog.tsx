@@ -81,6 +81,7 @@ export function AvalancheDialog({ regionId, bulletin }: { regionId: string; bull
         </div>
       )}
       <Alert kind="info">Der Lagebericht ersetzt keine eigene Beurteilung vor Ort. Maßgeblich ist immer der Originalbericht des Lawinenwarndienstes.</Alert>
+      {prov && <p className="small muted" style={{ margin: '8px 0 0' }}>Quelle: {prov.credit ?? prov.name}{prov.license ? `, ${prov.license}` : ''}{prov === PROVIDERS.CH ? '' : ', abgerufen über avalanche.report'}. Texte inhaltlich unverändert übernommen.</p>}
     </Modal>
   );
 }

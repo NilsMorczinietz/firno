@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, TriangleAlert, ShieldAlert, Sunrise, Sunset, ExternalLink } from 'lucide-react';
 import { useApp } from '../store/app';
 import { alertsAt, type Alert as WxAlert, type AlertSource } from '../services/weather';
@@ -66,6 +66,16 @@ function CardSkeleton({ label }: { label: string }) {
 }
 
 export function StatusCards() {
+  // Phones: the chips may wrap to a second row; elements below them (first-run note) read the height from --chips-h
+  const chipsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = chipsRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement.style;
+    const ro = new ResizeObserver(() => root.setProperty('--chips-h', `${Math.ceil(el.offsetHeight)}px`));
+    ro.observe(el);
+    return () => { ro.disconnect(); root.removeProperty('--chips-h'); };
+  }, []);
   const { alerts, alertErr, region, bulletin, sun, report } = useFocusInfo();
   const openDialog = useApp((s) => s.openDialog);
   const avErr = useApp((s) => s.avalancheError);
@@ -121,7 +131,7 @@ export function StatusCards() {
           <p>{daylightLeft > 0 && now > sun.sunrise.getTime() ? `Noch ${dur(daylightLeft / 1000)} Tageslicht` : `Dunkel ab ${clock(sun.dusk)} Uhr`}</p>
         </div>
       </div>
-      <div className="chips" aria-label="Lage in der Kartenmitte">
+      <div className="chips" ref={chipsRef} aria-label="Lage in der Kartenmitte">
         {bulletin && <button type="button" className="chipbtn" onClick={() => openDialog({ type: 'avalanche', regionId: bulletin.regionId })}><DangerBadge level={bulletin.maxLevel} size={22} /> Lawine {DANGER[bulletin.maxLevel].label}{expired ? ' (alt)' : ''}</button>}
         {top ? <button type="button" className="chipbtn" onClick={() => setShowAlerts(true)}><TriangleAlert size={16} color={SEV_COLOR[top.level]} /> {top.event ? eventTitle(top.event) : 'Warnung'}</button>
           : alerts && (alerts.source.supported ? <span className="chipbtn"><Check size={16} color="var(--ok)" /> Keine Warnungen</span>

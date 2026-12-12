@@ -56,7 +56,7 @@ export function incidentPopup(i: Incident): HTMLElement {
     ['Aktivität', i.activity?.map((a) => ACTIVITY_DE[a] ?? a).join(', ')],
   ]));
   if (i.text) box.append(longText(i.text));
-  box.append(el('div', 'pop-note', 'Quelle: Lawinenwarndienst Tirol · avalanche.report (CC BY 4.0)'));
+  box.append(el('div', 'pop-note', `Quelle: ${i.service === 'AT-02' ? 'Lawinenwarndienst Kärnten, Amt der Kärntner Landesregierung' : 'Lawinenwarndienst des Landes Tirol'} · lawinen.report (CC BY 4.0)`));
   return box;
 }
 
@@ -123,7 +123,7 @@ export function profilePopup(p: SnowProfile): HTMLElement {
     box.append(lg);
   }
   if (p.comment) box.append(longText(p.comment, 180));
-  box.append(el('div', 'pop-note', `${p.observer ? `${p.observer} · ` : ''}Lawinenwarndienst · avalanche.report (CC BY 4.0)`));
+  box.append(el('div', 'pop-note', `Profil${p.observer ? ` von ${p.observer}` : ''}, über avalanche.report. Rechte bei den Urhebern bzw. dem Lawinenwarndienst.`));
   return box;
 }
 

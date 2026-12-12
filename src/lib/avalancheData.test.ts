@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classifyOsm, cellOf, cellsIn, distanceTo, avalancheAlong, relativeHeight, avTitle, type AvFeature, type AvKind } from './avalancheData';
+import { classifyOsm, cellOf, cellsIn, distanceTo, avalancheAlong, relativeHeight, avTitle, officialPathEnd, type AvFeature, type AvKind } from './avalancheData';
 
 describe('classifyOsm', () => {
   it('recognises supporting structures with their variant', () => {
@@ -138,5 +138,26 @@ describe('texts', () => {
     expect(relativeHeight(-40)).toBe('below');
     expect(relativeHeight(10)).toBe('level');
     expect(relativeHeight(null)).toBeNull();
+  });
+});
+
+describe('officialPathEnd', () => {
+  // track from east (10.02) to west (10.00) along lat 47; mapped path covers lon 10.010–10.021
+  const box = (w: number, e: number, s = 46.999, n = 47.001): AvFeature => ({ type: 'Feature', properties: { i: `p${w}`, k: 'path', s: 'lfu', n: 'Testlahne' }, geometry: { type: 'Polygon', coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] } });
+  const src = { lat: 47, lon: 10.02 }, spot = { lat: 47, lon: 10.0 };
+  it('reports how far before the spot the mapped path of the same track ends', () => {
+    const r = officialPathEnd(src, spot, [box(10.01, 10.021)]);
+    expect(r?.n).toBe('Testlahne');
+    expect(r!.gap).toBeGreaterThan(700);
+    expect(r!.gap).toBeLessThan(800);
+  });
+  it('is silent when the spot lies inside a mapped path', () => {
+    expect(officialPathEnd(src, spot, [box(9.99, 10.021)])).toBeNull();
+  });
+  it('ignores paths that only cross the line further down (another track)', () => {
+    expect(officialPathEnd(src, spot, [box(10.004, 10.006)])).toBeNull();
+  });
+  it('is silent without mapped paths', () => {
+    expect(officialPathEnd(src, spot, [])).toBeNull();
   });
 });

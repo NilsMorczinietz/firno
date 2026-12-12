@@ -7,6 +7,8 @@ const API = 'https://avalanche.report';
 
 export interface Incident {
   id: string; time: string; lat: number; lon: number; location: string; region: string;
+  /** warning service that published it (AT-07 Tyrol, AT-02 Carinthia) */
+  service: string;
   type?: string; size?: string; problem?: string; trigger?: string;
   aspect?: string; elevation?: number; incline?: number; length?: number; width?: number; depth?: number;
   involved?: number; fatalities?: number; injured?: number; activity?: string[]; text?: string;
@@ -33,7 +35,7 @@ export function loadIncidents(): Promise<Incident[]> {
     const lists = await Promise.all(['AT-07', 'AT-02'].map(async (region, i) => {
       const res = await fetch(`${API}/api/incidents?region=${region}&seasonYear=${seasonYear()}`).catch(() => null);
       if (!res?.ok) { if (i === 0) throw new Error(`Lawinenabgänge nicht verfügbar (HTTP ${res?.status ?? 'offline'})`); return []; }
-      return (await res.json()) as RawIncident[];
+      return ((await res.json()) as RawIncident[]).map((r) => ({ ...r, service: region }));
     }));
     const raw = lists.flat();
     return raw.flatMap((r): Incident[] => {
@@ -44,7 +46,7 @@ export function loadIncidents(): Promise<Incident[]> {
       const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
       const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
       return [{
-        id: r.id, time: String(p.dateTime), lat, lon, location: str(p.location) ?? 'Unbekannter Ort', region: str(p.avalancheRegion) ?? '',
+        id: r.id, time: String(p.dateTime), lat, lon, location: str(p.location) ?? 'Unbekannter Ort', region: str(p.avalancheRegion) ?? '', service: r.service,
         type: str(p.avalancheType), size: str(p.avalancheSize), problem: str(p.relevantAvalancheProblem), trigger: str(p.trigger),
         aspect: str(p.startZoneAspect), elevation: num(p.startZoneElevation), incline: num(p.startZoneIncline),
         length: num(p.avalancheLength), width: num(p.slabWidth), depth: num(p.crownDepthAvg),
