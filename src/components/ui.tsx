@@ -156,9 +156,9 @@ export function Spinner({ size = 18, label = 'Lädt …' }: { size?: number; lab
   return <LoaderCircle size={size} className="spin" aria-label={label} role="status" />;
 }
 
-export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+export function Seg<T extends string>({ value, options, onChange, label, size }: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void; label: string; size?: 'sm' }) {
   return (
-    <div className="seg" role="group" aria-label={label}>
+    <div className={size === 'sm' ? 'seg sm' : 'seg'} role="group" aria-label={label}>
       {options.map((o) => <button key={o.id} type="button" aria-pressed={value === o.id} onClick={() => onChange(o.id)}>{o.label}</button>)}
     </div>
   );

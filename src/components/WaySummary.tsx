@@ -5,7 +5,7 @@ import { CATS, summarize, catOf, subLabel, wayOf, Way, type WayCat, type WayDim,
 import type { TrackPoint } from '../lib/geo';
 import { km } from '../lib/format';
 import { setRouteWays } from '../map/controller';
-import { InfoTip, Seg } from './ui';
+import { InfoTip, Seg, Spinner } from './ui';
 
 const DIMS: { id: WayDim; label: string }[] = [
   { id: 'winter', label: 'Winter' },
@@ -31,8 +31,38 @@ function idxAt(cum: number[], d: number): number {
 }
 const pathOf = (pts: TrackPoint[], cum: number[], sp: WaySpan) => pts.slice(idxAt(cum, sp.from), idxAt(cum, sp.to) + 1);
 
+// Tracks without way codes (recordings, GPX imports) are matched to the base map's ways on demand
+// (services/wayMatch.ts, loaded lazily with its tile decoder); the results serve the profile tooltip too.
+// Keyed by the geometry, not the array: the profile and the panels may hold different arrays of the same track.
+const fp = (p: TrackPoint[]) => { const a = p[0], b = p[p.length >> 1], c = p[p.length - 1]; return `${p.length}|${a?.lat},${a?.lon}|${b?.lat},${b?.lon}|${c?.lat},${c?.lon}`; };
+const store = new Map<string, TrackPoint[]>();
+const matched = {
+  get: (p: TrackPoint[]) => store.get(fp(p)),
+  has: (p: TrackPoint[]) => store.has(fp(p)),
+  set: (p: TrackPoint[], r: TrackPoint[]) => { store.set(fp(p), r); if (store.size > 30) store.delete(store.keys().next().value!); },
+};
+type Match = { pts: TrackPoint[] | null; state: 'own' | 'loading' | 'matched' | 'none' };
+function useWayPoints(points: TrackPoint[]): Match {
+  const own = useMemo(() => points.some((p) => p.w != null), [points]);
+  const [res, setRes] = useState<{ for: TrackPoint[]; pts: TrackPoint[] | null } | null>(null);
+  useEffect(() => {
+    if (own || matched.has(points)) return;
+    let alive = true;
+    import('../services/wayMatch').then((m) => m.matchedWays(points)).catch(() => null).then((r) => {
+      if (r) matched.set(points, r); // failures are not kept: the next mount tries again
+      if (alive) setRes({ for: points, pts: r });
+    });
+    return () => { alive = false; };
+  }, [points, own]);
+  if (own) return { pts: points, state: 'own' };
+  const hit = matched.get(points) ?? (res?.for === points ? res.pts : undefined);
+  if (hit === undefined) return { pts: null, state: 'loading' };
+  return hit ? { pts: hit, state: 'matched' } : { pts: null, state: 'none' };
+}
+
 /** Short description of the section at distance d, for the profile tooltip ("Forstweg · Schotter"). */
-export function wayLabelAt(pts: TrackPoint[], cum: number[], d: number): string | null {
+export function wayLabelAt(points: TrackPoint[], cum: number[], d: number): string | null {
+  const pts = matched.get(points) ?? points;
   if (!pts.some((p) => p.w != null)) return null;
   const i = Math.max(1, Math.min(pts.length - 1, idxAt(cum, d)));
   const c = pts[i].w;
@@ -50,7 +80,9 @@ export function wayLabelAt(pts: TrackPoint[], cum: number[], d: number): string 
  * thin bar along the route plus a legend with distances. Selecting a category highlights its sections on the
  * map and in the elevation profile.
  */
-export function WaySummary({ points, cum, snowFree = false, bare = false }: { points: TrackPoint[]; cum: number[]; snowFree?: boolean; /** without its own title (inside a Section) */ bare?: boolean }) {
+export function WaySummary({ points: input, cum, snowFree = false, bare = false }: { points: TrackPoint[]; cum: number[]; snowFree?: boolean; /** without its own title (inside a Section) */ bare?: boolean }) {
+  const m = useWayPoints(input);
+  const points = m.pts ?? input;
   const s = useApp(useShallow((st) => ({ resolved: st.resolved, setWayFocus: st.setWayFocus, setHoverD: st.setHoverD })));
   const dark = s.resolved === 'dark';
   const [dim, setDimState] = useState<WayDim>(() => (localStorage.getItem(DIM_KEY) as WayDim | null) ?? (snowFree ? 'way' : 'winter'));
@@ -62,7 +94,7 @@ export function WaySummary({ points, cum, snowFree = false, bare = false }: { po
   const [tip, setTip] = useState<{ x: number; text: string } | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
 
-  const has = useMemo(() => points.some((p) => p.w != null), [points]);
+  const has = m.pts != null;
   const sum = useMemo(() => (has ? summarize(dim, points, cum) : null), [has, dim, points, cum]);
   const colorOf = useMemo(() => {
     const m = new Map(CATS[dim].map((c) => [c.id, dark ? c.dark : c.color]));
@@ -86,7 +118,9 @@ export function WaySummary({ points, cum, snowFree = false, bare = false }: { po
     return (
       <section className="ways" aria-label="Wege und Untergrund">
         {!bare && <Head />}
-        <p className="small muted" style={{ margin: 0 }}>Für diese Route liegen keine Wegdaten vor (GPX-Import oder vor Dezember 2026 geplant). Zeichne die Route im Planer neu, dann zeigt Firno Wegtyp, Untergrund und Winterzustand je Abschnitt.</p>
+        {m.state === 'loading'
+          ? <p className="ways-wait small muted"><Spinner size={14} label="Wege werden zugeordnet" /> Wege werden zugeordnet …</p>
+          : <p className="small muted" style={{ margin: 0 }}>Keine Wegdaten: Die Kartendaten sind gerade nicht erreichbar oder die Route ist sehr lang.</p>}
       </section>
     );
   }
@@ -110,11 +144,23 @@ export function WaySummary({ points, cum, snowFree = false, bare = false }: { po
   let missing = 0;
   for (let k = 1; k < points.length; k++) if (points[k].w == null) missing += cum[k] - cum[k - 1];
   const missingShare = missing / total;
+  const notes = [
+    m.state === 'matched' && 'Aus der GPS-Spur zugeordnet',
+    missingShare > 0.02 && `${pct(missingShare)} ohne Wegdaten`,
+    dim === 'winter' && 'Erwartung, kein Räumbericht',
+  ].filter(Boolean) as string[];
 
   return (
     <section className="ways" aria-label="Wege und Untergrund">
       {!bare && <Head />}
-      <Seg label="Ansicht der Wege" value={dim} options={DIMS} onChange={setDim} />
+      <div className="ways-top">
+        <Seg size="sm" label="Ansicht der Wege" value={dim} options={DIMS} onChange={setDim} />
+        <InfoTip label="Was bedeuten die Wegarten?" size={16}>
+          <p>{m.state === 'matched' ? 'Die GPS-Spur ist den Wegen der Karte (OpenStreetMap) zugeordnet; an Kreuzungen, parallelen Wegen und bei ungenauem GPS ist das ungefähr. Die Schwierigkeit von Bergwegen kennt die Karte nicht.' : 'Aus OpenStreetMap: Wegart, Belag und Wintereintragungen je Abschnitt.'} Antippen einer Zeile hebt die Abschnitte auf Karte und Höhenprofil hervor.</p>
+          {sum.shares.map((x) => <p key={x.cat.id}><b>{x.cat.label}:</b> {x.cat.help}</p>)}
+          {dim === 'winter' && <p>Der Winterzustand ist eine Erwartung aus der Wegart, kein Lagebericht. Ob geräumt, präpariert oder gespurt ist, zeigt erst der Blick vor Ort, die Gemeinde oder der Tourismusverband.</p>}
+        </InfoTip>
+      </div>
 
       <div className="ways-bar-wrap">
         <div ref={barRef} className="ways-bar" role="img" aria-label={barLabel}
@@ -126,12 +172,14 @@ export function WaySummary({ points, cum, snowFree = false, bare = false }: { po
           })}
         </div>
         {tip && <div className="ways-tip" style={{ left: tip.x }} role="presentation">{tip.text}</div>}
-        <div className="ways-scale small muted" aria-hidden="true"><span>0</span><span>{km(sum.total)}</span></div>
       </div>
 
       <ul className="ways-list">
         {sum.shares.map((x) => {
           const on = focus === x.cat.id;
+          // finer kinds only when they add something: one kind by name, several with their distances
+          const subs = x.subs.filter((u) => u.label !== x.cat.label && u.dist >= Math.max(50, x.dist * 0.05));
+          const subText = subs.length === 1 ? subs[0].label : subs.slice(0, 3).map((u) => `${u.label} ${km(u.dist)}`).join(' · ');
           return (
             <li key={x.cat.id} className={on ? 'on' : activeOk && activeOk !== x.cat.id ? 'dim' : ''}>
               <button type="button" className="ways-row" aria-pressed={on}
@@ -139,30 +187,27 @@ export function WaySummary({ points, cum, snowFree = false, bare = false }: { po
                 onClick={() => setFocus(on ? null : x.cat.id)}
                 onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHover(x.cat.id); }} onPointerLeave={() => setHover(null)}>
                 <i className="ways-sw" style={swatch(x.cat, dark)} aria-hidden="true" />
-                <span className="ways-lb">{x.cat.label}</span>
+                <span className="ways-lb">{x.cat.label}{subText && <small className="muted">{subText}</small>}</span>
                 <span className="ways-km">{km(x.dist)}</span>
                 <span className="ways-pc muted">{pct(x.share)}</span>
               </button>
-              <InfoTip label={`Erklärung: ${x.cat.label}`} size={14}><p>{x.cat.help}</p></InfoTip>
-              {x.subs.length > 0 && (
-                <div className="ways-subs small muted">davon {x.subs.slice(0, 4).map((u) => `${u.label} ${km(u.dist)}`).join(' · ')}</div>
-              )}
             </li>
           );
         })}
       </ul>
 
-      <label className="ways-opt small">
-        <input type="checkbox" checked={colorAll} onChange={(e) => setColorAll(e.target.checked)} /> Ganze Route auf der Karte einfärben
-      </label>
-      {missingShare > 0.02 && <p className="small muted" style={{ margin: 0 }}>{pct(missingShare)} der Strecke ohne Wegdaten: importierte oder ältere Abschnitte. Neu zeichnen ergänzt sie.</p>}
-      {dim === 'winter' && <p className="small muted" style={{ margin: 0 }}>Erwartung aus der Wegart in OpenStreetMap, kein Lagebericht: Ob geräumt, präpariert oder gespurt ist, zeigt erst der Blick vor Ort, die Gemeinde oder der Tourismusverband.</p>}
+      <div className="ways-foot small">
+        <label className="ways-opt">
+          <input type="checkbox" checked={colorAll} onChange={(e) => setColorAll(e.target.checked)} /> Auf der Karte einfärben
+        </label>
+        {notes.length > 0 && <span className="muted">{notes.join(' · ')}</span>}
+      </div>
     </section>
   );
 }
 
 function Head() {
   return (
-    <div className="sec-title">Wege & Untergrund <InfoTip><p>Aus OpenStreetMap: Wegart, Belag und Wintereintragungen je Abschnitt der geplanten Route. „Winter“ schätzt, wie der Weg im Winter üblicherweise ist. Antippen einer Zeile hebt die Abschnitte auf Karte und Höhenprofil hervor.</p></InfoTip></div>
+    <div className="sec-title">Wege & Untergrund</div>
   );
 }

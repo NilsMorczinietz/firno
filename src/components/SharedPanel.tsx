@@ -113,7 +113,7 @@ export function SharedPanel() {
       <StatsGrid t={t} />
       {t.kind === 'plan' && <PlanFacts t={t} timing={timing} />}
       <SlopeLegend />
-      {t.kind === 'plan' && a && a.points.some((p) => p.w != null) && <Section title="Wege & Untergrund"><div className="sec-pad"><WaySummary bare points={a.points} cum={a.cum} snowFree={t.condition === 'schneefrei'} /></div></Section>}
+      {a && <Section title="Wege & Untergrund"><div className="sec-pad"><WaySummary bare points={a.points} cum={a.cum} snowFree={t.condition === 'schneefrei'} /></div></Section>}
       {t.kind === 'plan' && <Section title="Tourtag & Sicherheits-Check" defaultOpen={t.date >= localDateString()}><div className="sec-pad"><PlanDayCard t={t} /></div></Section>}
       {t.notes && <div className="card"><div className="small muted">Notizen</div><p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{t.notes}</p></div>}
       {t.markers.length > 0 && (

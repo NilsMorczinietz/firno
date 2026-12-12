@@ -250,7 +250,7 @@ export function TrackDetail() {
         <SlopeLegend />
       </div>
 
-      {t.kind === 'plan' && a && a.points.some((p) => p.w != null) && (
+      {a && (
         <Section title="Wege & Untergrund"><div className="sec-pad"><WaySummary bare points={a.points} cum={a.cum} snowFree={t.condition === 'schneefrei'} /></div></Section>
       )}
 

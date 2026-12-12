@@ -29,12 +29,14 @@
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",
+    "@mapbox/vector-tile": "^3.0.0",
     "fflate": "^0.8.3",
     "firebase": "^13.4.0",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.88.0",
     "maplibre-contour": "^0.2.0",
     "maplibre-gl": "^5.24.1",
+    "pbf": "^5.2.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "suncalc": "^2.1.4",
@@ -43,7 +45,6 @@
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",
     "@fontsource-variable/archivo": "^5.3.1",
-    "@mapbox/vector-tile": "^3.0.0",
     "@maplibre/maplibre-gl-style-spec": "^24.10.0",
     "@playwright/test": "^1.65.2",
     "@types/geojson": "^7946.0.16",
