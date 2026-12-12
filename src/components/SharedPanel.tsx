@@ -13,6 +13,7 @@ import { StatsGrid, EmergencyBox, timeAtTrack, SlopeLegend, timingText, useMapTi
 import { condChip } from './ToursPanel';
 import { Alert, Spinner, ActionBar, Section } from './ui';
 import { ElevationProfile } from './ElevationProfile';
+import { WaySummary, wayLabelAt } from './WaySummary';
 
 /** Switch to the tour in your own list („Touren“ or „Planen“) as soon as it shows up there (the subscription can take a moment). */
 function openWhenListed(trackId: string) {
@@ -75,6 +76,7 @@ export function SharedPanel() {
   const s = useApp(useShallow((st) => ({ hoverD: st.hoverD, navigate: st.navigate, openDialog: st.openDialog, profile: st.profile, resetPlan: st.resetPlan, select: st.select, setHoverD: st.setHoverD, setShared: st.setShared, setTab: st.setTab, shared: st.shared, tracks: st.tracks, user: st.user })));
   const sh = s.shared;
   const a = useSelectedAnalysis();
+  const wayFocus = useApp((st) => st.wayFocus);
   const mobile = useIsMobile();
   const timing = useViewTiming();
   useMapTimeTicks(timing);
@@ -107,10 +109,11 @@ export function SharedPanel() {
         { icon: <Download />, label: 'Export', onClick: () => s.openDialog({ type: 'export', source: 'share' }) },
         { icon: <Route />, label: 'Selbst planen', onClick: () => { const pts = sh.points.map((p) => ({ ...p, t: null })); s.navigate('/'); s.setShared(null); s.setTab('plan'); s.resetPlan(); void importRoute(pts, t.name); } },
       ]} />
-      {mobile && a && <div className="card panel-profile" style={{ padding: 6 }}><ElevationProfile graded points={a.points} cum={a.cum} ele={a.ele} hoverD={s.hoverD} onHover={s.setHoverD} ticks={timing?.ticks} timeAt={timing ? timing.timeAt : (d) => timeAtTrack(a, d)} markers={t.markers.map((m) => ({ d: m.d, color: MARKER_TYPES[m.type].color, label: m.note }))} /></div>}
+      {mobile && a && <div className="card panel-profile" style={{ padding: 6 }}><ElevationProfile graded points={a.points} cum={a.cum} ele={a.ele} hoverD={s.hoverD} onHover={s.setHoverD} ticks={timing?.ticks} timeAt={timing ? timing.timeAt : (d) => timeAtTrack(a, d)} markers={t.markers.map((m) => ({ d: m.d, color: MARKER_TYPES[m.type].color, label: m.note }))} highlight={wayFocus} wayAt={(d) => wayLabelAt(a.points, a.cum, d)} /></div>}
       <StatsGrid t={t} />
       {t.kind === 'plan' && <PlanFacts t={t} timing={timing} />}
       <SlopeLegend />
+      {t.kind === 'plan' && a && a.points.some((p) => p.w != null) && <Section title="Wege & Untergrund"><div className="sec-pad"><WaySummary bare points={a.points} cum={a.cum} snowFree={t.condition === 'schneefrei'} /></div></Section>}
       {t.kind === 'plan' && <Section title="Tourtag & Sicherheits-Check" defaultOpen={t.date >= localDateString()}><div className="sec-pad"><PlanDayCard t={t} /></div></Section>}
       {t.notes && <div className="card"><div className="small muted">Notizen</div><p style={{ margin: '4px 0 0', whiteSpace: 'pre-wrap' }}>{t.notes}</p></div>}
       {t.markers.length > 0 && (

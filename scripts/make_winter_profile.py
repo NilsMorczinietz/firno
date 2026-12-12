@@ -8,13 +8,15 @@ def rep(a,b):
     assert src.count(a)==1,(a,src.count(a)); src=src.replace(a,b)
 rep("assign  SAC_K2 0.6","assign  SAC_K2 1.2") if "assign  SAC_K2 0.6" in src else None
 rep("  if    ( and highway= not route=ferry )  then 100000",
-    "  if    ( and highway= not route=ferry )  then ( if piste:type=skitour|hiking|sled then 1.0 else 100000 )")
+    "  if    ( and highway= not route=ferry )  then ( if piste:type=skitour|hiking|unknown|sled then 1.0 else 100000 )")
 rep("""assign rawcostfactor2
 ""","""assign rawcostfactor2w
 """)
 rep("""assign noise_penalty""","""# firno-winter: prefer ways that are tracked/cleared in winter; avoid summer trails, pistes and cross-country tracks
 assign winterfactor
-  if piste:type=skitour|hiking               then 1.0
+  # OSM tags winter hiking trails piste:type=hike; BRouter's lookup table only knows "hiking", so they arrive as
+  # "unknown" (by far the most common unlisted value; connection/playground/ice_skate are rare and short)
+  if piste:type=skitour|hiking|unknown       then 1.0
   else if piste:type=sled                    then 1.3
   else if piste:type=downhill                then 8.0
   else if piste:type=nordic                  then 4.0

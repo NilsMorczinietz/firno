@@ -3,6 +3,7 @@
 import { fb } from './fb';
 import { isAuthError, sleep } from '../lib/net';
 import { decodeTrack, encodeTrack } from '../lib/codec';
+import { decodeWays, encodeWays } from '../lib/ways';
 import type { BBox, TrackPoint } from '../lib/geo';
 import type { BinAgg, TrackStats } from '../lib/analysis';
 import type { Activity, Condition } from '../lib/model';
@@ -74,6 +75,8 @@ export const ownerOf = (t: Pick<TrackDoc, 'ownerUid'> | undefined, uid: string) 
 export interface ShareDoc {
   ownerUid: string; ownerName: string; trackId: string; name: string; date: string; kind: 'track' | 'plan';
   condition: Condition; activity: Activity; stats: TrackStats; markers: Marker[]; points: string; notes: string; createdAt: number; plan?: PlanInfo;
+  /** way codes of a planned route (run-length, src/lib/ways.ts) */
+  ways?: string;
 }
 
 export interface UserSettings { theme: 'system' | 'light' | 'dark'; defaultStart: string; defaultActivity: Activity; defaultCondition: Condition }
@@ -167,6 +170,12 @@ export function joinAsEditor(ownerUid: string, trackId: string, token: string, u
   });
 }
 
+/** Geometry document: encoded points plus, for planned routes, the way codes (run-length, src/lib/ways.ts). */
+function geoData(points: TrackPoint[]) {
+  const ways = encodeWays(points);
+  return ways ? { points: encodeTrack(points), ways, v: 1 } : { points: encodeTrack(points), v: 1 };
+}
+
 /** Removes undefined values (Firestore rejects them). */
 function clean<T>(v: T): T {
   return JSON.parse(JSON.stringify(v)) as T;
@@ -178,7 +187,7 @@ export function createTrack(uid: string, meta: Omit<TrackDoc, 'id' | 'createdAt'
     const now = Date.now();
     const batch = f.writeBatch(f.db);
     batch.set(ref, clean({ ...meta, createdAt: now, updatedAt: now }));
-    batch.set(geoDoc(f, uid, ref.id), { points: encodeTrack(points), v: 1 });
+    batch.set(geoDoc(f, uid, ref.id), geoData(points));
     await batch.commit();
     geoCache.set(`${uid}/${ref.id}`, points);
     return ref.id;
@@ -189,7 +198,7 @@ export function replaceGeometry(uid: string, id: string, meta: Partial<TrackDoc>
   return authed(async (f) => {
     const batch = f.writeBatch(f.db);
     batch.update(f.doc(tracksCol(f, uid), id), clean({ ...meta, updatedAt: Date.now() }));
-    batch.set(geoDoc(f, uid, id), { points: encodeTrack(points), v: 1 });
+    batch.set(geoDoc(f, uid, id), geoData(points));
     await batch.commit();
     geoCache.set(`${uid}/${id}`, points);
   });
@@ -208,7 +217,7 @@ export async function loadGeometry(uid: string, id: string): Promise<TrackPoint[
   if (hit) return hit;
   const snap = await authed((f) => f.getDoc(geoDoc(f, uid, id)));
   if (!snap.exists()) throw new Error('Die Geometrie dieser Tour wurde nicht gefunden.');
-  const pts = decodeTrack(String(snap.data().points));
+  const pts = decodeWays(decodeTrack(String(snap.data().points)), snap.data().ways as string | undefined);
   geoCache.set(key, pts);
   if (geoCache.size > 40) geoCache.delete(geoCache.keys().next().value!);
   return pts;
@@ -238,6 +247,7 @@ export function shareTrack(uid: string, ownerName: string, t: TrackDoc, points: 
     const share: ShareDoc = {
       ownerUid: uid, ownerName, trackId: t.id, name: t.name, date: t.date, kind: t.kind, condition: t.condition, activity: t.activity,
       stats: t.stats, markers: t.markers, points: encodeTrack(pts), notes: t.notes ?? '', createdAt: Date.now(), plan: t.plan,
+      ...(encodeWays(pts) ? { ways: encodeWays(pts) } : {}),
     };
     const batch = f.writeBatch(f.db);
     batch.set(f.doc(f.db, 'shares', id), clean(share));
@@ -261,7 +271,7 @@ export async function loadShare(id: string): Promise<{ share: ShareDoc; points: 
   const snap = await authed((f) => f.getDoc(f.doc(f.db, 'shares', id)));
   if (!snap.exists()) return null;
   const share = snap.data() as ShareDoc;
-  return { share, points: decodeTrack(share.points) };
+  return { share, points: decodeWays(decodeTrack(share.points), share.ways) };
 }
 
 // ---------- Profile ----------

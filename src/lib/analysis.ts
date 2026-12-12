@@ -201,8 +201,10 @@ export function reduceForStorage(points: TrackPoint[], maxPoints = 20000): Track
   let tol = 1.5;
   let idx = simplifyIndices(points, tol);
   while (idx.length > maxPoints) { tol *= 1.6; idx = simplifyIndices(points, tol); }
-  // Preserve temporal resolution: keep points more than 60 s apart
   const keep = new Set(idx);
+  // Keep where the way type changes (src/lib/ways.ts), else a straight road that turns into a track would be merged
+  for (let i = 1; i < points.length; i++) if (points[i].w !== points[i - 1].w && points[i].w != null) keep.add(i - 1);
+  // Preserve temporal resolution: keep points more than 60 s apart
   let lastT = points[0]?.t ?? null;
   for (let i = 0; i < points.length; i++) {
     const t = points[i].t;

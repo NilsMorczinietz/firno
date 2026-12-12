@@ -709,6 +709,13 @@ export function setRouteRisk(spans: RiskFeature[], runout: RiskFeature[] = []) {
   setData('routerisk', { type: 'FeatureCollection', features: feats });
 }
 
+/** Way summary on the map: coloured route sections (`focus` = highlighted with a casing, drawn on top). */
+export function setRouteWays(spans: { path: { lat: number; lon: number }[]; color: string; off?: boolean; focus?: boolean }[]) {
+  setData('routeways', { type: 'FeatureCollection', features: spans.filter((sp) => sp.path.length > 1).map((sp) => ({
+    type: 'Feature' as const, properties: { c: sp.color, off: !!sp.off, f: !!sp.focus }, geometry: { type: 'LineString' as const, coordinates: sp.path.map((q) => [q.lon, q.lat]) },
+  })) });
+}
+
 /** "Ansehen: Google Earth 3D · Street View · Mapillary" for map popups */
 export function lookLinksEl(t: LookTarget): HTMLElement {
   const row = el('div', 'look-links');

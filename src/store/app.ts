@@ -147,6 +147,8 @@ interface AppState {
   selectedPoints: TrackPoint[] | null; setSelectedPoints: (p: TrackPoint[] | null) => void;
   shared: { id: string; share: ShareDoc | null; points: TrackPoint[] } | null; setShared: (s: AppState['shared']) => void;
   hoverD: number | null; setHoverD: (d: number | null) => void;
+  /** Route sections highlighted from the way summary (profile shading); null = none */
+  wayFocus: { from: number; to: number; color: string }[] | null; setWayFocus: (v: { from: number; to: number; color: string }[] | null) => void;
   markMode: boolean; setMarkMode: (v: boolean) => void;
 
   plan: PlanState; setPlan: (p: Partial<PlanState>) => void; resetPlan: () => void;
@@ -248,6 +250,8 @@ export const useApp = create<AppState>((set, get) => ({
   shared: null,
   setShared: (shared) => set({ shared }),
   hoverD: null,
+  wayFocus: null,
+  setWayFocus: (wayFocus) => set({ wayFocus }),
   setHoverD: (hoverD) => set({ hoverD }),
   markMode: false,
   setMarkMode: (markMode) => set({ markMode }),

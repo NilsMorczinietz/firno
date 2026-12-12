@@ -18,6 +18,7 @@ Windy Webcams and Mapillary (API key), social media images (no open interfaces, 
 | Hiking trails outside | Waymarked Trails (raster) | `tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png` via protocol `ext://` (skips tiles fully inside the core area) | CC BY-SA |
 | Via ferratas & alpine routes | OpenStreetMap via Overpass: `highway=via_ferrata`/`via_ferrata_scale`, `safety_rope`/`assisted_trail`, `sac_scale` T4–T6 → custom vector tiles z11–13 | `public/data/via-ferrata/{z}/{x}/{y}.pbf`, generated with `npm run data:via-ferrata` (scripts/fetch-via-ferrata.mjs); core area only | ODbL |
 | Pistes & cross-country tracks | OpenStreetMap via Overpass (bundled, vector) | `public/data/pistes.geojson`, script `scripts/fetch-pistes.mjs` | ODbL; core area only |
+| Winter hiking trails (route way summary) | derived from `pistes.geojson`: `piste:type=hike` lines | `public/data/winter-trails.json` (≈ 66 kB gzip), built with `npm run data:winter-trails` (scripts/build-winter-trails.mjs), loaded lazily by the planner | ODbL; core area only |
 | Pistes outside | OpenSnowMap (raster) | `tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png` via `ext://` | CC BY-SA |
 | Forest density | Meta & WRI Global Canopy Height Map v2 (10 m, Web Mercator, quadkey-7 GeoTIFFs on `dataforgood-fb-data` S3) | `public/data/forest/{z}/{x}/{y}.png` (z11 1024 px + z9/z10 overviews), built with `npm run data:forest`; layer „Wald“ and avalanche check | CC BY 4.0 |
 | Forest (fallback) / surface | OpenMapTiles `landcover` class/subclass (wood, grass/meadow, grass/scrub, rock/bare_rock, rock/scree, ice/glacier …) | from the OpenFreeMap vector tiles: forest outside the canopy tiles and in the far overview (z7–9); surface for gliding snow and location info | ODbL |
@@ -114,6 +115,16 @@ Windy Webcams and Mapillary (API key), social media images (no open interfaces, 
   route matching in `src/lib/avalancheData.ts` (tested, also used by the scripts). Route check: structures within 40–400 m
   depending on kind, relative height from the elevation model (above/below/level); paths and zones by intersection.
   These data **only add warnings** – they never lower a slope's rating.
+- **Way type, surface, winter state ("Wege & Untergrund"):** `src/lib/ways.ts` (tested). BRouter's GeoJSON `messages` give the
+  OSM WayTags per way section; every track point gets a code `w` (way | surface << 4 | piste << 7 | surface-guessed bit) for the
+  section ending at it. Surface falls back to OSM defaults (tracktype grade1 paved, grade2 gravel, grade3–5 natural; roads paved;
+  paths natural) and is then marked as derived. `sac_scale` overrides the way class (T2–T3 mountain, T4–T6 alpine). BRouter's
+  lookup table has no `piste:type=hike`, it reports `unknown`; that counts as a winter trail, and sections within 12 m of a
+  line in `winter-trails.json` (both ends and the middle) are upgraded to "Winterwanderweg". The winter view is an expectation
+  from the way class (roads usually cleared, tracks/footways uncertain, paths not cleared, winter trails groomed), never a
+  condition report; no open data source has live clearing or grooming status. Freehand legs are "off", GPX imports have no
+  codes. Codes are stored run-length encoded in the geometry doc and in shares (`ways`); `reduceForStorage` keeps the points
+  where the code changes. The custom winter profile accepts `piste:type=unknown` like `hiking`.
 - **Sun times/position:** SunCalc.
 - **Walking time:** DIN 33466 (4 km/h, 300 m/h ascent, 500 m/h descent) per 100 m segment, personal factors per gradient class.
 

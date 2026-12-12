@@ -1,5 +1,6 @@
 // Place search (Photon), routing on trails (BRouter), emergency numbers and emergency locations.
 
+import { codesFromBrouter, OFF } from '../lib/ways';
 import { getJSON, getText, NetError } from '../lib/net';
 import type { TrackPoint } from '../lib/geo';
 import { haversine, pointInGeometry } from '../lib/geo';
@@ -307,13 +308,15 @@ export async function routeBetween(a: { lat: number; lon: number }, b: { lat: nu
       ? 'Ein Punkt liegt zu weit abseits von Wegen. Bitte näher an einen Weg setzen.'
       : 'Zwischen diesen Punkten wurde kein Weg gefunden.', 'http', undefined, 'Routenplaner');
   }
-  const gj = JSON.parse(txt) as GeoJSON.FeatureCollection<GeoJSON.LineString>;
+  const gj = JSON.parse(txt) as GeoJSON.FeatureCollection<GeoJSON.LineString, { messages?: string[][] }>;
   const coords = gj.features[0]?.geometry.coordinates ?? [];
-  return coords.map((c) => ({ lon: c[0], lat: c[1], ele: c[2] ?? null, t: null }));
+  // way type, surface and piste tags per section (src/lib/ways.ts)
+  const codes = codesFromBrouter(coords, gj.features[0]?.properties?.messages);
+  return coords.map((c, i) => ({ lon: c[0], lat: c[1], ele: c[2] ?? null, t: null, ...(codes ? { w: codes[i] } : {}) }));
 }
 
 export function straightLine(a: { lat: number; lon: number }, b: { lat: number; lon: number }): TrackPoint[] {
   const d = haversine(a, b);
   const n = Math.max(1, Math.ceil(d / 25));
-  return Array.from({ length: n + 1 }, (_, i) => ({ lat: a.lat + ((b.lat - a.lat) * i) / n, lon: a.lon + ((b.lon - a.lon) * i) / n, ele: null, t: null }));
+  return Array.from({ length: n + 1 }, (_, i) => ({ lat: a.lat + ((b.lat - a.lat) * i) / n, lon: a.lon + ((b.lon - a.lon) * i) / n, ele: null, t: null, w: OFF }));
 }

@@ -6,6 +6,8 @@ import { friendlyError, NetError } from '../lib/net';
 import { haversine, type TrackPoint } from '../lib/geo';
 import { loadGeometry, ownerOf, type TrackDoc } from './db';
 import { flyToBounds } from '../map/controller';
+import { reversePoints } from '../lib/ways';
+import { withWinterTrails } from './winterTrails';
 
 type WP = { lat: number; lon: number };
 const history: { waypoints: WP[]; legs: TrackPoint[][]; free: boolean[]; avoid: AvoidSpot[] }[] = [];
@@ -31,7 +33,7 @@ async function computeLeg(a: WP, b: WP, free: boolean, signal: AbortSignal): Pro
   try {
     // Ignore avoid spots right at the start/end of the leg – otherwise the router can't find a connection
     const near = avoid.filter((s) => haversine(s, a) > s.r + 80 && haversine(s, b) > s.r + 80);
-    return await withEle(await routeBetween(a, b, mode, signal, near));
+    return await withWinterTrails(await withEle(await routeBetween(a, b, mode, signal, near)));
   } catch (e) {
     if (e instanceof NetError && e.kind === 'aborted') throw e;
     toast({ kind: 'warn', text: `${friendlyError(e)} Abschnitt wird als gerade Linie gezeichnet.` });
@@ -115,8 +117,8 @@ export const canUndo = () => history.length > 0;
 export function reverseRoute() {
   const p = useApp.getState().plan;
   snapshot();
-  if (p.imported) { useApp.getState().setPlan({ imported: [...p.imported].reverse(), dirty: true }); return; }
-  const legs = [...p.legs].reverse().map((l) => (real(l) ? [...l].reverse() : null));
+  if (p.imported) { useApp.getState().setPlan({ imported: reversePoints(p.imported), dirty: true }); return; }
+  const legs = [...p.legs].reverse().map((l) => (real(l) ? reversePoints(l) : null));
   if (legs.some((l) => !l)) { void recompute([...p.waypoints].reverse(), legs, [...p.free].reverse()); return; }
   useApp.getState().setPlan({ waypoints: [...p.waypoints].reverse(), legs: legs as TrackPoint[][], free: [...p.free].reverse(), dirty: true });
 }

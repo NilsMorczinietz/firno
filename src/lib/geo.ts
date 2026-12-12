@@ -1,7 +1,7 @@
 // Geometry helpers (WGS84, metres).
 
 export interface LatLon { lat: number; lon: number }
-export interface TrackPoint extends LatLon { ele: number | null; t: number | null }
+export interface TrackPoint extends LatLon { ele: number | null; t: number | null; /** way/surface/winter code of the section ending here (src/lib/ways.ts) */ w?: number }
 export type BBox = [number, number, number, number]; // [west, south, east, north]
 
 const R = 6371008.8;

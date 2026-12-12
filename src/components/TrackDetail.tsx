@@ -14,6 +14,7 @@ import { historicDay } from '../services/weather';
 import { bboxAround } from '../services/offline';
 import { DangerBadge, InfoTip, Alert, WxIcon, Spinner, KebabMenu, MenuButton, Section } from './ui';
 import { ElevationProfile } from './ElevationProfile';
+import { WaySummary, wayLabelAt } from './WaySummary';
 import { importRoute, editSavedPlan, confirmReplacePlan } from '../services/planner';
 import { friendlyError } from '../lib/net';
 import { DANGER, PROBLEMS } from '../services/avalanche';
@@ -155,6 +156,7 @@ export function TrackDetail() {
   const s = useApp(useShallow((st) => ({ hoverD: st.hoverD, markMode: st.markMode, openDialog: st.openDialog, path: st.path, plan: st.plan, resetPlan: st.resetPlan, select: st.select, selectedId: st.selectedId, selectedPoints: st.selectedPoints, setHoverD: st.setHoverD, setInspect: st.setInspect, setMarkMode: st.setMarkMode, setPlan: st.setPlan, setTab: st.setTab, shared: st.shared, tracks: st.tracks, user: st.user })));
   const t = s.tracks.find((x) => x.id === s.selectedId);
   const a = useSelectedAnalysis();
+  const wayFocus = useApp((st) => st.wayFocus);
   const model = useModel(t?.activity);
   const mobile = useIsMobile();
   const [editing, setEditing] = useState(false);
@@ -240,13 +242,17 @@ export function TrackDetail() {
         {mobile && a && (
           <div className="panel-profile">
             <ElevationProfile graded points={a.points} cum={a.cum} ele={a.ele} hoverD={s.hoverD} onHover={s.setHoverD} onPick={(d) => { if (s.markMode) { openMarkerAt(d); return; } let i = a.cum.findIndex((c) => c >= d); if (i < 0) i = a.cum.length - 1; s.setInspect({ lat: a.points[i].lat, lon: a.points[i].lon, heading: routeHeading(a.points, i) }); }}
-              markers={t.markers.map((m) => ({ d: m.d, color: MARKER_TYPES[m.type].color, label: m.note }))} ticks={timing?.ticks} timeAt={timing ? timing.timeAt : (d) => timeAtTrack(a, d)} />
+              markers={t.markers.map((m) => ({ d: m.d, color: MARKER_TYPES[m.type].color, label: m.note }))} ticks={timing?.ticks} timeAt={timing ? timing.timeAt : (d) => timeAtTrack(a, d)} highlight={wayFocus} wayAt={(d) => wayLabelAt(a.points, a.cum, d)} />
           </div>
         )}
         <KeyStats t={t} />
         {t.kind === 'plan' && <PlanFacts t={t} timing={timing} />}
         <SlopeLegend />
       </div>
+
+      {t.kind === 'plan' && a && a.points.some((p) => p.w != null) && (
+        <Section title="Wege & Untergrund"><div className="sec-pad"><WaySummary bare points={a.points} cum={a.cum} snowFree={t.condition === 'schneefrei'} /></div></Section>
+      )}
 
       <Section title="Alle Kennzahlen" defaultOpen={false}><div className="sec-pad"><StatsList t={t} /></div></Section>
 

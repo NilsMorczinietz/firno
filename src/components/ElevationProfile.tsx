@@ -22,11 +22,15 @@ interface Props {
   graded?: boolean;
   /** Freezing level (m a.s.l.) at the expected time of passing distance d; null = unknown */
   freezing?: (d: number) => number | null;
+  /** Route sections to shade (way summary focus) */
+  highlight?: { from: number; to: number; color: string }[] | null;
+  /** Short way description at distance d for the hover tip (e.g. "Forstweg · Schotter") */
+  wayAt?: (d: number) => string | null;
 }
 
 const SLOPE_COLORS: [number, string][] = [[45, '#b0168d'], [40, '#e8251f'], [35, '#f28c00'], [30, '#f0d600']];
 
-export function ElevationProfile({ points, cum, ele, hoverD, onHover, onPick, ticks = [], markers = [], slopes, timeAt, color = 'var(--accent)', graded = false, freezing }: Props) {
+export function ElevationProfile({ points, cum, ele, hoverD, onHover, onPick, ticks = [], markers = [], slopes, timeAt, color = 'var(--accent)', graded = false, freezing, highlight, wayAt }: Props) {
   const ref = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 600, h: 140 });
   // Pointer moves come faster than frames: pass on at most one position per frame (each one updates map and panels)
@@ -113,8 +117,9 @@ export function ElevationProfile({ points, cum, ele, hoverD, onHover, onPick, ti
   const fzPath = fzPts.map((q, i) => `${i ? 'L' : 'M'}${sx(q.d).toFixed(1)},${sy(q.v).toFixed(1)}`).join('');
   const fzAbove = fzPts.length > 0 && fzPts.every((q) => q.v > maxE), fzBelow = fzPts.length > 0 && fzPts.every((q) => q.v < minE);
   const fzLast = [...fzPts].reverse().find((q) => q.v >= minE && q.v <= maxE);
-  const tipW = 150;
-  const tipLines = [ht != null, hs != null, hf != null].filter(Boolean).length;
+  const hw = hoverD != null && wayAt ? wayAt(hoverD) : null;
+  const tipW = hw ? Math.min(230, Math.max(150, 16 + hw.length * 6.2)) : 150;
+  const tipLines = [ht != null, hs != null, hf != null, hw != null].filter(Boolean).length;
   const tipX = hx != null ? (hx + tipW + 12 > size.w ? hx - tipW - 8 : hx + 8) : 0;
 
   return (
@@ -155,6 +160,14 @@ export function ElevationProfile({ points, cum, ele, hoverD, onHover, onPick, ti
       {xTicks.map((v, i) => (
         <text key={v} x={sx(v)} y={H - (slopes ? 2 : 4)} textAnchor={i === 0 ? 'start' : 'middle'}>{(v / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })}{i === xTicks.length - 1 ? ' km' : ''}</text>
       ))}
+      {highlight && highlight.length > 0 && (
+        <g aria-hidden="true" pointerEvents="none">
+          {highlight.map((h, i) => {
+            const x0 = sx(h.from), x1 = sx(h.to);
+            return <g key={i}><rect x={x0} y={padT} width={Math.max(1.5, x1 - x0)} height={Math.max(0, H - padB - padT)} fill={h.color} opacity="0.16" /><rect x={x0} y={H - padB - 4} width={Math.max(1.5, x1 - x0)} height={4} fill={h.color} /></g>;
+          })}
+        </g>
+      )}
       {gradeStops ? (
         <>
           <rect x={padL} y={padT} width={Math.max(0, size.w - 10 - padL)} height={Math.max(0, H - padB - padT)} fill={`url(#${gid}-g)`} mask={`url(#${gid}-m)`} />
@@ -209,6 +222,7 @@ export function ElevationProfile({ points, cum, ele, hoverD, onHover, onPick, ti
             {ht != null && <text x="8" y="30" style={{ fill: 'var(--plan)', fontWeight: 600 }}>ca. {clock(ht)} Uhr</text>}
             {hs != null && <text x="8" y={ht != null ? 44 : 30}>Hang {Math.round(hs)}°</text>}
             {hf != null && <text x="8" y={30 + ([ht, hs].filter((v) => v != null).length) * 14} style={{ fill: '#1c7ed6' }}>0 °C-Grenze {meters(hf)}</text>}
+            {hw != null && <text x="8" y={30 + ([ht, hs, hf].filter((v) => v != null).length) * 14}>{hw}</text>}
             {tipLines === 0 && <text x="8" y="30">Höhe · Strecke</text>}
           </g>
         </g>

@@ -9,12 +9,13 @@ import { predict, timeAtDistance } from '../lib/model';
 import { MARKER_TYPES } from '../services/db';
 import { km, meters, clock } from '../lib/format';
 import { ElevationProfile } from './ElevationProfile';
+import { wayLabelAt } from './WaySummary';
 import { timeAtTrack } from './TrackDetail';
 import { routeHeading } from '../lib/lookAt';
 
 /** Elevation profile at the bottom of the map (tablet/desktop). */
 export function BottomProfile() {
-  const s = useApp(useShallow((st) => ({ hoverD: st.hoverD, markMode: st.markMode, navigate: st.navigate, openDialog: st.openDialog, path: st.path, plan: st.plan, profileOpen: st.profileOpen, select: st.select, selectedId: st.selectedId, setHoverD: st.setHoverD, setInspect: st.setInspect, setMarkMode: st.setMarkMode, setProfileOpen: st.setProfileOpen, shared: st.shared, tab: st.tab, tracks: st.tracks })));
+  const s = useApp(useShallow((st) => ({ hoverD: st.hoverD, markMode: st.markMode, navigate: st.navigate, openDialog: st.openDialog, path: st.path, plan: st.plan, profileOpen: st.profileOpen, select: st.select, selectedId: st.selectedId, setHoverD: st.setHoverD, setInspect: st.setInspect, setMarkMode: st.setMarkMode, setProfileOpen: st.setProfileOpen, shared: st.shared, tab: st.tab, tracks: st.tracks, wayFocus: st.wayFocus })));
   const sel = useSelectedAnalysis();
   const planPts = useMemo(() => (s.tab === 'plan' ? planPoints() : []), [s.tab, s.plan.legs, s.plan.imported]); // eslint-disable-line react-hooks/exhaustive-deps
   const planA = useMemo(() => (planPts.length > 1 ? analysisOf(planPts) : null), [planPts]);
@@ -67,6 +68,7 @@ export function BottomProfile() {
         ticks={ticks} markers={markers} color={isPlan ? 'var(--plan)' : 'var(--accent)'} graded={!isPlan}
         timeAt={pred ? (d) => start + timeAtDistance(pred, d) * 1000 : viewTiming ? viewTiming.timeAt : (d) => timeAtTrack(a, d)}
         freezing={pred && fc ? (d) => freezingAt(fc, start + timeAtDistance(pred, d) * 1000) : undefined}
+        highlight={s.wayFocus} wayAt={(d) => wayLabelAt(a.points, a.cum, d)}
       />}
     </section>
   );

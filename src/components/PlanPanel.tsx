@@ -19,6 +19,7 @@ import { bboxOf } from '../lib/geo';
 import { friendlyError } from '../lib/net';
 import { InfoTip, Seg, Alert, Spinner, ActionBar, WxIcon } from './ui';
 import { ElevationProfile } from './ElevationProfile';
+import { WaySummary, wayLabelAt } from './WaySummary';
 import { EmergencyBox, TrackDetail } from './TrackDetail';
 import { TourList } from './ToursPanel';
 import { useSafetyCheck, SafetyDetails, type Check, type Span } from './SafetyCheck';
@@ -51,7 +52,7 @@ function MyPlans() {
 }
 
 function PlanEditor() {
-  const s = useApp(useShallow((st) => ({ hoverD: st.hoverD, openDialog: st.openDialog, plan: st.plan, select: st.select, selectedId: st.selectedId, setHoverD: st.setHoverD, setPlan: st.setPlan, tracks: st.tracks, tracksLoaded: st.tracksLoaded, user: st.user })));
+  const s = useApp(useShallow((st) => ({ hoverD: st.hoverD, openDialog: st.openDialog, plan: st.plan, wayFocus: st.wayFocus, select: st.select, selectedId: st.selectedId, setHoverD: st.setHoverD, setPlan: st.setPlan, tracks: st.tracks, tracksLoaded: st.tracksLoaded, user: st.user })));
   const p = s.plan;
   const model = useModel(p.activity);
   const mobile = useIsMobile();
@@ -262,9 +263,11 @@ function PlanEditor() {
 
           {mobile && (
             <div className="card panel-profile" style={{ padding: 6 }}>
-              <ElevationProfile points={a.points} cum={a.cum} ele={a.ele} hoverD={s.hoverD} onHover={s.setHoverD} ticks={ticks} slopes={slopes?.samples} timeAt={(d) => start + timeAtDistance(pred, d) * 1000} freezing={fc ? (d) => freezingAt(fc, start + timeAtDistance(pred, d) * 1000) : undefined} color="var(--plan)" />
+              <ElevationProfile points={a.points} cum={a.cum} ele={a.ele} hoverD={s.hoverD} onHover={s.setHoverD} ticks={ticks} slopes={slopes?.samples} timeAt={(d) => start + timeAtDistance(pred, d) * 1000} freezing={fc ? (d) => freezingAt(fc, start + timeAtDistance(pred, d) * 1000) : undefined} color="var(--plan)" highlight={s.wayFocus} wayAt={(d) => wayLabelAt(a.points, a.cum, d)} />
             </div>
           )}
+
+          {!p.busy && <WaySummary key={p.savedId ?? 'new'} points={a.points} cum={a.cum} snowFree={p.condition === 'schneefrei'} />}
 
           <div className="sec-title">Sicherheits-Check <InfoTip><p>Automatische Hinweise aus Prognose, Sonnenzeiten, Lawinenbericht, Hangneigung und Wetter. Ersetzt nicht die eigene Beurteilung vor Ort!</p></InfoTip></div>
           <SafetyDetails sc={sc} date={p.date} />

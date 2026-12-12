@@ -241,6 +241,10 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
     { id: 'routerisk-src', type: 'circle', source: 'routerisk', filter: ['==', ['get', 'kind'], 'src'], paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 4, 15, 8], 'circle-color': ['match', ['get', 'cls'], 2, '#d6203c', '#f5a623'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } },
     { id: 'plan-line', type: 'line', source: 'plan', filter: ['!=', ['get', 'straight'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['case', ['==', ['get', 'straight'], true], p.labelSoft, p.plan], 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 3, 15, 5.5] } },
     { id: 'plan-free', type: 'line', source: 'plan', filter: ['==', ['get', 'straight'], true], layout: { 'line-join': 'round' }, paint: { 'line-color': p.labelSoft, 'line-dasharray': [1.6, 1], 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 3, 15, 5.5] } },
+    // Way summary (planner): the whole route coloured by way type / surface / winter state, or only the focused sections
+    { id: 'routeways-case', type: 'line', source: 'routeways', filter: ['==', ['get', 'f'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': p.casing, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 9, 15, 14] } },
+    { id: 'routeways', type: 'line', source: 'routeways', filter: ['!=', ['get', 'off'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': ['interpolate', ['linear'], ['zoom'], 8, ['case', ['==', ['get', 'f'], true], 5, 3.5], 15, ['case', ['==', ['get', 'f'], true], 9, 6]] } },
+    { id: 'routeways-off', type: 'line', source: 'routeways', filter: ['==', ['get', 'off'], true], layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-dasharray': [1.6, 1], 'line-width': ['interpolate', ['linear'], ['zoom'], 8, ['case', ['==', ['get', 'f'], true], 5, 3.5], 15, ['case', ['==', ['get', 'f'], true], 9, 6]] } },
     { id: 'plan-hit', type: 'line', source: 'plan', paint: { 'line-color': '#000', 'line-width': 16, 'line-opacity': 0 } },
     { id: 'sel-case', type: 'line', source: 'selected', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': p.casing, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 5, 15, 9] } },
     { id: 'sel-line', type: 'line', source: 'selected', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': p.selected, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 3, 15, 5.5] } },
@@ -320,7 +324,7 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
       'contours-pre': { type: 'vector', tiles: [`${location.origin}/data/contours/{z}/{x}/{y}.pbf`], minzoom: 10, maxzoom: 13, bounds: CORE_BOUNDS },
       pistes: empty,
       avalanche: { ...empty, attribution: 'Lawinenlage: LWD Bayern, LWD Tirol, LWZ Vorarlberg (EAWS)' },
-      emergency: empty, stations: empty, incidents: empty, profiles: empty, webcams: empty, webcamcone: empty, mytracks: empty, plan: empty, selected: { ...empty, lineMetrics: true }, markers: empty, timeticks: empty, routerisk: empty, endpoints: empty, hover: empty, inspect: empty,
+      emergency: empty, stations: empty, incidents: empty, profiles: empty, webcams: empty, webcamcone: empty, mytracks: empty, plan: empty, selected: { ...empty, lineMetrics: true }, markers: empty, timeticks: empty, routerisk: empty, routeways: empty, endpoints: empty, hover: empty, inspect: empty,
     },
     sky: {
       'sky-color': p.sky, 'horizon-color': p.horizon, 'fog-color': p.fog,
