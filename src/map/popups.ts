@@ -188,7 +188,7 @@ export function avalanchePopup(pr: Record<string, string | number>, _at: { lat: 
   if (pr.n) box.append(el('div', 'pop-text', avTitle({ k, v })));
   if (pr.x) box.append(el('div', 'pop-text', String(pr.x)));
   box.append(el('div', 'pop-text', avText({ k, v })));
-  const note = el('div', 'pop-note', `Daten: ${src?.attribution.replace(/^[^:]*:\s*/, '') ?? 'unbekannt'}. Nicht vollständig: ${k === 'path' || k === 'zone' || k === 'event' ? 'auch außerhalb erfasster Lawinenstriche gehen Lawinen ab' : 'fehlt eine Verbauung auf der Karte, heißt das nicht, dass dort keine steht'}.`);
+  const note = el('div', 'pop-note', `Datenquelle: ${src?.attribution.replace(/^[^:]*:\s*/, '') ?? 'unbekannt'}. Nicht vollständig: ${k === 'path' || k === 'zone' || k === 'event' ? 'auch außerhalb erfasster Lawinenstriche gehen Lawinen ab' : 'fehlt eine Verbauung auf der Karte, heißt das nicht, dass dort keine steht'}.`);
   box.append(note);
   return box;
 }

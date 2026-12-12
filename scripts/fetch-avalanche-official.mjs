@@ -4,7 +4,8 @@
 //
 //   wlv  Austria, Wildbach- und Lawinenverbauung (BMLUK): decreed avalanche catchments (paths), hazard zones red/yellow
 //        and documented avalanche events. INSPIRE downloads, "no conditions apply"; attribution "WLV / BMLUK".
-//   lfu  Bavaria, Landesamt für Umwelt: Lawinenkataster (monitored and not monitored avalanche paths). CC BY 4.0.
+//   lfu  Bavaria, Landesamt für Umwelt: Lawinenkataster (monitored and not monitored avalanche paths). CC BY 4.0 per the
+//        download service; required credit „Datenquelle: Bayerisches Landesamt für Umwelt, www.lfu.bayern.de“, mark changes.
 //   bz   South Tyrol, Agentur für Bevölkerungsschutz: avalanche protection structures, avalanche cadastre (areas) and
 //        documented events (WFS, CC0).
 //   tlm  Switzerland, swisstopo swissTLM3D: protective structures (TLM_VERBAUUNG "Schutzverbauung" – avalanche and
@@ -330,7 +331,7 @@ async function tlm() {
 // ---------------------------------------------------------------- main
 const SOURCES = {
   wlv: { run: wlv, min: 10000, meta: { label: 'WLV Österreich', attribution: 'Lawinenstriche Österreich: WLV / BMLUK', url: 'https://www.data.gv.at/datasets/?q=WLV', license: 'frei, ohne Bedingungen (INSPIRE)' } },
-  lfu: { run: lfu, min: 500, meta: { label: 'LfU Bayern', attribution: 'Lawinenkataster Bayern: Bayerisches Landesamt für Umwelt, www.lfu.bayern.de (CC BY 4.0)', url: 'https://www.lfu.bayern.de', license: 'CC BY 4.0' } },
+  lfu: { run: lfu, min: 500, meta: { label: 'LfU Bayern', attribution: 'Lawinenkataster Bayern: Bayerisches Landesamt für Umwelt, www.lfu.bayern.de (CC BY 4.0, von firno vereinfacht)', url: 'https://www.lfu.bayern.de/umweltdaten/geodatendienste/index_detail.htm?id=799b93a0-e137-43d7-8b59-aebae11d43a4&profil=Download', license: 'CC BY 4.0' } },
   bz: { run: bz, min: 5000, meta: { label: 'Südtirol', attribution: 'Lawinenkataster & Verbauungen Südtirol: Agentur für Bevölkerungsschutz (CC0)', url: 'https://geoservices2.civis.bz.it', license: 'CC0' } },
   tlm: { run: tlm, min: 20000, meta: { label: 'swisstopo', attribution: 'Schutzverbauungen Schweiz: © swisstopo (swissTLM3D)', url: 'https://www.swisstopo.admin.ch', license: 'OGD swisstopo' } },
 };

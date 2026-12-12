@@ -13,8 +13,8 @@
   },
   "lfu": {
    "label": "LfU Bayern",
-   "attribution": "Lawinenkataster Bayern: Bayerisches Landesamt für Umwelt, www.lfu.bayern.de (CC BY 4.0)",
-   "url": "https://www.lfu.bayern.de",
+   "attribution": "Lawinenkataster Bayern: Bayerisches Landesamt für Umwelt, www.lfu.bayern.de (CC BY 4.0, von firno vereinfacht)",
+   "url": "https://www.lfu.bayern.de/umweltdaten/geodatendienste/index_detail.htm?id=799b93a0-e137-43d7-8b59-aebae11d43a4&profil=Download",
    "license": "CC BY 4.0",
    "generated": "2026-12-10T09:13:49.911Z",
    "count": 769
