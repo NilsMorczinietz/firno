@@ -1,5 +1,5 @@
 // Connects the app state to the MapLibre map (one map instance for the whole app).
-import type { Ground } from '../lib/forest';
+import { COVER_Z, type Ground } from '../lib/forest';
 import type { AlphaBeta } from '../lib/runout';
 import { demBytes } from '../lib/demFetch';
 import { preconnect } from '../lib/intent';
@@ -584,6 +584,62 @@ export function prefetchPlace(arg: string) {
   for (const [x, y] of [[tx, ty], [tx + dx, ty], [tx, ty + dy], [tx + dx, ty + dy]]) {
     void demBytes(z, x, y);
     if (ofm) warm(ofm.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)));
+  }
+}
+
+/** Start downloading the tiles of the first view while the app is still booting.
+ *  The start view is known as soon as the modules have run, but MapLibre asks for its first tiles only after React,
+ *  the style and WebGL are set up (≈ 2 s later on a mid-range phone). Fetching the same tiles now lets the network
+ *  overlap with that work: elevation tiles land in the shared DEM broker, everything else in the HTTP cache, where the
+ *  browser hands MapLibre's own requests the stored (or still arriving) response. */
+export function warmStart() {
+  // an opened plan, track or shared tour moves the view to its own bounds
+  if (map || initialUrl.selectedId || location.pathname.startsWith('/s/')) return;
+  const sv = initialUrl.view ?? savedView();
+  const [lon, lat] = sv?.center ?? [11.4, 47.27]; // same defaults as initMap
+  const zoom = sv?.zoom ?? 11;
+  if (!Number.isFinite(lon) || !Number.isFinite(lat) || !Number.isFinite(zoom)) return;
+  const { layers: L } = useApp.getState();
+  const w = window.innerWidth, h = window.innerHeight;
+  /** Tiles (512 px, as all our sources) at zoom z covering the window around the centre plus `ring` tiles, nearest first. */
+  const cover = (z: number, max: number, ring = 0): [number, number, number][] => {
+    const n = 2 ** z, s = Math.sin((lat * Math.PI) / 180);
+    const fx = ((lon + 180) / 360) * n, fy = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n;
+    const px = 512 * 2 ** (zoom - z), hx = w / 2 / px + ring, hy = h / 2 / px + ring;
+    const out: [number, number, number][] = [];
+    for (let y = Math.max(0, Math.floor(fy - hy)); y <= Math.min(n - 1, Math.floor(fy + hy)); y++) {
+      for (let x = Math.floor(fx - hx); x <= Math.floor(fx + hx); x++) out.push([x, y, (x + 0.5 - fx) ** 2 + (y + 0.5 - fy) ** 2]);
+    }
+    return out.sort((a, b) => a[2] - b[2]).slice(0, max).map(([x, y]) => [z, ((x % n) + n) % n, y]);
+  };
+  const url = (tpl: string, [z, x, y]: [number, number, number]) => tpl.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
+  const get = (u: string) => fetch(u).then((r) => (r.ok ? r : null)).catch(() => null);
+
+  // Elevation (hillshade, avalanche check, slope; raster-dem sources round the zoom). The worker layers read each
+  // tile's 3×3 neighbourhood (gradient border, avalanche runout window), so up to z12 they also need the ring around
+  // the view – otherwise those 16 tiles only start once the bulletin has arrived.
+  const zd = Math.max(0, Math.min(14, Math.round(zoom)));
+  const ring = (L.risk || L.slope || L.avTerrain) && zd >= 11 && zd <= 12 ? 1 : 0;
+  const demTiles = L.hillshade || L.risk || L.slope || L.avTerrain || L.sunshade ? cover(zd, 36, ring) : [];
+  const onScreen = new Set(cover(zd, 36).map((t) => t.join('/')));
+  for (const t of demTiles) void demBytes(...t, !onScreen.has(t.join('/'))); // the ring yields to the visible tiles
+  // Basemap vector tiles (labels, paths and roads on every basemap; vector sources floor the zoom)
+  void get('https://tiles.openfreemap.org/planet').then((r) => r?.json()).then((tj: { tiles?: string[] } | undefined) => {
+    const tpl = tj?.tiles?.[0];
+    if (tpl) for (const t of cover(Math.max(0, Math.min(14, Math.floor(zoom))), 16)) void get(url(tpl, t));
+  }).catch(() => {});
+  // Precomputed contour lines in the core area
+  if (L.contours && zoom >= 10 && zoom < CONTOUR_PRE_MAXZOOM) {
+    for (const t of cover(Math.min(13, Math.floor(zoom)), 16)) if (tileInCore(...t)) void get(url('/data/contours/{z}/{x}/{y}.pbf', t));
+  }
+  // Canopy class tiles for the avalanche check and the forest layer (one z11 tile covers a whole start view)
+  if ((L.risk || L.forest) && zd >= COVER_Z) {
+    const k = 2 ** (zd - COVER_Z);
+    const keys = new Set((demTiles.length ? demTiles : cover(zd, 36)).map(([, x, y]) => `${Math.floor(x / k)}/${Math.floor(y / k)}`));
+    void get('/data/forest/index.json').then((r) => r?.json()).then((j: { tiles?: string[] } | undefined) => {
+      const have = new Set(j?.tiles ?? []);
+      for (const key of keys) if (have.has(key)) void get(`/data/forest/${COVER_Z}/${key}.png`);
+    }).catch(() => {});
   }
 }
 

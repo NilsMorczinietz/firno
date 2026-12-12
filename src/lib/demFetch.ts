@@ -15,8 +15,9 @@ const RECENT_MAX = 40;
 
 const urlOf = (z: number, x: number, y: number) => DEM_URL.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
 
-/** Raw WebP bytes of a tile (null = no data there). The buffer is shared: copy it before transferring it anywhere. */
-export function demBytes(z: number, x: number, y: number): Promise<ArrayBuffer | null> {
+/** Raw WebP bytes of a tile (null = no data there). The buffer is shared: copy it before transferring it anywhere.
+ *  `low`: background fetch (tiles only needed off screen), yields bandwidth to visible tiles. */
+export function demBytes(z: number, x: number, y: number, low = false): Promise<ArrayBuffer | null> {
   const n = 2 ** z;
   if (y < 0 || y >= n) return Promise.resolve(null);
   x = ((x % n) + n) % n;
@@ -25,7 +26,7 @@ export function demBytes(z: number, x: number, y: number): Promise<ArrayBuffer |
   if (hit) { recent.delete(key); recent.set(key, hit); return Promise.resolve(hit); }
   let p = inflight.get(key);
   if (p) return p;
-  p = fetch(urlOf(z, x, y))
+  p = fetch(urlOf(z, x, y), low ? ({ priority: 'low' } as RequestInit) : undefined)
     .then((r) => (r.ok ? r.arrayBuffer() : null))
     .catch(() => null)
     .then((buf) => {

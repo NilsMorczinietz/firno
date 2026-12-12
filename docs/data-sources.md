@@ -56,6 +56,12 @@ Windy Webcams and Mapillary (API key), social media images (no open interfaces, 
 - **Elevation tiles:** one broker on the main thread (`src/lib/demFetch.ts`) fetches each Mapterhorn tile once; MapLibre
   (terrain, hillshade via the `demtile://` protocol), the slope workers (message `dem-req`) and elevation queries share it
   (before, the same tile was loaded up to three times).
+- **Start warm-up** (`warmStart` in `src/map/controller.ts`, called from `src/main.tsx`): the start view is known as soon
+  as the modules have run, about 2 s before MapLibre asks for its first tiles. The elevation tiles of the view (plus the
+  neighbour ring the slope and avalanche workers read at z11–12, at low priority), the OpenFreeMap vector tiles, the
+  precomputed contour tiles and the canopy class tiles are fetched right away into the DEM broker or the HTTP cache,
+  where MapLibre's and the workers' own requests find them (no tile is downloaded twice). Skipped for opened plans,
+  tracks and share links, which move the view elsewhere.
 - **Intent prefetch** (`src/lib/intent.ts`): controls with `data-intent` start loading what they will need when the
   pointer enters them, they get focus or a finger touches them, or when the mouse is heading for them (the pointer path
   is extrapolated ≈ 120 and 280 ms ahead). Layer switches load the layer's data or tiles of the view, base map choices

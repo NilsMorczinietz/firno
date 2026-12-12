@@ -5,8 +5,10 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './styles/app.css';
 import { App } from './App';
 import { toast } from './store/app';
+import { warmStart } from './map/controller';
 
 performance.mark('firno:main'); // all modules loaded and executed
+warmStart(); // first view's tiles download while React and WebGL start up
 
 // Offline support (build only; the dev server has no service worker)
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
