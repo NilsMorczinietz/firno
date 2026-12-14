@@ -7,6 +7,7 @@ import { decodeWays, encodeWays } from '../lib/ways';
 import type { BBox, TrackPoint } from '../lib/geo';
 import type { BinAgg, TrackStats } from '../lib/analysis';
 import type { Activity, Condition } from '../lib/model';
+import type { PlanRest } from '../lib/pauses';
 
 export type MarkerType = 'hinweis' | 'gefahr' | 'aussicht' | 'pause' | 'huette' | 'parkplatz' | 'wasser' | 'foto';
 export const MARKER_TYPES: Record<MarkerType, { label: string; color: string }> = {
@@ -29,7 +30,7 @@ export interface DayConditions {
   updatedAt?: number;
 }
 
-export interface PlanInfo { startTime: string; buffer: number; predicted: { total: number; low: number; high: number; moving: number } | null; profile?: string; waypoints?: { lat: number; lon: number }[]; /** avoided spots (winter routing) */ avoid?: { lat: number; lon: number; r: number }[]; /** per leg: drawn freehand */ free?: boolean[] }
+export interface PlanInfo { startTime: string; buffer: number; predicted: { total: number; low: number; high: number; moving: number } | null; /** share of short stops set by hand (missing = learned) */ pauseRatio?: number; /** planned rests */ rests?: PlanRest[]; profile?: string; waypoints?: { lat: number; lon: number }[]; /** avoided spots (winter routing) */ avoid?: { lat: number; lon: number; r: number }[]; /** per leg: drawn freehand */ free?: boolean[] }
 
 export interface TrackDoc {
   id: string;

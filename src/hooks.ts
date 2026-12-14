@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { countryAt, guessCountry, type Country } from './services/places';
 import { useApp } from './store/app';
-import { fitModel, predict, timeAtDistance, type Activity, type ModelTrack } from './lib/model';
+import { fitModel, scaledTimeAt, type Activity, type ModelTrack, type RestAt } from './lib/model';
+import { predictPlan } from './lib/pauses';
 import { clock } from './lib/format';
 import { analyze, type Analysis } from './lib/analysis';
 import type { TrackPoint } from './lib/geo';
@@ -11,7 +12,7 @@ export function modelTracks(tracks: ReturnType<typeof useApp.getState>['tracks']
   return tracks
     // Own recordings only: other people's tours shared with me do not feed into my pace model.
     .filter((t) => t.kind === 'track' && t.bins && !t.excludeFromModel && (!t.ownerUid || t.ownerUid === useApp.getState().user?.uid))
-    .map((t) => ({ id: t.id, name: t.name, condition: t.condition, activity: t.activity, bins: t.bins!, movingTime: t.stats.movingTime, pauseTime: t.stats.pauseTime }));
+    .map((t) => ({ id: t.id, name: t.name, condition: t.condition, activity: t.activity, bins: t.bins!, movingTime: t.stats.movingTime, pauseTime: t.stats.pauseTime, restTime: t.stats.restTime }));
 }
 
 export function useModel(activity?: Activity) {
@@ -59,12 +60,14 @@ export interface ViewTiming {
   timeAt: (d: number) => number | null;
   /** full hours along the route – for profile and map */
   ticks: { d: number; label: string }[];
+  /** planned rests (plans only) */
+  rests: RestAt[];
 }
 
 /** Clock times for viewing a saved or shared tour (not in the planner):
  *  recordings with timestamps → real clock times; plans with a start time → start time + forecast.
- *  For plans the forecast is scaled to the stored total time, so everyone sees the same times
- *  as the person who planned it (even with a different pace model of their own). */
+ *  For plans the walking part of the forecast is scaled to the stored total time (planned rests stay as they are),
+ *  so everyone sees the same times as the person who planned it (even with a different pace model of their own). */
 export function useViewTiming(): ViewTiming | null {
   const a = useSelectedAnalysis();
   const doc = useApp((s) => (s.path.startsWith('/s/') ? s.shared?.share ?? null : s.tracks.find((t) => t.id === s.selectedId) ?? null));
@@ -88,24 +91,23 @@ export function useViewTiming(): ViewTiming | null {
         return pts[hi].t;
       };
       const distAt = (t: number) => { const i = pts.findIndex((q) => q.t != null && q.t >= t); return i < 0 ? total : a.cum[i]; };
-      return { source: 'gps', start, end, endLate: null, timeAt, ticks: hourTicks(start, end, distAt) };
+      return { source: 'gps', start, end, endLate: null, timeAt, ticks: hourTicks(start, end, distAt), rests: [] };
     }
     if (doc.kind !== 'plan' || !doc.plan?.startTime || !a.segments.length) return null;
     const [h, m] = doc.plan.startTime.split(':').map(Number);
     const [y, mo, dd] = doc.date.split('-').map(Number);
     const start = new Date(y, mo - 1, dd, h || 0, m || 0).getTime();
-    const pred = predict(model, a.segments, doc.condition, doc.plan.buffer ?? 1);
-    const k = doc.plan.predicted?.total && pred.total ? doc.plan.predicted.total / pred.total : 1;
-    const secAt = (d: number) => timeAtDistance(pred, d) * k;
-    const totalSec = pred.total * k;
+    const pred = predictPlan(model, a, doc.condition, doc.plan, doc.markers);
+    const totalSec = doc.plan.predicted?.total || pred.total;
+    const secAt = scaledTimeAt(pred, totalSec);
     const distAt = (t: number) => {
       const target = (t - start) / 1000;
       let lo = 0, hi = total;
       for (let i = 0; i < 28; i++) { const mid = (lo + hi) / 2; if (secAt(mid) < target) lo = mid; else hi = mid; }
       return lo;
     };
-    const endLate = start + (doc.plan.predicted?.high ?? pred.high * k) * 1000;
-    return { source: 'plan', start, end: start + totalSec * 1000, endLate, timeAt: (d) => start + secAt(d) * 1000, ticks: hourTicks(start, start + totalSec * 1000, distAt) };
+    const endLate = start + (doc.plan.predicted?.high ?? pred.high) * 1000;
+    return { source: 'plan', start, end: start + totalSec * 1000, endLate, timeAt: (d) => start + secAt(d) * 1000, ticks: hourTicks(start, start + totalSec * 1000, distAt), rests: pred.rests };
   }, [a, doc, model]);
 }
 

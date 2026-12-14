@@ -1305,3 +1305,13 @@ a.scard, a.chipbtn { color: inherit; text-decoration: none; }
 .ways-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
 .ways-opt { display: flex; align-items: center; gap: 6px; color: var(--ink-2); cursor: pointer; }
 .ways-opt input { width: 15px; height: 15px; margin: 0; accent-color: var(--brand); }
+
+/* Pauses in the planner: short-stop share and planned rests */
+.pause-box { display: grid; gap: 8px; }
+.rest-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rest-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 6px; align-items: center; }
+.rest-ico { color: var(--ink-3); }
+.rest-km { grid-column: 2 / -1; display: flex; align-items: center; gap: 8px; color: var(--ink-2); }
+.rest-km .input { width: 6em; text-align: right; }
+.rest-min { width: auto; }
+.rest-note { grid-column: 2 / -1; color: var(--warn); }

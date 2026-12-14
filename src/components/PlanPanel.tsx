@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { PenLine, Upload, Undo2, ArrowUpDown, Repeat, Trash2, Save, Download, X, Copy, Check as CheckIcon, FilePlus2, Snowflake, Route } from 'lucide-react';
 import { useApp, toast } from '../store/app';
 import { useShallow } from 'zustand/react/shallow';
 import { useModel, useIsMobile } from '../hooks';
 import { analyze } from '../lib/analysis';
-import { predict, timeAtDistance, CONDITIONS, ACTIVITIES, type Condition, type Activity } from '../lib/model';
+import { timeAtDistance, CONDITIONS, ACTIVITIES, type Condition, type Activity } from '../lib/model';
+import { predictPlan, restMarkers } from '../lib/pauses';
+import { MARKER_TYPES } from '../services/db';
 import { pointAtDistance } from '../lib/geo';
 import { dur, clock, km, meters, num, weekday } from '../lib/format';
 import { planPoints, undo, canUndo, reverseRoute, closeLoop, setRouting, importRoute, clearPlan, confirmReplacePlan, rerouteAvoiding, clearAvoid } from '../services/planner';
@@ -23,6 +25,7 @@ import { WaySummary, wayLabelAt } from './WaySummary';
 import { EmergencyBox, TrackDetail } from './TrackDetail';
 import { TourList } from './ToursPanel';
 import { useSafetyCheck, SafetyDetails, type Check, type Span } from './SafetyCheck';
+import { PauseEditor } from './PauseEditor';
 
 const BUFFERS = [{ id: '1', label: 'Normal' }, { id: '1.1', label: '+10 %' }, { id: '1.2', label: '+20 %' }, { id: '1.35', label: '+35 %' }];
 
@@ -59,7 +62,9 @@ function PlanEditor() {
   const fileRef = useRef<HTMLInputElement>(null);
   const pts = useMemo(() => planPoints(), [p.legs, p.imported]); // eslint-disable-line react-hooks/exhaustive-deps
   const a = useMemo(() => (pts.length > 1 ? analyze(pts) : null), [pts]);
-  const pred = useMemo(() => (a && a.segments.length ? predict(model, a.segments, p.condition, p.buffer) : null), [a, model, p.condition, p.buffer]);
+  const savedTrack = p.savedId ? s.tracks.find((t) => t.id === p.savedId) ?? null : null;
+  const markers = savedTrack?.markers;
+  const pred = useMemo(() => (a && a.segments.length ? predictPlan(model, a, p.condition, p, markers) : null), [a, model, p.condition, p.buffer, p.pauseRatio, p.rests, markers]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Form change = unsaved change */
   const edit = (patch: Partial<typeof p>) => s.setPlan({ ...patch, dirty: true });
@@ -72,7 +77,6 @@ function PlanEditor() {
     const ts = [2000, 6000].map((ms) => setTimeout(run, ms));
     return () => ts.forEach(clearTimeout);
   }, [a, p.nameAuto, p.busy]); // eslint-disable-line react-hooks/exhaustive-deps
-  const savedTrack = p.savedId ? s.tracks.find((t) => t.id === p.savedId) ?? null : null;
   const savedGone = !!p.savedId && s.tracksLoaded && !savedTrack;
   // „Umgehen“ only for drawn routes with a router (not for GPX import or straight line)
   const canReroute = !p.imported && p.waypoints.length > 1 && p.routing !== 'straight' && !p.busy;
@@ -119,7 +123,7 @@ function PlanEditor() {
       const update = !!p.savedId && !savedGone && !asCopy;
       const name = asCopy && savedTrack && p.name.trim() === savedTrack.name ? `${p.name.trim()} (Kopie)` : p.name;
       const { meta, reduced } = buildMeta(name, pts, { kind: 'plan', date: p.date, condition: p.condition, activity: p.activity, source: p.imported ? 'GPX' : 'Planer', markers: savedTrack?.markers });
-      const plan = { startTime: p.startTime, buffer: p.buffer, predicted: pred ? { total: pred.total, low: pred.low, high: pred.high, moving: pred.moving } : null, profile: p.routing, waypoints: p.waypoints, ...(p.avoid.length ? { avoid: p.avoid } : {}), ...(p.free.some(Boolean) ? { free: p.free } : {}) };
+      const plan = { startTime: p.startTime, buffer: p.buffer, ...(p.pauseRatio != null ? { pauseRatio: p.pauseRatio } : {}), ...(p.rests.length ? { rests: p.rests } : {}), predicted: pred ? { total: pred.total, low: pred.low, high: pred.high, moving: pred.moving } : null, profile: p.routing, waypoints: p.waypoints, ...(p.avoid.length ? { avoid: p.avoid } : {}), ...(p.free.some(Boolean) ? { free: p.free } : {}) };
       if (update) {
         // Only replace route and planning data – notes, sharing and co-editors are kept.
         const patch: Partial<TrackDoc> = {
@@ -246,14 +250,16 @@ function PlanEditor() {
           </div>
           {fc && fc.days.length > 1 && <DayPicker days={fc.days.slice(0, 6)} value={p.date} onPick={(date) => edit({ date })} />}
           <div>
-            <div className="label" style={{ marginBottom: 6 }}>Zuschlag <InfoTip><p>Für langsamere Begleitung, schweren Rucksack, Fotostopps oder schlechte Spur.</p></InfoTip></div>
+            <div className="label" style={{ marginBottom: 6 }}>Zuschlag <InfoTip><p>Auf die Gehzeit, für langsamere Begleitung, schweren Rucksack oder schlechte Spur. Pausen stellst du darunter ein.</p></InfoTip></div>
             <Seg label="Zuschlag" value={String(p.buffer)} onChange={(v) => edit({ buffer: Number(v) })} options={BUFFERS} />
           </div>
+          <PauseEditor a={a} model={model} pred={pred} pauseRatio={p.pauseRatio} rests={p.rests} markers={markers ?? []} onChange={edit} />
 
           <div className="card" style={{ display: 'grid', gap: 4 }}>
             <dl className="dl">
               <dt>Start</dt><dd>{clock(start)} Uhr</dd>
               {top && top.ele != null && <><dt>Höchster Punkt</dt><dd>{meters(top.ele)} · ca. {clock(start + timeAtDistance(pred, top.d) * 1000)}</dd></>}
+              {pred.rests.map((r) => <Fragment key={r.id ?? r.d}><dt>Rast{r.label ? ` · ${r.label}` : ''}</dt><dd>{clock(start + r.arrive * 1000)}–{clock(start + (r.arrive + r.sec) * 1000)}</dd></Fragment>)}
               <dt>Ankunft</dt><dd>{clock(arrival)} <span className="muted">(bis {clock(arrivalLate)})</span></dd>
               {sun && <><dt>Sonne</dt><dd>{clock(sun.sunrise)}–{clock(sun.sunset)}</dd><dt>Dunkel ab</dt><dd>{clock(sun.dusk)}</dd></>}
               <dt>Gehzeit / DAV</dt><dd>{dur(pred.moving)} / {dur(pred.din)}</dd>
@@ -263,7 +269,7 @@ function PlanEditor() {
 
           {mobile && (
             <div className="card panel-profile" style={{ padding: 6 }}>
-              <ElevationProfile points={a.points} cum={a.cum} ele={a.ele} hoverD={s.hoverD} onHover={s.setHoverD} ticks={ticks} slopes={slopes?.samples} timeAt={(d) => start + timeAtDistance(pred, d) * 1000} freezing={fc ? (d) => freezingAt(fc, start + timeAtDistance(pred, d) * 1000) : undefined} color="var(--plan)" highlight={s.wayFocus} wayAt={(d) => wayLabelAt(a.points, a.cum, d)} />
+              <ElevationProfile points={a.points} cum={a.cum} ele={a.ele} hoverD={s.hoverD} onHover={s.setHoverD} ticks={ticks} markers={restMarkers(pred.rests, MARKER_TYPES.pause.color)} slopes={slopes?.samples} timeAt={(d) => start + timeAtDistance(pred, d) * 1000} freezing={fc ? (d) => freezingAt(fc, start + timeAtDistance(pred, d) * 1000) : undefined} color="var(--plan)" highlight={s.wayFocus} wayAt={(d) => wayLabelAt(a.points, a.cum, d)} />
             </div>
           )}
 

@@ -4,7 +4,8 @@ import { Modal, Alert, Spinner, InfoTip, Seg } from '../ui';
 import { useApp, toast, type Basemap, type LayerId } from '../../store/app';
 import { planPoints } from '../../services/planner';
 import { useModel, analysisOf, useCountry, useViewTiming } from '../../hooks';
-import { predict, timeAtDistance } from '../../lib/model';
+import { timeAtDistance } from '../../lib/model';
+import { predictPlan } from '../../lib/pauses';
 import { toGpx, toKml, toGeoJSON, safeFileName, type ExportMarker } from '../../lib/gpx';
 import { downloadBlob, downloadText } from '../../lib/download';
 import { renderPrint, canvasToPdf, PAPERS, PRINT_LAYERS, type PaperId, type PrintTiming } from '../../map/print';
@@ -27,7 +28,7 @@ export function ExportDialog({ source }: { source: 'track' | 'plan' | 'share' })
   }, [source]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const a = src.points.length > 1 ? analysisOf(src.points) : null;
-  const pred = source === 'plan' && a ? predict(model, a.segments, s.plan.condition, s.plan.buffer) : null;
+  const pred = source === 'plan' && a ? predictPlan(model, a, s.plan.condition, s.plan, s.plan.savedId ? s.tracks.find((t) => t.id === s.plan.savedId)?.markers : undefined) : null;
   const country = useCountry(src.points[0]?.lat, src.points[0]?.lon);
   const em = EMERGENCY[country];
   const viewTiming = useViewTiming();

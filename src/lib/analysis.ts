@@ -26,6 +26,9 @@ export function dinSeconds(distM: number, upM: number, downM: number): number {
   return (Math.max(th, tv) + Math.min(th, tv) / 2) * 3600;
 }
 
+/** A pause of at least this length counts as a rest (planned explicitly), shorter ones as short stops (drinking, photos, layers). */
+export const REST_MIN_S = 600;
+
 export interface Segment { d0: number; dist: number; dz: number; dur: number | null; bin: number; din: number }
 export interface BinAgg { dist: number; din: number; act: number }
 
@@ -34,6 +37,8 @@ export interface TrackStats {
   minEle: number | null; maxEle: number | null;
   startTime: number | null; endTime: number | null;
   totalTime: number | null; movingTime: number | null; pauseTime: number | null;
+  /** Part of pauseTime spent in rests of at least REST_MIN_S (summit rest, hut). Missing on tours imported before 12/2026. */
+  restTime?: number | null;
   avgSpeed: number | null; // km/h while moving
   upRate: number | null; // vertical m/h while ascending
   downRate: number | null;
@@ -137,13 +142,18 @@ export function analyze(raw: TrackPoint[], segLen = 100): Analysis {
 
   // Moving time per point interval
   const moveDt = new Float64Array(points.length);
-  let moving = 0, pause = 0;
+  let moving = 0, pause = 0, rest = 0, block = 0;
   if (hasTime) {
     for (let i = 1; i < points.length; i++) {
       const dt = (points[i].t! - points[i - 1].t!) / 1000;
-      if (paused[i] && paused[i - 1]) pause += dt;
-      else { moveDt[i] = dt; moving += dt; }
+      if (paused[i] && paused[i - 1]) { pause += dt; block += dt; }
+      else {
+        moveDt[i] = dt; moving += dt;
+        if (block >= REST_MIN_S) rest += block;
+        block = 0;
+      }
     }
+    if (block >= REST_MIN_S) rest += block;
   }
 
   // Segments
@@ -188,6 +198,7 @@ export function analyze(raw: TrackPoint[], segLen = 100): Analysis {
     totalTime: hasTime ? (points[points.length - 1].t! - points[0].t!) / 1000 : null,
     movingTime: hasTime ? moving : null,
     pauseTime: hasTime ? pause : null,
+    restTime: hasTime ? rest : null,
     avgSpeed: hasTime && moving > 0 ? distance / moving * 3.6 : null,
     upRate: upTime > 600 ? (upM / upTime) * 3600 : null,
     downRate: downTime > 600 ? (downM / downTime) * 3600 : null,

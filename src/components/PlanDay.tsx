@@ -1,17 +1,18 @@
 // Read-only view of a plan (own, shared with me, or opened via a share link): all key figures of the planner and the
 // tour-day conditions with the complete safety check – everything the planner sees, without editing.
 
-import { useMemo, type ReactNode } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 import { ShieldCheck, ChevronDown, TriangleAlert } from 'lucide-react';
 import { useModel, useSelectedAnalysis, type ViewTiming } from '../hooks';
-import { predict, CONDITIONS, ACTIVITIES, type Condition, type Activity } from '../lib/model';
+import { CONDITIONS, ACTIVITIES, type Condition, type Activity } from '../lib/model';
+import { predictPlan } from '../lib/pauses';
 import { sunTimes } from '../lib/sun';
 import { levelForRange, DANGER, PROBLEMS } from '../services/avalanche';
 import type { Marker, PlanInfo, TrackDoc } from '../services/db';
 import { focusRisk } from '../map/controller';
 import { useSafetyCheck, SafetyDetails, dangerOutlook } from './SafetyCheck';
 import { DangerBadge, WxIcon, Spinner, InfoTip, useSessionState } from './ui';
-import { clock, dateDay, dur, meters, num, temp } from '../lib/format';
+import { clock, dateDay, dur, meters, num, pct, temp } from '../lib/format';
 
 /** What the read-only views need of a plan – a TrackDoc or a ShareDoc. */
 export interface PlanLike { date: string; condition: Condition; activity: Activity; plan?: PlanInfo; markers: Marker[]; stats: { dinTime?: number | null } }
@@ -24,7 +25,7 @@ export function PlanFacts({ t, timing }: { t: PlanLike; timing: ViewTiming | nul
   const a = useSelectedAnalysis();
   const model = useModel(t.activity);
   const p = t.plan;
-  const pred = useMemo(() => (a && a.segments.length ? predict(model, a.segments, t.condition, p?.buffer ?? 1) : null), [a, model, t.condition, p?.buffer]);
+  const pred = useMemo(() => (a && a.segments.length ? predictPlan(model, a, t.condition, p, t.markers) : null), [a, model, t.condition, p, t.markers]);
   if (!a) return null;
   // The planner's own numbers (saved with the plan) – shared viewers see the same as the planner
   const f = p?.predicted ?? (pred ? { total: pred.total, low: pred.low, high: pred.high, moving: pred.moving } : null);
@@ -37,6 +38,10 @@ export function PlanFacts({ t, timing }: { t: PlanLike; timing: ViewTiming | nul
       <dl className="dl">
         {plan && <><dt>Start</dt><dd>{clock(plan.start)} Uhr</dd></>}
         {plan && a.ele[top] != null && <><dt>Höchster Punkt</dt><dd>{meters(a.ele[top])} · ca. {clock(plan.timeAt(a.cum[top]))}</dd></>}
+        {pred?.rests.map((r) => {
+          const at = plan?.timeAt(r.d);
+          return <Fragment key={r.id ?? r.d}><dt>Rast{r.label ? ` · ${r.label}` : ''}</dt><dd>{at != null ? `${clock(at)}–${clock(at + r.sec * 1000)}` : dur(r.sec)}</dd></Fragment>;
+        })}
         {plan && <><dt>Ankunft</dt><dd>{clock(plan.end)}{plan.endLate ? <span className="muted"> (bis {clock(plan.endLate)})</span> : null}</dd></>}
         <dt>Sonne</dt><dd>{clock(sun.sunrise)}–{clock(sun.sunset)}</dd>
         <dt>Dunkel ab</dt><dd>{clock(sun.dusk)}</dd>
@@ -44,6 +49,7 @@ export function PlanFacts({ t, timing }: { t: PlanLike; timing: ViewTiming | nul
         <dt>Bedingung</dt><dd>{CONDITIONS.find((c) => c.id === t.condition)?.label ?? t.condition}</dd>
         <dt>Aktivität</dt><dd>{ACTIVITIES.find((c) => c.id === t.activity)?.label ?? t.activity}</dd>
         <dt>Zuschlag</dt><dd>{BUFFER[String(p?.buffer ?? 1)] ?? `×${p?.buffer}`}</dd>
+        {pred && <><dt>Pausen unterwegs</dt><dd>{p?.pauseRatio != null ? (p.pauseRatio === 0 ? 'keine' : pct(p.pauseRatio)) : 'automatisch'}</dd></>}
         <dt>Wegführung</dt><dd>{p?.profile ? ROUTING[p.profile] ?? p.profile : 'GPX-Import'}</dd>
       </dl>
     </div>
@@ -54,7 +60,7 @@ export function PlanFacts({ t, timing }: { t: PlanLike; timing: ViewTiming | nul
 export function PlanDayCard({ t, track = null }: { t: PlanLike; track?: TrackDoc | null }) {
   const a = useSelectedAnalysis();
   const model = useModel(t.activity);
-  const pred = useMemo(() => (a && a.segments.length ? predict(model, a.segments, t.condition, t.plan?.buffer ?? 1) : null), [a, model, t.condition, t.plan?.buffer]);
+  const pred = useMemo(() => (a && a.segments.length ? predictPlan(model, a, t.condition, t.plan, t.markers) : null), [a, model, t.condition, t.plan, t.markers]);
   const sc = useSafetyCheck({ a, pred, date: t.date, startTime: t.plan?.startTime ?? '08:30', condition: t.condition, track });
   const [open, setOpen] = useSessionState('planday:check', false);
   const [allSpots, setAllSpots] = useSessionState('planday:spots', false);

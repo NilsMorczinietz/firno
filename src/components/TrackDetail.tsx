@@ -3,9 +3,10 @@ import { SLOPE_CSS } from '../lib/slope';
 import { ArrowLeft, Download, Share2, MapPin, Trash2, Pencil, Route, Check, X, Phone, CloudSnow, ShieldAlert, Users, LogOut, CloudDownload, Sparkles, Link2, ChevronDown } from 'lucide-react';
 import { useApp, toast } from '../store/app';
 import { useShallow } from 'zustand/react/shallow';
+import { restMarkers } from '../lib/pauses';
 import { useModel, useSelectedAnalysis, useIsMobile, useCountry, useViewTiming, type ViewTiming } from '../hooks';
 import { setTimeTicks } from '../map/controller';
-import { pointAtDistance } from '../lib/geo';
+import { haversine, pointAtDistance } from '../lib/geo';
 import { km, meters, dur, dateLong, clock, temp, num } from '../lib/format';
 import { CONDITIONS, ACTIVITIES, predict, type Condition, type Activity } from '../lib/model';
 import { deleteTrack, updateTrack, removeEditor, isSharedIn, MARKER_TYPES, type TrackDoc } from '../services/db';
@@ -80,7 +81,8 @@ function StatsList({ t }: { t: Pick<TrackDoc, 'stats'> }) {
   return (
     <dl className="dl">
       <dt>Abstieg</dt><dd>{meters(s.descent)}</dd>
-      {s.movingTime != null && <><dt>Pausen</dt><dd>{dur(s.pauseTime)}</dd><dt>Gesamtzeit</dt><dd>{dur(s.totalTime)}</dd>
+      {s.movingTime != null && <><dt>Pausen</dt><dd>{dur(s.pauseTime)}</dd>
+        {s.restTime != null && s.restTime > 0 && <><dt>davon Rasten (ab 10 min)</dt><dd>{dur(s.restTime)}</dd></>}<dt>Gesamtzeit</dt><dd>{dur(s.totalTime)}</dd>
         <dt>Ø in Bewegung</dt><dd>{num(s.avgSpeed, 1)} km/h</dd><dt>Im Aufstieg</dt><dd>{s.upRate ? `${num(s.upRate)} Hm/h` : '–'}</dd></>}
       <dt>DAV-Gehzeit</dt><dd>{dur(s.dinTime)}</dd>
     </dl>
@@ -169,6 +171,16 @@ export function TrackDetail() {
   useMapTimeTicks(timing);
   const uid = s.user?.uid;
 
+  // Tours imported before rests were measured separately: add the rest time once, from the stored line.
+  // Only own recordings, and only when the loaded line really belongs to this tour (selection may still be switching).
+  useEffect(() => {
+    if (!t || !a || !uid || t.kind !== 'track' || !a.hasTime || t.stats.pauseTime == null || t.stats.restTime !== undefined) return;
+    if (t.ownerUid && t.ownerUid !== uid) return;
+    if (Math.abs(a.stats.distance - t.stats.distance) > Math.max(100, 0.1 * t.stats.distance) || haversine(a.points[0], t.start) > 100) return;
+    const restTime = Math.min(t.stats.pauseTime, a.stats.restTime ?? 0);
+    void updateTrack(uid, t.id, { stats: { ...t.stats, restTime } }).catch(() => { /* retried next time the tour is opened */ });
+  }, [t?.id, t?.stats.restTime, a, uid]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!t) return <div className="pane"><button type="button" className="backlink" onClick={() => s.select(null)}><ArrowLeft size={16} /> Zurück zur Liste</button><Alert kind="warn">Diese Tour gibt es nicht mehr.</Alert></div>;
 
   const sharedIn = isSharedIn(t, uid);
@@ -242,7 +254,7 @@ export function TrackDetail() {
         {mobile && a && (
           <div className="panel-profile">
             <ElevationProfile graded points={a.points} cum={a.cum} ele={a.ele} hoverD={s.hoverD} onHover={s.setHoverD} onPick={(d) => { if (s.markMode) { openMarkerAt(d); return; } let i = a.cum.findIndex((c) => c >= d); if (i < 0) i = a.cum.length - 1; s.setInspect({ lat: a.points[i].lat, lon: a.points[i].lon, heading: routeHeading(a.points, i) }); }}
-              markers={t.markers.map((m) => ({ d: m.d, color: MARKER_TYPES[m.type].color, label: m.note }))} ticks={timing?.ticks} timeAt={timing ? timing.timeAt : (d) => timeAtTrack(a, d)} highlight={wayFocus} wayAt={(d) => wayLabelAt(a.points, a.cum, d)} />
+              markers={[...t.markers.map((m) => ({ d: m.d, color: MARKER_TYPES[m.type].color, label: m.note })), ...restMarkers(timing?.rests ?? [], MARKER_TYPES.pause.color)]} ticks={timing?.ticks} timeAt={timing ? timing.timeAt : (d) => timeAtTrack(a, d)} highlight={wayFocus} wayAt={(d) => wayLabelAt(a.points, a.cum, d)} />
           </div>
         )}
         <KeyStats t={t} />

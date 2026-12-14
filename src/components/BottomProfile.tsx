@@ -5,7 +5,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { useSelectedAnalysis, useModel, analysisOf, useViewTiming, useSummitForecast } from '../hooks';
 import { freezingAt } from '../services/weather';
 import { planPoints } from '../services/planner';
-import { predict, timeAtDistance } from '../lib/model';
+import { timeAtDistance } from '../lib/model';
+import { predictPlan, restMarkers } from '../lib/pauses';
 import { MARKER_TYPES } from '../services/db';
 import { km, meters, clock } from '../lib/format';
 import { ElevationProfile } from './ElevationProfile';
@@ -22,7 +23,8 @@ export function BottomProfile() {
   const model = useModel(s.plan.activity);
   const isPlan = s.tab === 'plan' && !!planA;
   const a = isPlan ? planA : sel;
-  const pred = useMemo(() => (isPlan && planA ? predict(model, planA.segments, s.plan.condition, s.plan.buffer) : null), [isPlan, planA, model, s.plan.condition, s.plan.buffer]);
+  const planMarkers = s.plan.savedId ? s.tracks.find((t) => t.id === s.plan.savedId)?.markers : undefined;
+  const pred = useMemo(() => (isPlan && planA ? predictPlan(model, planA, s.plan.condition, s.plan, planMarkers) : null), [isPlan, planA, model, s.plan.condition, s.plan.buffer, s.plan.pauseRatio, s.plan.rests, planMarkers]); // eslint-disable-line react-hooks/exhaustive-deps
   const viewTiming = useViewTiming();
   const fc = useSummitForecast(isPlan ? planA : null);
   if (!a) return null;
@@ -39,7 +41,10 @@ export function BottomProfile() {
     }
   }
   const track = s.tracks.find((t) => t.id === s.selectedId);
-  const markers = !isPlan ? (s.shared && s.path.startsWith('/s/') ? s.shared.share?.markers ?? [] : track?.markers ?? []).map((m) => ({ d: m.d, color: MARKER_TYPES[m.type].color, label: m.note || MARKER_TYPES[m.type].label })) : [];
+  const markers = [
+    ...(!isPlan ? (s.shared && s.path.startsWith('/s/') ? s.shared.share?.markers ?? [] : track?.markers ?? []).map((m) => ({ d: m.d, color: MARKER_TYPES[m.type].color, label: m.note || MARKER_TYPES[m.type].label })) : []),
+    ...restMarkers(pred ? pred.rests : viewTiming?.rests ?? [], MARKER_TYPES.pause.color),
+  ];
   const title = isPlan ? s.plan.name : track?.name ?? s.shared?.share?.name ?? 'Tour';
 
   const pick = (d: number) => {

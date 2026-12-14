@@ -6,6 +6,7 @@ import { dateLong, km, meters } from '../lib/format';
 import { MARKER_TYPES, joinAsEditor } from '../services/db';
 import { friendlyError } from '../lib/net';
 import { importRoute } from '../services/planner';
+import { restMarkers } from '../lib/pauses';
 import { useSelectedAnalysis, useIsMobile, useViewTiming } from '../hooks';
 import { PlanDayCard, PlanFacts } from './PlanDay';
 import { localDateString } from '../lib/sun';
@@ -109,7 +110,7 @@ export function SharedPanel() {
         { icon: <Download />, label: 'Export', onClick: () => s.openDialog({ type: 'export', source: 'share' }) },
         { icon: <Route />, label: 'Selbst planen', onClick: () => { const pts = sh.points.map((p) => ({ ...p, t: null })); s.navigate('/'); s.setShared(null); s.setTab('plan'); s.resetPlan(); void importRoute(pts, t.name); } },
       ]} />
-      {mobile && a && <div className="card panel-profile" style={{ padding: 6 }}><ElevationProfile graded points={a.points} cum={a.cum} ele={a.ele} hoverD={s.hoverD} onHover={s.setHoverD} ticks={timing?.ticks} timeAt={timing ? timing.timeAt : (d) => timeAtTrack(a, d)} markers={t.markers.map((m) => ({ d: m.d, color: MARKER_TYPES[m.type].color, label: m.note }))} highlight={wayFocus} wayAt={(d) => wayLabelAt(a.points, a.cum, d)} /></div>}
+      {mobile && a && <div className="card panel-profile" style={{ padding: 6 }}><ElevationProfile graded points={a.points} cum={a.cum} ele={a.ele} hoverD={s.hoverD} onHover={s.setHoverD} ticks={timing?.ticks} timeAt={timing ? timing.timeAt : (d) => timeAtTrack(a, d)} markers={[...t.markers.map((m) => ({ d: m.d, color: MARKER_TYPES[m.type].color, label: m.note })), ...restMarkers(timing?.rests ?? [], MARKER_TYPES.pause.color)]} highlight={wayFocus} wayAt={(d) => wayLabelAt(a.points, a.cum, d)} /></div>}
       <StatsGrid t={t} />
       {t.kind === 'plan' && <PlanFacts t={t} timing={timing} />}
       <SlopeLegend />

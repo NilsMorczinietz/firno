@@ -6,6 +6,7 @@ import type { AvalancheReport, RegionBulletin } from '../services/avalanche';
 import type { SatMode, SatDate } from '../services/satellite';
 import type { WxLayer, WxCaps } from '../services/dwdmaps';
 import type { AvoidSpot, RoutingMode } from '../services/places';
+import type { PlanRest } from '../lib/pauses';
 import { localDateString } from '../lib/sun';
 import { initialUrl } from '../lib/urlState';
 
@@ -65,6 +66,10 @@ export interface PlanState {
   condition: Condition;
   activity: Activity;
   buffer: number;
+  /** share of short stops set by hand; null = learned from the own tours */
+  pauseRatio: number | null;
+  /** planned rests (summit, hut …) */
+  rests: PlanRest[];
   drawing: boolean;
   busy: boolean;
   error: string | null;
@@ -113,7 +118,7 @@ export function defaultBasemap(theme?: Theme): Basemap {
 }
 
 function emptyPlan(): PlanState {
-  return { name: 'Neue Tour', nameAuto: true, waypoints: [], legs: [], free: [], snap: true, routing: 'winter', avoid: [], imported: null, date: localDateString(), startTime: '08:30', condition: 'winterweg', activity: 'wandern', buffer: 1, drawing: false, busy: false, error: null, savedId: null, savedOwner: null, dirty: false };
+  return { name: 'Neue Tour', nameAuto: true, waypoints: [], legs: [], free: [], snap: true, routing: 'winter', avoid: [], imported: null, date: localDateString(), startTime: '08:30', condition: 'winterweg', activity: 'wandern', buffer: 1, pauseRatio: null, rests: [], drawing: false, busy: false, error: null, savedId: null, savedOwner: null, dirty: false };
 }
 
 interface AppState {
@@ -165,7 +170,7 @@ interface AppState {
 
 // ---------- Survive a reload: plan in progress (localStorage) and the phone sheet stop (sessionStorage) ----------
 const DRAFT_KEY = 'firno:planDraft';
-const DRAFT_FIELDS = ['name', 'nameAuto', 'waypoints', 'legs', 'free', 'snap', 'routing', 'avoid', 'imported', 'date', 'startTime', 'condition', 'activity', 'buffer', 'savedId', 'savedOwner', 'dirty'] as const;
+const DRAFT_FIELDS = ['name', 'nameAuto', 'waypoints', 'legs', 'free', 'snap', 'routing', 'avoid', 'imported', 'date', 'startTime', 'condition', 'activity', 'buffer', 'pauseRatio', 'rests', 'savedId', 'savedOwner', 'dirty'] as const;
 function loadDraft(): PlanState | null {
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as Partial<PlanState> | null;

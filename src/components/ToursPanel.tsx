@@ -44,7 +44,7 @@ function ModelSection() {
         <span style={{ flex: 1 }}>{m.nTracks === 0 ? 'Noch keine Touren mit Zeitstempel. Prognosen nutzen die DAV-Formel.' : <>Aus {m.nTracks} {m.nTracks === 1 ? 'Tour' : 'Touren'} gelernt.</>}</span>
         <InfoTip label="Wie funktioniert die Zeitprognose?">
           <p>Grundlage ist die DAV-Gehzeitformel (DIN 33466): 4 km/h in der Ebene, 300 Hm/h bergauf, 500 Hm/h bergab.</p>
-          <p>firno vergleicht jeden 100-m-Abschnitt deiner Touren mit der Formel, getrennt nach Steigung und Bedingung (schneefrei, Winterweg, Tiefschnee). Pausen werden erkannt und separat gelernt.</p>
+          <p>firno vergleicht jeden 100-m-Abschnitt deiner Touren mit der Formel, getrennt nach Steigung und Bedingung (schneefrei, Winterweg, Tiefschnee). Pausen werden erkannt und separat gelernt: kurze Stopps und Rasten ab 10 Minuten getrennt. Rasten kannst du beim Planen mit Ort und Dauer einplanen.</p>
           <p>Die Genauigkeit wird ehrlich gemessen: Jede Tour wird mit den übrigen vorhergesagt und mit deiner echten Zeit verglichen.</p>
         </InfoTip>
       </p>
@@ -52,7 +52,7 @@ function ModelSection() {
         <>
           <div className="stats" style={{ marginTop: 10, gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
             <div className="stat"><b>{m.sigmaFromData ? `±${acc} %` : '–'}</b><span>Genauigkeit</span></div>
-            <div className="stat"><b>{pct(m.pauseRatio)}</b><span>Pausenanteil</span></div>
+            <div className="stat" title={`Alle Pausen ${pct(m.pauseRatio)} der Gehzeit, davon kurze Stopps ${pct(m.shortPauseRatio)}`}><b>{pct(m.pauseRatio)}</b><span>Pausen ({pct(m.shortPauseRatio)} kurz)</span></div>
             <div className="stat"><b>{CONDITIONS.filter((c) => m.condCount[c.id] > 0).length}/3</b><span>Bedingungen</span></div>
           </div>
           <button type="button" className="btn ghost sm" style={{ marginTop: 8 }} aria-expanded={open} onClick={() => setOpen(!open)}>

@@ -243,7 +243,7 @@ export async function openSavedPlan(t: TrackDoc, points: TrackPoint[]) {
   const routing = ROUTING_MODES.find((r) => r === t.plan?.profile) ?? 'hiking-mountain';
   const base = {
     name: t.name, nameAuto: false, date: t.date, condition: t.condition, activity: t.activity, routing, avoid: t.plan?.avoid ?? [],
-    startTime: t.plan?.startTime ?? s.plan.startTime, buffer: t.plan?.buffer ?? 1,
+    startTime: t.plan?.startTime ?? s.plan.startTime, buffer: t.plan?.buffer ?? 1, pauseRatio: t.plan?.pauseRatio ?? null, rests: t.plan?.rests ?? [],
     savedId: t.id, savedOwner: t.ownerUid && t.ownerUid !== s.user?.uid ? t.ownerUid : null, dirty: false, drawing: false, error: null,
   };
   const filled = await withEle(points).catch(() => points);
