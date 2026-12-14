@@ -330,7 +330,7 @@ export function buildStyle({ theme: uiTheme, basemap, contourUrl, relief3d = fal
       'pistes-ext': { type: 'raster', tiles: ['ext://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png'], tileSize: 256, minzoom: 9, maxzoom: 18, attribution: 'Pisten außerhalb des Allgäus: <a href="https://www.opensnowmap.org" target="_blank" rel="noopener">OpenSnowMap</a> (CC BY-SA)' },
       'contours-pre': { type: 'vector', tiles: [`${location.origin}/data/contours/{z}/{x}/{y}.pbf`], minzoom: 10, maxzoom: 13, bounds: CORE_BOUNDS },
       pistes: { type: 'vector', tiles: [`${location.origin}/data/pistes/{z}/{x}/{y}.pbf`], minzoom: 10, maxzoom: 13, bounds: CORE_BOUNDS, attribution: 'Pisten: © OpenStreetMap-Mitwirkende' },
-      avalanche: { ...empty, attribution: 'Lawinenlage: <a href="https://lawinenwarndienst.bayern.de/" target="_blank" rel="noopener">Lawinenwarndienst Bayern</a>, LWD Tirol, LWZ Vorarlberg (EAWS)' },
+      avalanche: { ...empty, attribution: 'Lawinenlage: <a href="https://lawinenwarndienst.bayern.de/" target="_blank" rel="noopener">Lawinenwarndienst Bayern</a>, LWD Tirol, LWZ Vorarlberg (EAWS), <a href="https://www.slf.ch" target="_blank" rel="noopener">SLF</a> (CC BY 4.0)' },
       emergency: empty, stations: empty, incidents: empty, profiles: empty, webcams: empty, webcamcone: empty, mytracks: empty, plan: empty, selected: { ...empty, lineMetrics: true }, markers: empty, timeticks: empty, routerisk: empty, routeways: empty, endpoints: empty, hover: empty, inspect: empty,
     },
     sky: {

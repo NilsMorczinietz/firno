@@ -2,7 +2,7 @@ import { ExternalLink } from 'lucide-react';
 import { Modal, Alert, DangerBadge, InfoTip, AspectRose } from '../ui';
 import { useApp } from '../../store/app';
 import { ASPECT_DE } from '../../lib/risk';
-import { DANGER, PROBLEMS, PROVIDERS, bulletinFor, elevationText, periodText, type RegionBulletin } from '../../services/avalanche';
+import { DANGER, PROBLEMS, PROVIDERS, SLF_FEEDBACK, bulletinFor, elevationText, periodText, type RegionBulletin } from '../../services/avalanche';
 import { dateLong, clock } from '../../lib/format';
 
 /** Splits English bulletin texts into paragraphs (HTML-free). */
@@ -81,7 +81,7 @@ export function AvalancheDialog({ regionId, bulletin }: { regionId: string; bull
         </div>
       )}
       <Alert kind="info">Der Lagebericht ersetzt keine eigene Beurteilung vor Ort. Maßgeblich ist immer der Originalbericht des Lawinenwarndienstes.</Alert>
-      {prov && <p className="small muted" style={{ margin: '8px 0 0' }}>Quelle: {prov.credit ?? prov.name}{prov.license ? `, ${prov.license}` : ''}{prov === PROVIDERS.CH ? '' : `, abgerufen über ${prov.via ?? 'avalanche.report'}`}. Texte unverändert übernommen, Darstellung von firno aufbereitet.</p>}
+      {prov && <p className="small muted" style={{ margin: '8px 0 0' }}>Quelle: {prov.credit ?? prov.name}{prov.license ? `, ${prov.license}` : ''}{prov === PROVIDERS.CH ? '' : `, abgerufen über ${prov.via ?? 'avalanche.report'}`}. Texte unverändert übernommen, Darstellung von firno aufbereitet.{prov === PROVIDERS.CH && <> Beobachtungen aus dem Gelände helfen dem SLF: <a href={SLF_FEEDBACK} target="_blank" rel="noopener noreferrer">Rückmeldung an das SLF</a>.</>}</p>}
     </Modal>
   );
 }

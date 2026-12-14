@@ -34,7 +34,9 @@ export const PROBLEMS: Record<string, { label: string; help: string }> = {
  *  (CC BY 4.0, credit „Land Salzburg, Lawinenwarndienst Salzburg“). Bavaria: permission of the Lawinenwarnzentrale
  *  (12.12.2026) under its reuse notes (lawinenwarndienst.bayern.de/presse/#caaml): credit „Lawinenwarndienst Bayern“ with a
  *  link to its site. The other services' bulletins are aggregated on avalanche.report without a licence; rights stay with
- *  the service. `via`: where the current bulletin is fetched (default avalanche.report). */
+ *  the service. Switzerland: SLF data service terms (slf.ch/de/services-und-produkte/slf-datenservice, checked 14.12.2026):
+ *  CC BY 4.0 with a clearly visible link to www.slf.ch; the SLF also asks apps to link its field feedback tool
+ *  (SLF_FEEDBACK). `via`: where the current bulletin is fetched (default avalanche.report). */
 export const PROVIDERS: Record<string, { name: string; url: string; credit?: string; license?: string; via?: string }> = {
   'DE-BY': { name: 'Lawinenwarndienst Bayern', url: 'https://lawinenwarndienst.bayern.de/', credit: 'Lawinenwarndienst Bayern', via: 'lawinenwarndienst.bayern.de' },
   'AT-02': { name: 'Lawinenwarndienst Kärnten', url: 'https://lawinenwarndienst.ktn.gv.at/', credit: 'Lawinenwarndienst Kärnten, Amt der Kärntner Landesregierung', license: 'CC BY 4.0' },
@@ -44,9 +46,11 @@ export const PROVIDERS: Record<string, { name: string; url: string; credit?: str
   'AT-06': { name: 'Lawinenwarndienst Steiermark', url: 'https://www.lawine-steiermark.at/' },
   'AT-07': { name: 'Lawinenwarndienst Tirol', url: 'https://lawinen.report/', credit: 'Lawinenwarndienst des Landes Tirol', license: 'CC BY 4.0' },
   'AT-08': { name: 'Lawinenwarndienst Vorarlberg', url: 'https://warndienste.cnv.at/dibos/lawine/index.html' },
-  'CH': { name: 'WSL-Institut für Schnee- und Lawinenforschung SLF', url: 'https://www.slf.ch/de/lawinenbulletin-und-schneesituation/' },
+  'CH': { name: 'WSL-Institut für Schnee- und Lawinenforschung SLF', url: 'https://www.slf.ch/de/lawinenbulletin-und-schneesituation/', credit: 'WSL-Institut für Schnee- und Lawinenforschung SLF', license: 'CC BY 4.0' },
   'IT-32-BZ': { name: 'Lawinenwarndienst Südtirol', url: 'https://lawinen.report/', credit: 'Lawinenwarndienst der Autonomen Provinz Bozen', license: 'CC BY 4.0' },
 };
+/** SLF's public feedback tool for observations from the field (the SLF asks data users to link it). */
+export const SLF_FEEDBACK = 'https://pro.slf.ch/reply/public/#/';
 /** Service for a region ID (AT-07-14-01 → AT-07, CH-2224 → CH, IT-32-BZ-01-02 → IT-32-BZ). */
 export function providerOf(regionId: string): string {
   if (regionId.startsWith('CH')) return 'CH';

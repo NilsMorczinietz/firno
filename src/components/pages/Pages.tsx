@@ -262,7 +262,7 @@ const SOURCES: [string, string, string, string][] = [
   ['Lawinenlageberichte Tirol, Südtirol, Kärnten', 'Lawinenwarndienst des Landes Tirol, Lawinenwarndienst der Autonomen Provinz Bozen, Lawinenwarndienst Kärnten (Amt der Kärntner Landesregierung), über lawinen.report', 'CC BY 4.0', 'https://avalanche.report/more/open-data'],
   ['Lawinenbericht Salzburg', 'Land Salzburg, Lawinenwarndienst Salzburg, über avalanche.report', 'CC BY 4.0', 'https://lawine.salzburg.at/impressum'],
   ['Lawinenlageberichte Steiermark, Ober- und Niederösterreich, Vorarlberg', 'die jeweiligen Lawinenwarndienste (EAWS), abgerufen über avalanche.report', 'Rechte bei den Lawinenwarndiensten', 'https://www.avalanches.org'],
-  ['Lawinenbulletin Schweiz', 'WSL-Institut für Schnee- und Lawinenforschung SLF', 'frei, Quellenangabe', 'https://www.slf.ch'],
+  ['Lawinenbulletin Schweiz', 'WSL-Institut für Schnee- und Lawinenforschung SLF, direkt vom SLF-Datenservice', 'CC BY 4.0', 'https://www.slf.ch'],
   ['Schneestationen', 'Lawinenwarndienste (Euregio, Kärnten) und weitere Betreiber, über lawinen.report', 'CC BY 4.0 für Stationen der Lawinenwarndienste, sonst Rechte beim Betreiber', 'https://avalanche.report/more/open-data'],
   ['Messstationen Österreich', 'GeoSphere Austria, Data Hub (TAWES)', 'CC BY 4.0', 'https://data.hub.geosphere.at'],
   ['Lawinenstriche Bayern', 'Datenquelle: Bayerisches Landesamt für Umwelt, www.lfu.bayern.de (Lawinenkataster, von firno vereinfacht und in Kacheln umgerechnet)', 'CC BY 4.0', 'https://www.lfu.bayern.de/umweltdaten/geodatendienste/index_detail.htm?id=799b93a0-e137-43d7-8b59-aebae11d43a4&profil=Download'],
