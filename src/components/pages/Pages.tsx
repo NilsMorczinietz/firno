@@ -258,7 +258,7 @@ const SOURCES: [string, string, string, string][] = [
   ['Wetterwarnungen Deutschland', 'Deutscher Wetterdienst via Bright Sky', 'DWD-Nutzungsbedingungen', 'https://brightsky.dev'],
   ['Wetterwarnungen Österreich', 'GeoSphere Austria', 'CC BY 4.0', 'https://warnungen.zamg.at'],
   ['Wetterwarnungen Schweiz/Liechtenstein', 'MeteoSchweiz via EUMETNET MeteoAlarm', 'CC BY 4.0 (MeteoAlarm-Bedingungen)', 'https://www.meteoalarm.org'],
-  ['Lawinenlagebericht Bayern', 'Lawinenwarnzentrale im Bayerischen Landesamt für Umwelt (abgerufen über avalanche.report)', '© Lawinenwarnzentrale Bayern', 'https://lawinenwarndienst.bayern.de/impressum/'],
+  ['Lawinenlagebericht Bayern', 'Lawinenwarndienst Bayern (Lawinenwarnzentrale im Bayerischen Landesamt für Umwelt), CAAML-Daten von lawinenwarndienst.bayern.de, für frühere Tage über avalanche.report', 'mit Einwilligung der Lawinenwarnzentrale, nach deren Hinweisen zur Weiterverarbeitung', 'https://lawinenwarndienst.bayern.de/'],
   ['Lawinenlageberichte Tirol, Südtirol, Kärnten', 'Lawinenwarndienst des Landes Tirol, Lawinenwarndienst der Autonomen Provinz Bozen, Lawinenwarndienst Kärnten (Amt der Kärntner Landesregierung), über lawinen.report', 'CC BY 4.0', 'https://avalanche.report/more/open-data'],
   ['Lawinenbericht Salzburg', 'Land Salzburg, Lawinenwarndienst Salzburg, über avalanche.report', 'CC BY 4.0', 'https://lawine.salzburg.at/impressum'],
   ['Lawinenlageberichte Steiermark, Ober- und Niederösterreich, Vorarlberg', 'die jeweiligen Lawinenwarndienste (EAWS), abgerufen über avalanche.report', 'Rechte bei den Lawinenwarndiensten', 'https://www.avalanches.org'],

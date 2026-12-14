@@ -1,6 +1,7 @@
 // Avalanche bulletins (EAWS/CAAML v6) for Bavaria, Austria, Switzerland and South Tyrol.
-// Sources: static.avalanche.report (all EAWS services, one file per service and day) and for Switzerland the SLF directly
-// (aws.slf.ch – German and ~70 KB instead of 4.5 MB English with embedded geometries on avalanche.report).
+// Sources: static.avalanche.report (all EAWS services, one file per service and day), for Switzerland the SLF directly
+// (aws.slf.ch – German and ~70 KB instead of 4.5 MB English with embedded geometries on avalanche.report) and for
+// Bavaria the warning service's own file (the data path it names in its reuse notes; same content, half the size).
 
 import { getJSON, NetError } from '../lib/net';
 import { treelineFor } from '../lib/treeline';
@@ -30,10 +31,12 @@ export const PROBLEMS: Record<string, { label: string; help: string }> = {
 
 /** Warning services. `credit`/`license` only where an open licence is published: lawinen.report open data
  *  (CC BY 4.0 for Tyrol, South Tyrol, Trentino and Carinthia, credit text as recommended there) and Salzburg's own imprint
- *  (CC BY 4.0, credit „Land Salzburg, Lawinenwarndienst Salzburg“). The other services'
- *  bulletins are aggregated on avalanche.report without a licence; rights stay with the service. */
-export const PROVIDERS: Record<string, { name: string; url: string; credit?: string; license?: string }> = {
-  'DE-BY': { name: 'Lawinenwarndienst Bayern', url: 'https://www.lawinenwarndienst.bayern.de/' },
+ *  (CC BY 4.0, credit „Land Salzburg, Lawinenwarndienst Salzburg“). Bavaria: permission of the Lawinenwarnzentrale
+ *  (12.12.2026) under its reuse notes (lawinenwarndienst.bayern.de/presse/#caaml): credit „Lawinenwarndienst Bayern“ with a
+ *  link to its site. The other services' bulletins are aggregated on avalanche.report without a licence; rights stay with
+ *  the service. `via`: where the current bulletin is fetched (default avalanche.report). */
+export const PROVIDERS: Record<string, { name: string; url: string; credit?: string; license?: string; via?: string }> = {
+  'DE-BY': { name: 'Lawinenwarndienst Bayern', url: 'https://lawinenwarndienst.bayern.de/', credit: 'Lawinenwarndienst Bayern', via: 'lawinenwarndienst.bayern.de' },
   'AT-02': { name: 'Lawinenwarndienst Kärnten', url: 'https://lawinenwarndienst.ktn.gv.at/', credit: 'Lawinenwarndienst Kärnten, Amt der Kärntner Landesregierung', license: 'CC BY 4.0' },
   'AT-03': { name: 'Lawinenwarndienst Niederösterreich', url: 'https://www.lawinenwarndienst-niederoesterreich.at/' },
   'AT-04': { name: 'Lawinenwarndienst Oberösterreich', url: 'https://www.land-oberoesterreich.gv.at/lawinenwarndienst.htm' },
@@ -116,6 +119,9 @@ function parse(raw: { bulletins: RawBulletin[]; customData?: { ALBINA?: { genera
   return out;
 }
 
+/** Bavaria's current bulletin, published by the Lawinenwarnzentrale itself (CORS open, German, CAAML v6 JSON) */
+const BY_LATEST = 'https://static.de-by.lawinen-warnung.eu/bulletins/latest/DE-BY_de_CAAMLv6.json';
+
 // Bulletins known to be missing (service out of season, next day not yet published) – remembered for 30 min in this
 // browser tab, so every start doesn't repeat the same 404s
 const MISSING_KEY = 'firno:aval-missing', MISSING_TTL = 30 * 60_000;
@@ -149,6 +155,14 @@ export async function loadAvalancheReport(date?: string, providers: string[] = O
       try {
         const raw = await getJSON<Raw>('https://aws.slf.ch/api/bulletin/caaml/de/json', { ttl: 15 * 60_000, source: PROVIDERS.CH.name });
         return { prov, raw: raw as Raw | null, d: null as string | null };
+      } catch { /* fall back to avalanche.report */ }
+    }
+    if (prov === 'DE-BY' && !date) { // Bavaria's own file: always the latest bulletin; use it if it is one of the candidate days
+      try {
+        const raw = await getJSON<Raw>(BY_LATEST, { ttl: 15 * 60_000, source: PROVIDERS['DE-BY'].name });
+        const end = raw.bulletins?.[0]?.validTime?.endTime;
+        const d = end ? localDate(new Date(Date.parse(end) - 1)) : null;
+        if (d && dates.includes(d)) return { prov, raw: raw as Raw | null, d };
       } catch { /* fall back to avalanche.report */ }
     }
     for (const d of dates) {
