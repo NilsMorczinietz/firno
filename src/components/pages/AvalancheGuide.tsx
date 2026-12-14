@@ -4,6 +4,7 @@
 // W. Munter; sources at the end. Diagrams are inline SVG using theme colours (light and dark mode).
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import type { RefKey } from './helpRefs';
 
 const EAWS = ['#ccff66', '#ffff00', '#ff9900', '#ff0000', '#a00000'];
 const RED = '#d6203c', ORANGE = '#f5a623';
@@ -308,8 +309,8 @@ const SOURCES: [string, string, string][] = [
   ['Falk, Brugger & Adler-Kastner (1994): Avalanche survival chances', 'https://www.nature.com/articles/368021a0', 'Überlebenskurve Verschütteter'],
 ];
 
-/** Chapter sections: title, search keywords, content. */
-export const AVALANCHE_SECTIONS: [string, string, ReactNode][] = [
+/** Chapter sections: title, search keywords, content, references shown under the section (helpRefs.tsx). */
+export const AVALANCHE_SECTIONS: [string, string, ReactNode, RefKey[]?][] = [
   ['Gefahrenstufen 1–5: was sie bedeuten', 'stufe skala gering mäßig erheblich groß sehr groß eaws', <>
     <div className="table-wrap" style={{ margin: '4px 0 8px' }}>
       <table>
@@ -324,38 +325,38 @@ export const AVALANCHE_SECTIONS: [string, string, ReactNode][] = [
       </table>
     </div>
     <p>Die Skala ist nicht linear: Nach Munter verdoppelt sich das Gefahrenpotenzial etwa von Stufe zu Stufe. Die meisten tödlichen Unfälle passieren bei <b>Stufe 3</b> (rund die Hälfte) und <b>Stufe 2</b> (rund ein Drittel), nicht bei 4 oder 5, weil dann kaum jemand unterwegs ist. „Erheblich“ klingt harmlos, ist es aber nicht.</p>
-  </>],
+  </>, ['eawsScale', 'slfLevels', 'munter']],
   ['Reduktionsmethode: welche Hänge meiden?', 'reduktionsmethode munter grenzneigung stop or go meiden', <>
     <ReductionChart />
     <p>Maßgeblich ist die <b>steilste Stelle des Hangs</b> (etwa 20 × 20 m), nicht die Spur. Bei Stufe 2 zählt die steilste Hangpartie, bei Stufe 3 der ganze Hang, bei Stufe 4 auch das Gelände darüber und der Auslauf. firno misst deshalb den steilsten Punkt im Umkreis von 20 m um jeden Routenpunkt und prüft ab Stufe 3 zusätzlich die Auslaufbereiche.</p>
     <SlopeTable />
-  </>],
+  </>, ['munter', 'oeav', 'whiteRisk']],
   ['Exposition, Höhe und Kernzonen', 'exposition kernzone himmelsrichtung höhe schattenhang', <>
     <AspectRose />
     <p>Lawinenprobleme betreffen selten alle Hänge gleich: Triebschnee liegt im Lee, Altschnee oft in kalten Schattenhängen, Nassschnee zuerst in sonnigen, tiefen Lagen. Die Stufe im Bericht gilt dort, wo Exposition <b>und</b> Höhe zu einem genannten Lawinenproblem passen (Kernzone). Für Hänge außerhalb rechnen der Lawinen-Check und der Routen-Check (wie die Grafische Reduktionsmethode des SLF) mit einer Stufe weniger. Nennt der Bericht für eine Höhenlage gar kein Problem, gilt seine Stufe dort unverändert. Nicht vergessen: Auch außerhalb der Kernzone ist man nicht sicher, nur weniger gefährdet.</p>
-  </>],
+  </>, ['slfBulletin', 'eawsProblems']],
   ['Wie entsteht ein Schneebrett?', 'schneebrett schwachschicht entstehung auslöser bruch', <>
     <SlabDiagram />
     <p>Schneebretter verursachen die allermeisten Lawinentoten. In rund <b>9 von 10 Unfällen</b> lösen die Verschütteten oder ihre Begleiter die Lawine selbst aus, nicht der Zufall. Je mehr Gewicht auf einmal (Gruppe ohne Abstände, Sturz, Sprung), desto eher bricht die Schwachschicht. Bei Altschneeproblemen kann der Bruch auch aus flachem Gelände in einen Steilhang laufen (<b>Fernauslösung</b>).</p>
-  </>],
+  </>, ['slfTypes', 'slfKnowledge', 'whiteRisk']],
   ['Neuschnee auf Altschnee', 'neuschnee altschnee bindung oberflächenreif kritische neuschneemenge setzen', <>
     <p>Wie gut sich Neuschnee mit der alten Oberfläche verbindet, hängt von ihr ab: <b>Oberflächenreif</b>, harte Krusten, eingeschneiter Graupel und <b>kantige, aufbauend umgewandelte Kristalle</b> (nach langen, kalten Schönwetterphasen mit wenig Schnee) sind schlechte Unterlagen und bleiben oft wochenlang Schwachschichten. Warmer Schneefall auf feuchte Oberfläche bindet besser.</p>
     <p>Neuschnee setzt und festigt sich meist in <b>2–3 Tagen</b>, bei Kälte langsamer, um 0 °C schneller. Als Faustregel gilt die <b>kritische Neuschneemenge</b> (Summe über bis zu 3 Tage): 10–20 cm bei ungünstigen Bedingungen (Wind, Kälte unter −8 °C, schlechte Altschneeoberfläche), 20–30 cm bei mittleren, 30–50 cm bei günstigen. Wird sie erreicht, herrscht mindestens Stufe 3. Am <b>ersten schönen Tag nach Neuschnee</b> passieren besonders viele Unfälle. firno weist darauf hin.</p>
-  </>],
+  </>, ['munter', 'slfKnowledge']],
   ['Wind und Triebschnee', 'wind triebschnee lee luv wechte verfrachtung', <>
     <WindDiagram />
     <p>Triebschnee entsteht auch ohne Schneefall, wenn Wind Altschnee verfrachtet. Frische Pakete sind hell, kissenförmig, oft mit Rippeln, und brechen bei Belastung (Risse!). Sie sind besonders in den ersten 2–3 Tagen störanfällig. firno schätzt aus dem Wind der 72 Stunden vor dem Start, welche Expositionen im Lee liegen, und prüft, ob die Route dort Hänge über 30° quert.</p>
-  </>],
+  </>, ['eawsProblems', 'slfKnowledge']],
   ['Sonne, Wärme, Regen und Tageszeit', 'sonne wärme erwärmung regen tageszeit nassschnee firn licht nachmittag', <>
     <DayCurve />
     <p><b>Erwärmung</b> ist kurzfristig ungünstig: Die erste starke Sonneneinstrahlung oder ein rascher Temperaturanstieg nach Schneefall (Föhn, Warmfront) lässt Lockerschnee abrutschen und kann Schneebretter auslösen, vor allem an Sonnenhängen um die Mittagszeit. Langfristig festigen Schmelzen am Tag und Gefrieren in klarer Nacht die Schneedecke (Firn). <b>Regen auf Schnee</b> schwächt sie sofort: Nass- und Gleitschneelawinen, auch spontan.</p>
     <p>Schattenhänge (Nord) bleiben lange kalt; Schwachschichten halten sich dort am längsten, deshalb liegen Altschneeprobleme oft dort. <b>Diffuses Licht</b> und schlechte Sicht machen Geländeformen und Triebschnee unsichtbar: Dann defensiver entscheiden. Viele Berichte unterscheiden Vor- und Nachmittag; firno bewertet jeden Hang mit der Stufe zur geplanten Durchgangszeit und berechnet Firn- und Nassschneezeiten aus Sonnenstand, Schatten umliegender Grate, Bewölkung und Temperatur.</p>
-  </>],
+  </>, ['eawsProblems', 'slfKnowledge', 'mitterer']],
   ['Wald, Untergrund und Fels', 'wald untergrund fels gras gleitschnee latschen 60 grad zu steil', <>
     <p><b>Dichter Wald</b> verhindert Schneebretter meist: Stämme stützen die Schneedecke, Äste fangen Schnee ab und stören ihren gleichmäßigen Aufbau. <b>Lichter Wald</b>, Lärchenwald (im Winter ohne Nadeln), Schneisen, Lichtungen und Waldränder schützen dagegen kaum. Große Lawinen von oben laufen auch durch Wald. firno erkennt dichten Wald an einer Baumhöhenkarte aus Satellitenbildern (Meta &amp; WRI, 10 m): mehr als die Hälfte der Fläche mit Bäumen über 5 m, auf etwa 25 m gemittelt. Das ist die Schwelle der Schweizer Schutzwald-Wegleitung (NaiS). Lichter Wald, Lücken, Schneisen und Latschen zählen wie offenes Gelände. Zu steile Hänge in dichtem Wald zeigt firno blasser und meldet sie getrennt. „Unkritisch“ macht der Wald sie nie. Anrissgebiete im Wald zählen im Auslaufmodell nur für große Lawinen; kleinere Lawinen bremst dichter Wald im Auslauf (wie ein um etwa 5° steilerer Pauschalwinkel), große laufen ungebremst durch.</p>
     <p><b>Untergrund:</b> Auf glattem Grund (langes Gras, Felsplatten) kann die ganze Schneedecke abgleiten (Gleitschnee, „Fischmäuler“). Grobe Blöcke, Latschen und Sträucher verankern eine dünne Schneedecke, aber um sie herum wandelt sich der Schnee oft kantig um: schwache Stellen, an denen Brüche starten. Nennt der Bericht ein Gleitschneeproblem, meldet der Tourencheck Stellen ab 28°, die laut OpenStreetMap auf Wiese oder Fels liegen (ohne Bäume und Latschen laut Baumhöhenkarte) und in dessen Expositionen und Höhen.</p>
     <p><b>Fels über etwa 60°</b> hält kaum Schnee, er rutscht laufend in kleinen Portionen ab. Solche Wände sind keine Schneebrett-Anrissgebiete, aber darunter sammelt sich Schnee in Rinnen und Kegeln, und es drohen Rutsche, Eis- und Steinschlag. firno zeichnet sie im Lawinen-Check grau und nimmt sie aus der Hangneigung der Route heraus.</p>
-  </>],
+  </>, ['nais', 'canopy', 'osm']],
   ['Die fünf Lawinenprobleme', 'lawinenprobleme neuschnee triebschnee altschnee nassschnee gleitschnee', <>
     <ul>
       <li><b>Neuschnee:</b> während und 1–3 Tage nach Schneefall, alle Expositionen möglich. Leicht auslösbar, Lage gut erkennbar.</li>
@@ -365,12 +366,12 @@ export const AVALANCHE_SECTIONS: [string, string, ReactNode][] = [
       <li><b>Gleitschnee:</b> auf glattem Grund, zu jeder Tageszeit, kaum durch Personen auslösbar. Nicht unter Gleitrissen aufhalten.</li>
     </ul>
     <p>Der Routen-Check listet die Probleme des Berichts und zeigt, wo die Route ihre Expositionen und Höhen über 30° quert.</p>
-  </>],
+  </>, ['eawsProblems']],
   ['Auslauf: auch flaches Gelände kann gefährlich sein', 'auslauf alpha winkel pauschalgefälle geländefalle graben', <>
     <AlphaDiagram />
     <p>firno berechnet den Auslauf ab wirksamer Stufe 3 von jedem kritischen Hang (30–60°) talwärts entlang des Geländes: rot schraffiert bis α 28°, orange bis 22°. Rücken und Gegenhänge bremsen die Bahn. Nicht modelliert sind die Bremswirkung des Waldes, die Schneemenge und die tatsächliche Lawinengröße.</p>
     <p>Die Ebene <b>Lawinengelände</b> zeigt dasselbe unabhängig vom Bericht: jeden offenen 30–60°-Hang als mögliches Anrissgebiet und, wohin Lawinen von dort laufen können (blau). So siehst du auch bei Stufe 1 oder ohne Bericht, wo du dich im Lawinengelände bewegst. Ob es heute gefährlich ist, zeigt der Lawinen-Check darüber.</p>
-  </>],
+  </>, ['flowPy', 'avaFrame']],
   ['Verbauungen und bekannte Lawinenstriche', 'verbauung lawinenverbauung stützverbau schneenetz lawinengalerie damm sprenganlage gazex lawinenstrich lawinenkataster gefahrenzonen roter gelber bereich', <>
     <p><b>Stützverbauungen</b> (Schneebrücken und -rechen aus Stahl oder Holz, Schneenetze) stehen fast immer genau dort, wo Lawinen <b>anreißen</b>. Sie wurden gebaut, weil dort schon Lawinen abgegangen sind. Sie halten die Schneedecke im verbauten Feld, aber <b>nicht</b> darüber, daneben oder bei großen Schneemengen. Im Verbau selbst drohen Absturz über die Werke, Aufspießen und Verschütten zwischen den Reihen.</p>
     <ul>
@@ -380,7 +381,7 @@ export const AVALANCHE_SECTIONS: [string, string, ReactNode][] = [
       <li><b>Lawinenstriche und Gefahrenzonen</b> aus den amtlichen Katastern (Wildbach- und Lawinenverbauung Österreich, LfU Bayern, Provinz Bozen) zeigen Bahnen, in denen Lawinen dokumentiert sind. Rote Zone: Lawinen mit großer Wucht; gelbe Zone: Lawinen geringerer Wirkung.</li>
     </ul>
     <p>firno zeigt diese Daten als Kartenebenen (Winter → „Verbauungen“, „Lawinenstriche (amtlich)“) und prüft Routen dagegen. Sie <b>machen einen Hang nie sicherer</b>: firno senkt keine Bewertung wegen einer Verbauung, sondern warnt nur zusätzlich. Die Daten sind <b>unvollständig</b>: Kataster erfassen vor allem Lawinen, die Siedlungen, Straßen oder Bahnen bedrohen, OpenStreetMap ist lückenhaft, und die Schweizer Daten (swissTLM3D) trennen nicht zwischen Lawinen- und Steinschlagschutz. Fehlt auf der Karte etwas, heißt das nicht, dass es dort keine Lawinen gibt.</p>
-  </>],
+  </>, ['wlv', 'lfu', 'bozen', 'osm']],
   ['Alarmzeichen vor Ort', 'alarmzeichen wumm risse frische lawinen gefahrenzeichen', <>
     <p>Jedes dieser Zeichen bedeutet: Die Schneedecke ist gerade instabil. Steilhänge meiden, umkehren ist keine Schande.</p>
     <ul>
@@ -390,7 +391,7 @@ export const AVALANCHE_SECTIONS: [string, string, ReactNode][] = [
       <li><b>Kritische Neuschneemenge</b> erreicht</li>
       <li><b>Starke Erwärmung</b> oder Regen auf Schnee; tiefes Einsinken im Nassschnee</li>
     </ul>
-  </>],
+  </>, ['slfKnowledge', 'whiteRisk']],
   ['Verhalten, Ausrüstung und Notfall', 'lvs sonde schaufel notfall verschüttet abstände rettung überleben', <>
     <SurvivalCurve />
     <ul>
@@ -399,7 +400,7 @@ export const AVALANCHE_SECTIONS: [string, string, ReactNode][] = [
       <li>Steilhänge möglichst nicht queren, sondern am Rand oder über Rücken gehen; Rinnen, Mulden und Geländefallen meiden.</li>
       <li>Im Notfall: Lawine beobachten, Verschwindepunkt merken, sofort suchen (LVS), Notruf <a href="tel:112">112</a> (Österreich <a href="tel:140">140</a>, Schweiz <a href="tel:1414">1414</a>).</li>
     </ul>
-  </>],
+  </>, ['falk', 'whiteRisk']],
   ['Was rechnet firno und was nicht?', 'firno modell grenzen berücksichtigt genauigkeit', <>
     <div className="table-wrap">
       <table>
@@ -423,7 +424,7 @@ export const AVALANCHE_SECTIONS: [string, string, ReactNode][] = [
       </table>
     </div>
     <p>firno ist eine <b>Planungshilfe</b>. Es ersetzt weder den amtlichen Lawinenbericht noch Ausbildung und die Beurteilung vor Ort.</p>
-  </>],
+  </>, ['sources']],
   ['Quellen und Weiterlesen', 'quellen literatur links slf eaws dav', <>
     <ul className="aval-src">
       {SOURCES.map(([t, u, d]) => <li key={u}><a href={u} target="_blank" rel="noopener noreferrer">{t}</a>: <span className="muted">{d}</span></li>)}

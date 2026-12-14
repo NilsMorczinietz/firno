@@ -46,7 +46,7 @@ const decode = (s) => s.replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").re
 const text = (html) => decode(html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<(br|\/p|\/li|\/tr|\/h\d|\/figcaption)\s*\/?>/g, ' ').replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
 /** Markdown of an HTML fragment: headings, paragraphs, lists, tables, links, bold. */
 function markdown(html) {
-  let s = html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<button[\s\S]*?<\/button>/g, '').replace(/<label[\s\S]*?<\/label>/g, '').replace(/<footer[\s\S]*?<\/footer>/g, '');
+  let s = html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<button[\s\S]*?<\/button>/g, (b) => (b.includes('Quellen') ? '<p>Quellen:</p>' : '')).replace(/<label[\s\S]*?<\/label>/g, '').replace(/<footer[\s\S]*?<\/footer>/g, '');
   s = s.replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g, (_, h, t) => `[${text(t)}](${h.startsWith('/') ? SITE + h : h})`);
   s = s.replace(/<\/?(b|strong)>/g, '**').replace(/<\/?i>/g, '*');
   s = s.replace(/<h1[^>]*>([\s\S]*?)<\/h1>/g, '\n# $1\n').replace(/<h2[^>]*>([\s\S]*?)<\/h2>/g, '\n## $1\n').replace(/<summary[^>]*>([\s\S]*?)<\/summary>/g, '\n### $1\n');
@@ -92,8 +92,8 @@ for (const [path, comp] of PAGES) {
     breadcrumb: { '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'firno', item: SITE + '/' }, { '@type': 'ListItem', position: 2, name: m.title.replace(/ \| firno$/, ''), item: SITE + path }] },
   })];
   if (path === '/hilfe') {
-    // Questions and answers (FAQ and the avalanche chapter) as FAQPage
-    const qa = [...body.matchAll(/<details[^>]*>\s*<summary[^>]*>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)].map((x) => ({ q: text(x[1]), a: text(x[2]) })).filter((x) => x.q && x.a);
+    // Questions and answers (FAQ and the avalanche chapter) as FAQPage; button labels dropped, the references kept
+    const qa = [...body.matchAll(/<details[^>]*>\s*<summary[^>]*>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)].map((x) => ({ q: text(x[1]), a: text(x[2].replace(/<button[\s\S]*?<\/button>/g, (b) => (b.includes('Quellen') ? ' Quellen: ' : ''))) })).filter((x) => x.q && x.a);
     if (qa.length < 10) throw new Error(`prerender: only ${qa.length} help entries found`);
     schema.push(ld({ '@context': 'https://schema.org', '@type': 'FAQPage', inLanguage: 'de', mainEntity: qa.map((x) => ({ '@type': 'Question', name: x.q, acceptedAnswer: { '@type': 'Answer', text: x.a } })) }));
   }

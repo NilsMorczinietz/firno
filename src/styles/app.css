@@ -1210,6 +1210,12 @@ a.scard, a.chipbtn { color: inherit; text-decoration: none; }
 .help-a { padding: 0 18px 16px; color: var(--ink-2); line-height: 1.62; }
 .help-a > p:first-child { margin-top: 0; }
 .help-a b { color: var(--ink); }
+.help-refs { margin-top: 6px; font-size: 13px; line-height: 1.55; }
+.help-refs ul { margin: 2px 0 6px; padding: 8px 12px 8px 30px; border-left: 2px solid var(--line); color: var(--ink-3); }
+.help-refs li + li { margin-top: 3px; }
+.help-refs-chev { transition: transform .15s; }
+.help-refs [aria-expanded="true"] .help-refs-chev { transform: rotate(180deg); }
+.help-refs + .help-link { margin-top: 0; }
 .help-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 4px 0; border: 0; background: none; color: var(--ink-3); font: inherit; font-size: 13px; cursor: pointer; }
 .help-link:hover { color: var(--accent); }
 .help mark { background: color-mix(in srgb, var(--sign) 65%, transparent); color: inherit; padding: 0 1px; }
