@@ -463,7 +463,7 @@ async function ensureLayerData() {
       const list = await loadProfiles();
       profiles.clear(); for (const p of list) profiles.set(p.id, p);
       setData('profiles', { type: 'FeatureCollection', features: list.map((p) => point(p.lon, p.lat, { id: p.id, age: ageDays(p.time), crit: p.critical ? 1 : 0, label: shortDay(p.time) })) });
-      if (!list.length) toast({ kind: 'info', text: 'Keine Schneeprofile der letzten 3 Wochen.' });
+      if (!list.length) toast({ kind: 'info', text: 'Keine offen lizenzierten Schneeprofile der letzten 3 Wochen (nur Lawinenwarndienste Tirol, Südtirol, Trentino und Kärnten).' });
     } catch (e) { profilesLoaded = false; toast({ kind: 'error', text: friendlyError(e) }); }
     busy(['profiles'], false);
   }

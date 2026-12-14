@@ -271,7 +271,7 @@ const SOURCES: [string, string, string, string][] = [
   ['Schutzverbauungen Schweiz', 'Bundesamt für Landestopografie swisstopo (swissTLM3D)', 'frei, Quellenangabe (OGD)', 'https://www.swisstopo.admin.ch'],
   ['Lawinenverbauungen', 'OpenStreetMap-Mitwirkende', 'ODbL', 'https://www.openstreetmap.org/copyright'],
   ['Lawinenabgänge', 'Lawinenwarndienst des Landes Tirol, Lawinenwarndienst Kärnten, über lawinen.report', 'CC BY 4.0', 'https://avalanche.report/more/open-data'],
-  ['Schneeprofile', 'Beobachterinnen und Beobachter der Lawinenwarndienste, über avalanche.report', 'Rechte bei den Urhebern (CC BY 4.0 nur bei Kennzeichnung durch einen Euregio-Lawinenwarndienst)', 'https://avalanche.report/more/open-data'],
+  ['Schneeprofile', 'Lawinenwarndienste Tirol, Südtirol, Trentino und Kärnten, über avalanche.report', 'CC BY 4.0 (nur Profile mit Kennzeichnung eines dieser Dienste; andere zeigt firno nicht)', 'https://avalanche.report/more/open-data'],
   ['Niederschlagsradar & Neuschnee-Vorhersage', 'Deutscher Wetterdienst (Radarkomposit, ICON-EU), maps.dwd.de', 'DWD-Nutzungsbedingungen (Quellenangabe)', 'https://maps.dwd.de'],
   ['Satellitenbilder aktuell', 'NASA EOSDIS GIBS: HLS (Landsat/Sentinel-2), VIIRS NOAA-20', 'frei, Quellenangabe', 'https://earthdata.nasa.gov/gibs'],
   ['Webcams', 'foto-webcam.eu (Rechte bei den Kamerabetreibern)', 'Bilder nur verlinkt/angezeigt', 'https://www.foto-webcam.eu'],

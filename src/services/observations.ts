@@ -1,6 +1,7 @@
 // Observations from the avalanche warning services via avalanche.report (CC BY 4.0, CORS for our own domain):
 //  - Avalanche incidents (LWD Tyrol and Carinthia, current season – other services don't publish any there)
-//  - Snow profiles with stability tests (Bavaria, Austria, South Tyrol – CAAML v6 in a ZIP; Switzerland doesn't report any there)
+//  - Snow profiles with stability tests (CAAML v6 in a ZIP; Switzerland doesn't report any there). Only profiles
+//    credited to one of the four licensing services are CC BY 4.0 and shown, see isOpenProfile.
 
 
 const API = 'https://avalanche.report';
@@ -18,6 +19,8 @@ export interface ProfileLayer { top: number; thick: number; grain?: string; grai
 export interface ProfileTest { kind: string; score: string; depth?: number; propagates: boolean }
 export interface SnowProfile {
   id: string; time: string; lat: number; lon: number; name: string; region: string;
+  /** name in srcRef (person or warning service), e.g. "LWD Tirol" */
+  source: string;
   elevation?: number; aspect?: string; slope?: number; hs?: number; airTemp?: number; comment?: string;
   layers: ProfileLayer[]; tests: ProfileTest[]; critical: boolean;
 }
@@ -60,6 +63,13 @@ export function loadIncidents(): Promise<Incident[]> {
 }
 
 // ---------- Snow profiles (CAAML) ----------
+// avalanche.report licenses snow profiles under CC BY 4.0 only when they carry the copyright of one of the
+// licensing services (Tirol, Südtirol, Trentino, Kärnten), https://avalanche.report/more/open-data. The CAAML has
+// no copyright field; LWD Tirol confirmed on 2026-12-14 that the only marker is the source name (e.g. "LWD Tirol")
+// and that all other profiles are not licensed. So everything else is dropped, not just shown with a rights note.
+const OPEN_PROFILE_SOURCE = /\b(LWD|Lawinenwarndienst)\s*(Tirol|S(ü|ue)dtirol|Trentino|K(ä|ae)rnten)\b|\bMeteotrentino\b/i;
+export const isOpenProfile = (source: string): boolean => OPEN_PROFILE_SOURCE.test(source);
+
 const NS = 'http://caaml.org/Schemas/SnowProfileIACS/v6.0.4';
 
 function parseProfile(xml: string): SnowProfile | null {
@@ -96,7 +106,7 @@ function parseProfile(xml: string): SnowProfile | null {
   const time = txt(doc, 'timePosition') ?? '';
   return {
     id: root.getAttributeNS('http://www.opengis.net/gml', 'id') ?? `${pos.join(',')}-${time}`, time,
-    lon: pos[0], lat: pos[1], name: txt(loc, 'name') ?? 'Schneeprofil',
+    lon: pos[0], lat: pos[1], name: txt(loc, 'name') ?? 'Schneeprofil', source: txt(q(doc, 'srcRef'), 'name') ?? '',
     region: loc?.getElementsByTagNameNS('https://profea-app.at/schema/snowprofile', 'microRegionId')[0]?.textContent ?? '',
     elevation: numOf(txt(loc, 'position')), aspect: loc ? txt(q(loc, 'validAspect'), 'position') : undefined,
     slope: loc ? numOf(txt(q(loc, 'validSlopeAngle'), 'position')) : undefined,
@@ -112,11 +122,11 @@ export function loadProfiles(days = 21): Promise<SnowProfile[]> {
   profilesP ??= (async () => {
     const to = new Date(), from = new Date(Date.now() - days * 86400_000);
     const d = (x: Date) => x.toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' });
-    const res = await fetch(`${API}/profiles-app/api/profiles/export?format=zip&regions=DE-BY,AT-02,AT-03,AT-04,AT-05,AT-06,AT-07,AT-08,IT-32-BZ&dateFrom=${d(from)}&dateTo=${d(to)}`);
+    const res = await fetch(`${API}/profiles-app/api/profiles/export?format=zip&regions=DE-BY,AT-02,AT-03,AT-04,AT-05,AT-06,AT-07,AT-08,IT-32-BZ,IT-32-TN&dateFrom=${d(from)}&dateTo=${d(to)}`);
     if (!res.ok) throw new Error(`Schneeprofile nicht verfügbar (HTTP ${res.status})`);
     const { unzipSync, strFromU8 } = await import('fflate'); // only needed for the snow profile layer
     const files = unzipSync(new Uint8Array(await res.arrayBuffer()), { filter: (f) => f.name.endsWith('.xml') });
-    return Object.values(files).map((u) => parseProfile(strFromU8(u))).filter((p): p is SnowProfile => !!p).sort((a, b) => b.time.localeCompare(a.time));
+    return Object.values(files).map((u) => parseProfile(strFromU8(u))).filter((p): p is SnowProfile => !!p && isOpenProfile(p.source)).sort((a, b) => b.time.localeCompare(a.time));
   })().catch((e) => { profilesP = null; throw e; });
   return profilesP;
 }
