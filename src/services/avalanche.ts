@@ -33,7 +33,9 @@ export const PROBLEMS: Record<string, { label: string; help: string }> = {
  *  (CC BY 4.0 for Tyrol, South Tyrol, Trentino and Carinthia, credit text as recommended there) and Salzburg's own imprint
  *  (CC BY 4.0, credit „Land Salzburg, Lawinenwarndienst Salzburg“). Bavaria: permission of the Lawinenwarnzentrale
  *  (12.12.2026) under its reuse notes (lawinenwarndienst.bayern.de/presse/#caaml): credit „Lawinenwarndienst Bayern“ with a
- *  link to its site. The other services' bulletins are aggregated on avalanche.report without a licence; rights stay with
+ *  link to its site. Styria: consent of the Steiermärkische Landesregierung (15.12.2026, GZ LADKS-139/2026-82, revocable):
+ *  credit „Copyright: Land Steiermark“, bulletin and its content unmodified, firno's own figures and interpretations marked
+ *  as such, integration with firno's own means. The other services' bulletins are aggregated on avalanche.report without a licence; rights stay with
  *  the service. Switzerland: SLF data service terms (slf.ch/de/services-und-produkte/slf-datenservice, checked 14.12.2026):
  *  CC BY 4.0 with a clearly visible link to www.slf.ch; the SLF also asks apps to link its field feedback tool
  *  (SLF_FEEDBACK). `via`: where the current bulletin is fetched (default avalanche.report). */
@@ -43,7 +45,7 @@ export const PROVIDERS: Record<string, { name: string; url: string; credit?: str
   'AT-03': { name: 'Lawinenwarndienst Niederösterreich', url: 'https://www.lawinenwarndienst-niederoesterreich.at/' },
   'AT-04': { name: 'Lawinenwarndienst Oberösterreich', url: 'https://www.land-oberoesterreich.gv.at/lawinenwarndienst.htm' },
   'AT-05': { name: 'Lawinenwarndienst Salzburg', url: 'https://lawine.salzburg.at/', credit: 'Land Salzburg, Lawinenwarndienst Salzburg', license: 'CC BY 4.0' },
-  'AT-06': { name: 'Lawinenwarndienst Steiermark', url: 'https://www.lawine-steiermark.at/' },
+  'AT-06': { name: 'Lawinenwarndienst Steiermark', url: 'https://www.lawine-steiermark.at/', credit: 'Lawinenwarndienst Steiermark, Copyright: Land Steiermark' },
   'AT-07': { name: 'Lawinenwarndienst Tirol', url: 'https://lawinen.report/', credit: 'Lawinenwarndienst des Landes Tirol', license: 'CC BY 4.0' },
   'AT-08': { name: 'Lawinenwarndienst Vorarlberg', url: 'https://warndienste.cnv.at/dibos/lawine/index.html' },
   'CH': { name: 'WSL-Institut für Schnee- und Lawinenforschung SLF', url: 'https://www.slf.ch/de/lawinenbulletin-und-schneesituation/', credit: 'WSL-Institut für Schnee- und Lawinenforschung SLF', license: 'CC BY 4.0' },

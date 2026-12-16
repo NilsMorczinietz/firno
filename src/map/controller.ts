@@ -983,7 +983,7 @@ function riskPopup(pr: Record<string, string | number>, at: { lat: number; lon: 
   let look: LookTarget = at;
   try { if (pr.look) look = typeof pr.look === 'string' ? JSON.parse(pr.look) : (pr.look as unknown as LookTarget); } catch { /* keep the clicked point */ }
   box.append(lookLinksEl(look));
-  box.append(el('div', 'pop-note', 'Aus Höhenmodell und Lawinenbericht berechnet. Vor Ort prüfen.'));
+  box.append(el('div', 'pop-note', 'Eigene Auswertung von firno aus Höhenmodell und Lawinenbericht, keine Aussage des Lawinenwarndienstes. Vor Ort prüfen.'));
   return box;
 }
 

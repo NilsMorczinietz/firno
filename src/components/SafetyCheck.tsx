@@ -742,7 +742,7 @@ export function SafetyDetails({ sc, date }: { sc: SafetyResult; date: string }) 
           <span style={{ flex: 1 }}><b>Lawinenbericht {bulletin.regionName}</b><br /><span className="small muted">{tb.mode === 'estimate' ? `Aktueller Bericht, für ${dateLong(date)} noch keiner` : `Bericht für ${dateLong(date)}`} · antippen für Details</span></span>
         </button>
       )}
-      <p className="small muted" style={{ margin: 0 }}>Planungshilfe: ersetzt weder den amtlichen Lawinenlagebericht noch die eigene Einschätzung vor Ort.</p>
+      <p className="small muted" style={{ margin: 0 }}>Bewertungen und kritische Stellen sind eine eigene Auswertung von firno, keine Aussage des Lawinenwarndienstes. Planungshilfe: ersetzt weder den amtlichen Lawinenlagebericht noch die eigene Einschätzung vor Ort.</p>
     </>
   );
 }

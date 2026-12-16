@@ -102,7 +102,7 @@ export function PlanDayCard({ t, track = null }: { t: PlanLike; track?: TrackDoc
       {riskSpots.length > 0 && (
         <div className="risk-spots" aria-label="Kritische Stellen">
           <div className="small" style={{ display: 'flex', gap: 6, alignItems: 'center' }}><TriangleAlert size={15} aria-hidden="true" /><b>Kritische Stellen ({riskSpots.length})</b>
-            <InfoTip><p>Antippen zeigt die Stelle auf der Karte, mit Begründung.</p><p>Rot: nach der Reduktionsmethode für die Lawinenlage zu steil bzw. im Auslauf eines zu steilen Hangs. Orange: Grenzbereich. Gestrichelt = Auslaufbereich, roter Punkt = Anrissgebiet darüber.</p></InfoTip></div>
+            <InfoTip><p>Antippen zeigt die Stelle auf der Karte, mit Begründung.</p><p>Eigene Auswertung von firno, keine Aussage des Lawinenwarndienstes.</p><p>Rot: nach der Reduktionsmethode für die Lawinenlage zu steil bzw. im Auslauf eines zu steilen Hangs. Orange: Grenzbereich. Gestrichelt = Auslaufbereich, roter Punkt = Anrissgebiet darüber.</p></InfoTip></div>
           {(allSpots ? riskSpots : riskSpots.slice(0, 4)).slice().sort((p, q) => p.d - q.d).map((x) => (
             <button key={`${x.kind}${x.d}`} type="button" className={`risk-spot c${x.cls}`} onClick={() => focusRisk(x.at.lat, x.at.lon, x.title, x.why, x.cls, x.look)}>
               <span className="dot" aria-hidden="true" />{x.title}
