@@ -73,7 +73,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
       - run: npm ci
       - name: Rules tests (Firestore emulator)
         run: npx --yes firebase-tools@latest emulators:exec --only firestore --project demo-firno 'npx vitest run --config vitest.rules.config.ts'
