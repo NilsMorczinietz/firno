@@ -75,5 +75,6 @@ jobs:
           distribution: temurin
           java-version: 25
       - run: npm ci
+      # firebase-tools pinned: @latest broke CI when v16 dropped Java < 25. Raise both together on purpose.
       - name: Rules tests (Firestore emulator)
-        run: npx --yes firebase-tools@latest emulators:exec --only firestore --project demo-firno 'npx vitest run --config vitest.rules.config.ts'
+        run: npx --yes firebase-tools@16.0.1 emulators:exec --only firestore --project demo-firno 'npx vitest run --config vitest.rules.config.ts'
