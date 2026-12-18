@@ -78,7 +78,7 @@ export function PlanDayCard({ t, track = null }: { t: PlanLike; track?: TrackDoc
   } else if (fit && tb.daysAhead > 0) {
     const o = climate ? dangerOutlook(climate) : null;
     aval = <>{o ? <>Erwartet meist <b>Stufe {o.typical}</b>{o.alt ? `, ${o.alt.word} Stufe ${o.alt.level}` : ''}</> : climate === undefined ? <span className="muted"><Spinner size={14} /> Ausblick wird geladen …</span> : 'Noch kein Bericht'}
-      <br /><span className="muted" style={{ fontWeight: 400 }}>Route passt bis Stufe {fit.level}{o ? ' · aus früheren Wintern' : ''}</span></>;
+      <br /><span className="muted" style={{ fontWeight: 400 }}>Route passt bis Stufe {fit.level}{o ? ' · Schätzung von firno aus früheren Wintern' : ''}</span></>;
   } else aval = <span className="muted">Kein Lawinenbericht für diesen Tag</span>;
 
   const snow = wx?.snowDepth != null ? `ca. ${num(wx.snowDepth * 100)} cm oben (Modell)`

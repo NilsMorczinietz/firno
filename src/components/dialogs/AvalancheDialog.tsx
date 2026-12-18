@@ -2,7 +2,7 @@ import { ExternalLink } from 'lucide-react';
 import { Modal, Alert, DangerBadge, InfoTip, AspectRose } from '../ui';
 import { useApp } from '../../store/app';
 import { ASPECT_DE } from '../../lib/risk';
-import { DANGER, PROBLEMS, PROVIDERS, SLF_FEEDBACK, bulletinFor, elevationText, periodText, type RegionBulletin } from '../../services/avalanche';
+import { DANGER, PROBLEMS, PROVIDERS, SLF_FEEDBACK, bulletinFor, isExpired, elevationText, periodText, type RegionBulletin } from '../../services/avalanche';
 import { dateLong, clock } from '../../lib/format';
 
 /** Splits English bulletin texts into paragraphs (HTML-free). */
@@ -34,7 +34,7 @@ export function AvalancheDialog({ regionId, bulletin }: { regionId: string; bull
           <div style={{ fontWeight: 600 }}>{b.regionName}</div>
         </div>
       </div>
-      {Date.parse(b.validTo) < Date.now() && <Alert kind="danger">Dieser Bericht ist abgelaufen (gespeicherter Stand ohne Verbindung). Nicht für die Tourenentscheidung verwenden. Aktuellen Bericht laden, sobald du wieder Netz hast.</Alert>}
+      {isExpired(b) && <Alert kind="danger">Dieser Bericht ist abgelaufen und nicht mehr gültig. Ein neuerer Bericht liegt nicht vor (noch nicht veröffentlicht oder keine Verbindung). Nicht für die Tourenentscheidung verwenden, sondern den aktuellen Bericht auf der Seite des Lawinenwarndienstes prüfen.</Alert>}
       <p className="small muted" style={{ margin: 0 }}>
         Gültig {dateLong(b.validFrom)} {clock(new Date(b.validFrom))} Uhr bis {new Date(b.validTo).toDateString() !== new Date(b.validFrom).toDateString() ? `${dateLong(b.validTo)} ` : ''}{clock(new Date(b.validTo))} Uhr · veröffentlicht {dateLong(b.published)} {clock(new Date(b.published))} Uhr
       </p>
@@ -81,7 +81,7 @@ export function AvalancheDialog({ regionId, bulletin }: { regionId: string; bull
         </div>
       )}
       <Alert kind="info">Der Lagebericht ersetzt keine eigene Beurteilung vor Ort. Maßgeblich ist immer der Originalbericht des Lawinenwarndienstes.</Alert>
-      {prov && <p className="small muted" style={{ margin: '8px 0 0' }}>Quelle: {prov.credit ?? prov.name}{prov.license ? `, ${prov.license}` : ''}{prov === PROVIDERS.CH ? '' : `, abgerufen über ${prov.via ?? 'avalanche.report'}`}. Texte unverändert übernommen, Darstellung von firno aufbereitet.{prov === PROVIDERS.CH && <> Beobachtungen aus dem Gelände helfen dem SLF: <a href={SLF_FEEDBACK} target="_blank" rel="noopener noreferrer">Rückmeldung an das SLF</a>.</>}</p>}
+      {prov && <p className="small muted" style={{ margin: '8px 0 0' }}>Quelle: <a href={prov.url} target="_blank" rel="noopener noreferrer">{prov.credit ?? prov.name}</a>{prov.license ? `, ${prov.license}` : ''}{prov === PROVIDERS.CH ? '' : `, abgerufen über ${prov.via ?? 'avalanche.report'}`}. Texte unverändert übernommen, Darstellung von firno aufbereitet.{prov === PROVIDERS.CH && <> Beobachtungen aus dem Gelände helfen dem SLF: <a href={SLF_FEEDBACK} target="_blank" rel="noopener noreferrer">Rückmeldung an das SLF</a>.</>}</p>}
     </Modal>
   );
 }

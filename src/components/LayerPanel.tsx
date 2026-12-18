@@ -7,7 +7,7 @@ import { InfoTip, DangerBadge, Spinner, Seg } from './ui';
 import { layerMinZoom, zoomToAtLeast } from '../map/controller';
 import { SAT_MODES, type SatMode } from '../services/satellite';
 import { WX_LEGEND, type WxLayer } from '../services/dwdmaps';
-import { DANGER, providerOf, regionAt } from '../services/avalanche';
+import { DANGER, isExpired, providerOf, regionAt } from '../services/avalanche';
 
 interface Item { id: LayerId; label: string; icon: ReactNode; help?: ReactNode; extra?: ReactNode; warn?: boolean }
 
@@ -280,7 +280,9 @@ export function LayerPanel() {
     const t = setTimeout(() => regionAt(focus.lat, focus.lon).then((r) => { if (alive && r) setProv(providerOf(r.id)); }).catch(() => {}), 500);
     return () => { alive = false; clearTimeout(t); };
   }, [focus.lat.toFixed(1), focus.lon.toFixed(1)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const maxLevel = report ? Math.max(0, ...[...report.byRegion.values()].filter((b) => providerOf(b.regionId) === prov).map((b) => b.maxLevel)) : 0;
+  const provBulletins = report ? [...report.byRegion.values()].filter((b) => providerOf(b.regionId) === prov) : [];
+  const stale = provBulletins.length > 0 && provBulletins.every((b) => isExpired(b));
+  const maxLevel = stale ? 0 : Math.max(0, ...provBulletins.map((b) => b.maxLevel));
   const hh = Math.floor(sunHour), mm = Math.round((sunHour - hh) * 60);
 
   return (
@@ -298,8 +300,8 @@ export function LayerPanel() {
 
       <Category title="Winter" state={maxLevel >= 3 ? 'warn' : report ? 'ok' : undefined} items={[
         { id: 'avalanche', label: 'Lawinenbericht', icon: <ShieldAlert size={18} />, warn: maxLevel >= 3,
-          help: <><p>Gefahrenstufen der Lawinenwarndienste in Bayern, Österreich, der Schweiz (SLF) und Südtirol (europäische Skala 1–5). Region auf der Karte antippen für den vollständigen Bericht.</p><p>Ab 17 Uhr wird der Bericht für den Folgetag angezeigt.</p></>,
-          extra: avErr ? <span className="err-text">{avErr}</span> : report ? <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5 }}>{DANGER.slice(1).map((d) => <span key={d.level} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><DangerBadge level={d.level} size={20} />{d.label}</span>)}</div> : <span className="muted small">Wird geladen …</span> },
+          help: <><p>Gefahrenstufen der Lawinenwarndienste in Bayern, Österreich, der Schweiz (SLF) und Südtirol (europäische Skala 1–5). Region auf der Karte antippen für den vollständigen Bericht.</p><p>Ab 17 Uhr wird der Bericht für den Folgetag angezeigt. Abgelaufene Berichte zeigt die Karte grau, wie Regionen ohne Angabe.</p></>,
+          extra: avErr ? <span className="err-text">{avErr}</span> : stale ? <span className="err-text">Bericht abgelaufen, noch kein neuer verfügbar. Grau = kein gültiger Bericht.</span> : report ? <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5 }}>{DANGER.slice(1).map((d) => <span key={d.level} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><DangerBadge level={d.level} size={20} />{d.label}</span>)}</div> : <span className="muted small">Wird geladen …</span> },
         { id: 'risk', label: 'Lawinen-Check', icon: <TriangleAlert size={18} />, extra: <RiskLegend />,
           help: <><p><b>Eigene Auswertung von firno</b>, keine Aussage der Lawinenwarndienste. Verbindet Hangneigung und Exposition aus dem Geländemodell mit dem <b>heutigen Lawinenbericht</b>, nach der <b>Elementaren Reduktionsmethode</b>: bei Stufe 2 Hänge ab 40° meiden, bei Stufe 3 ab 35°, bei Stufe 4 ab 30°.</p><p>Bei <b>Stufe 1</b> setzt die Methode keine Grenze; laut europäischer Skala sind Lawinen dann vereinzelt im <b>extremen Steilgelände über 40°</b> möglich, solche Hänge sind orange.</p><p><b>Kernzonen:</b> Die Stufe des Berichts gilt in den Expositionen und Höhenlagen, die er für die Lawinenprobleme nennt. Außerhalb davon rechnet firno (wie die Grafische Reduktionsmethode des SLF) mit einer Stufe weniger. Höhenabhängige Stufen werden berücksichtigt, Vor- und Nachmittag auf der Karte konservativ zusammengefasst (der Routen-Check nimmt die Stufe zur Durchgangszeit).</p><p><b>Wald und Fels:</b> Zu steile Hänge in dichtem Wald (Baumhöhenkarte, siehe Ebene „Wald“) sind blasser: Dichter Wald verankert die Schneedecke, lichter Wald und Schneisen aber nicht. Über 60° hält sich kaum eine Schneedecke (grau); von dort kommen eher Rutsche und Eisschlag.</p><p><b>Auslaufbereiche (schraffiert):</b> Ab wirksamer Stufe 3 zählt laut Reduktionsmethode nicht nur die Spur, sondern der ganze Hang samt Umgebung. firno verfolgt deshalb von jedem kritischen Hang die mögliche Lawinenbahn talwärts, mit dem Pauschalgefälle (α-Winkel): rot bis 28° (typische Schneebretter), orange bis 22° (große Lawinen). So werden auch flache Wege unter steilen Hängen markiert. Rücken und Gegenhänge bremsen die Bahn; Anrissgebiete im Wald zählen nur für große Lawinen.</p><p>Mehr dazu unter Hilfe → Lawinen.</p><p>Überall, wo ein Lawinenbericht vorliegt (Bayern, Österreich, Schweiz, Südtirol), ab Zoom 11. Das Geländemodell glättet, Steilstufen können steiler sein. <b>Orientierungshilfe für die Planung, ersetzt nicht die Beurteilung vor Ort.</b></p></> },
         { id: 'avTerrain', label: 'Steilhänge & Auslauf', icon: <Mountain size={18} />, extra: <TerrainLegend />,

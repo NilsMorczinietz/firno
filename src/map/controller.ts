@@ -12,7 +12,7 @@ import { useApp, savedView, saveView, type LayerId } from '../store/app';
 import { decodeTrack } from '../lib/codec';
 import { cumulativeDistance, pointAtDistance, nearestAlong, pointInGeometry, haversine, type TrackPoint } from '../lib/geo';
 import { sunPosition } from '../lib/sun';
-import { DANGER, avalancheRegions, bulletinFor } from '../services/avalanche';
+import { DANGER, avalancheRegions, bulletinFor, isExpired } from '../services/avalanche';
 import { riskParams, type RiskParams } from '../lib/risk';
 import { SAT_MODES, satTiles, satDates, bestDate, type SatDate } from '../services/satellite';
 import { wxImageUrl, defaultTime, OVERVIEW, SHARP_FROM, type WxLayer } from '../services/dwdmaps';
@@ -652,8 +652,10 @@ export async function syncAvalanche() {
     let b = rep.byRegion.get(id);
     let k = id;
     while (!b && k.lastIndexOf('-') > 5) { k = k.slice(0, k.lastIndexOf('-')); b = rep.byRegion.get(k); }
-    const level = b?.maxLevel ?? 0;
-    return { ...f, properties: { ...f.properties, level, color: DANGER[level].color } };
+    // an expired bulletin is never shown as current: grey like "no data" (the dialog says it has expired)
+    const stale = !!b && isExpired(b);
+    const level = b && !stale ? b.maxLevel : 0;
+    return { ...f, properties: { ...f.properties, level, stale, color: DANGER[level].color } };
   });
   setData('avalanche', { type: 'FeatureCollection', features });
   applyVisibility();
@@ -668,7 +670,7 @@ async function syncRisk() {
   const regions = [];
   for (const f of rep ? fc.features : []) {
     const b = bulletinFor(rep, String(f.properties!.id));
-    if (!b || b.maxLevel <= 0) continue;
+    if (!b || b.maxLevel <= 0 || isExpired(b)) continue; // no avalanche check on an expired bulletin
     let w = 180, so = 90, e = -180, n = -90;
     const walk = (c: unknown): void => {
       if (typeof (c as number[])[0] === 'number') { const [x, y] = c as number[]; w = Math.min(w, x); e = Math.max(e, x); so = Math.min(so, y); n = Math.max(n, y); }

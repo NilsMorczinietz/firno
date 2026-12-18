@@ -65,3 +65,12 @@ describe('loadAvalancheReport, Bavaria', () => {
     expect(calls).not.toContain(BY_LATEST);
   });
 });
+
+describe('isExpired', () => {
+  it('flags a bulletin only after its end of validity', async () => {
+    const { isExpired } = await import('./avalanche');
+    const b = { validTo: '2026-12-18T16:00:00+00:00' };
+    expect(isExpired(b, Date.parse('2026-12-18T15:59:00Z'))).toBe(false);
+    expect(isExpired(b, Date.parse('2026-12-18T16:01:00Z'))).toBe(true);
+  });
+});
